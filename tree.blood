@@ -57,6 +57,13 @@ pub struct Builder {
     /// Number of HTML `<p>` elements on the stack: lets the common "is a p open?" test skip
     /// the walk.
     priv open_p: u64 = 0
+    /// Cap on active formatting elements since the last marker; 0 removes every bound here.
+    priv max_formatting: u64 = 32
+    /// Elements recreated by reconstruction so far, held to a budget set by the input size.
+    priv rebuilt: u64 = 0
+    /// Attributes a later `<html>` or `<body>` tag added, applied once at the end.
+    priv merged: Vec<(u32, Attr)> = []
+    priv merged_names: Map<u64, bool> = Map.new()
 }
 
 pub struct Tree {
@@ -282,6 +289,8 @@ pub fn Tree.attach(mut t: Tree, parent: u32, before: u32, child: u32) {
 }
 
 pub fn Tree.insert_node(mut t: Tree, n: u32) {
+    // here rather than at the token sites, so reconstructed and implied elements obey it too
+    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = t.pop() }
     let (parent, before) = t.place(0)
     t.attach(parent, before, n)
     t.push_open(n)
@@ -289,7 +298,6 @@ pub fn Tree.insert_node(mut t: Tree, n: u32) {
 
 /// Insert an element for the current start tag token under another name or namespace.
 pub fn Tree.insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
-    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = t.pop() }
     let n = t.d.new_element(name, ns, t.tok.attr_at, t.tok.attr_len)
     t.insert_node(n)
     n
@@ -334,13 +342,39 @@ priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
         d.nodes[i].b = len + s.len
         return
     }
-    if !((off & AUX) != 0 && (off ^ AUX).to_u64() + len.to_u64() == d.st.aux.len()) {
-        let at = d.st.aux.len()
-        d.append_aux(Str { off, len })
-        d.nodes[i].a = at.to_u32() | AUX
+    let total = len + s.len
+    if (off & AUX) != 0 {
+        let start = (off ^ AUX).to_u64()
+        // room left over from an earlier move
+        if d.grown.lookup(id) is .Some(end) && start + total.to_u64() <= end {
+            d.write_aux(start + len.to_u64(), s)
+            d.nodes[i].b = total
+            return
+        }
+        if start + len.to_u64() == d.st.aux.len() {
+            d.append_aux(s)
+            d.nodes[i].b = total
+            return
+        }
     }
+    // moving: leave as much room again, so alternating appends stay linear overall
+    let at = d.st.aux.len()
+    d.append_aux(Str { off, len })
     d.append_aux(s)
-    d.nodes[i].b = len + s.len
+    for _ in 0..total {
+        d.st.aux.push(0)
+    }
+    d.grown.insert(id, at + 2 * total.to_u64())
+    d.nodes[i].a = at.to_u32() | AUX
+    d.nodes[i].b = total
+}
+
+priv fn Document.write_aux(mut d: Document, at: u64, s: Str) {
+    let len = s.len.to_u64()
+    for k in 0..len {
+        let c = if (s.off & AUX) != 0 { d.st.aux[(s.off ^ AUX).to_u64() + k] } else { d.src[s.off.to_u64() + k] }
+        d.st.aux[at + k] = c
+    }
 }
 
 priv fn Document.append_aux(mut d: Document, s: Str) {
@@ -372,7 +406,11 @@ pub fn Tree.insert_misc(mut t: Tree, k: Kind, parent: u32) {
 
 // ---- active formatting elements ----
 
+/// Ceiling on the whole list, markers included: the lookups that walk it stay constant.
+priv const MAX_LIST: u64 = 512
+
 pub fn Tree.marker(mut t: Tree) {
+    if t.b.max_formatting != 0 && t.b.afe.len() >= MAX_LIST { t.afe_remove_at(0) }
     t.b.afe.push(0)
 }
 
@@ -426,16 +464,27 @@ pub fn Tree.push_formatting(mut t: Tree, n: u32) {
     let alike: u64 = 0
     let earliest: u64 = 0
     let i = t.b.afe.len()
+    let since: u64 = 0
+    let oldest = i
     while i > 0 {
         i -= 1
         let e = t.b.afe[i]
         if e == 0 { break }
+        since += 1
+        oldest = i
         if t.same_element(e, n) {
             alike += 1
             earliest = i
         }
     }
-    if alike >= 3 { t.afe_remove_at(earliest) }
+    let cap = t.b.max_formatting
+    if alike >= 3 {
+        t.afe_remove_at(earliest)
+    } else if cap != 0 && since >= cap {
+        t.afe_remove_at(oldest)
+    } else if cap != 0 && t.b.afe.len() >= MAX_LIST {
+        t.afe_remove_at(0)
+    }
     t.b.afe.push(n)
 }
 
@@ -458,6 +507,13 @@ pub fn Tree.reconstruct(mut t: Tree) {
         let e = t.b.afe[i - 1]
         if e == 0 || t.stack_index(e) != NEED { break }
         i -= 1
+    }
+    // Each rebuild costs a node per open formatting element, so markup that keeps closing
+    // over them grows the document quadratically. Past the budget, forget them instead.
+    t.b.rebuilt += len - i
+    if t.b.max_formatting != 0 && t.b.rebuilt > 4096 + t.d.src.len() / 4 {
+        t.clear_to_marker()
+        return
     }
     while i < len {
         let n = t.clone_element(t.b.afe[i])

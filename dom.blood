@@ -63,6 +63,8 @@ pub struct Document {
     priv doctypes: Vec<DoctypeInfo> = []
     priv quirks_mode: Quirks = .No
     priv has_selectedcontent: bool = false
+    /// Aux-buffer text nodes that were given spare room, and where it ends.
+    priv grown: Map<u32, u64> = Map.new()
 }
 
 priv const DOC: u32 = 1

@@ -303,15 +303,51 @@ pub fn Tree.after_head(mut t: Tree, k: Kind) -> bool {
 
 /// Add the token's attributes that `n` does not already have.
 pub fn Tree.merge_attrs(mut t: Tree, n: u32) {
+    let high = n.to_u64() << 32
+    // name 0 is never an attribute, so it marks "the element's own names are in the set"
+    if !t.b.merged_names.contains(high) {
+        t.b.merged_names.insert(high, true)
+        let x = t.d.node(n)
+        let own = x.a.to_u64()
+        for k in own..own + x.b.to_u64() {
+            t.b.merged_names.insert(high | t.d.st.attrs[k].name.to_u64(), true)
+        }
+    }
     let at = t.tok.attr_at.to_u64()
     for k in at..at + t.tok.attr_len.to_u64() {
         let a = t.d.st.attrs[k]
-        if t.d.find_attr(n, a.name) != NEED { continue }
-        t.d.own_attrs(n)
-        t.d.st.attrs.push(a)
-        t.d.nodes[n.to_u64()].b += 1
+        let key = high | a.name.to_u64()
+        if t.b.merged_names.contains(key) { continue }
+        t.b.merged_names.insert(key, true)
+        t.b.merged.push((n, a))
     }
-    t.d.refresh_bloom(n)
+}
+
+/// Move each merged-into element's attributes to one fresh run, once.
+pub fn Tree.apply_merged(mut t: Tree) {
+    let n: u32 = 0
+    loop {
+        n = next_target(t.b.merged.view_of(), n)
+        if n == 0 { break }
+        t.d.own_attrs(n)
+        for i in 0..t.b.merged.len() {
+            let (m, a) = t.b.merged[i]
+            if m != n { continue }
+            t.d.st.attrs.push(a)
+            t.d.nodes[n.to_u64()].b += 1
+        }
+        t.d.refresh_bloom(n)
+    }
+}
+
+/// The smallest merged-into id above `after`, or 0. There are only ever `<html>` and `<body>`.
+priv fn next_target(merged: [(u32, Attr)], after: u32) -> u32 {
+    let best: u32 = 0
+    for k in 0..merged.len {
+        let (n, _) = merged[k]
+        if n > after && (best == 0 || n < best) { best = n }
+    }
+    best
 }
 
 /// Close any open element up to and including an `li`/`dd`/`dt` ancestor, per the list rules.

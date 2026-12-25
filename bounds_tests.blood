@@ -1,0 +1,67 @@
+/// Markup built to make a tree builder go quadratic. Each case takes a few milliseconds; the
+/// bound is generous so that only a return of the quadratic behaviour trips it.
+namespace marrow
+
+priv fn repeated(head: str, unit: str, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    out.push_str(head)
+    for _ in 0..n {
+        out.push_str(unit)
+    }
+    out
+}
+
+priv fn numbered(before: str, after: str, n: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for i in 0..n {
+        out.push_str("$before$i$after")
+    }
+    out
+}
+
+priv fn parses_quickly(input: [u8]) -> u64 {
+    let start = std.perf.now_ns()
+    let d = parse(input)
+    assert(std.perf.now_ns() - start < 2_000_000_000)
+    d.node_count()
+}
+
+test "unclosed formatting elements stay linear" {
+    let tags = numbered("<b id=", ">", 80000)
+    assert(parses_quickly(tags.view_of()) > 80000)
+    let closing = numbered("<i id=", ">", 8000)
+    for _ in 0..40000 {
+        closing.push_str("<p>x</p>")
+    }
+    // without the budget this is 320 million nodes
+    assert(parses_quickly(closing.view_of()) < 400000)
+}
+
+test "repeated body and html tags stay linear" {
+    let body = numbered("<body a", "=1>", 40000)
+    let _ = parses_quickly(body.view_of())
+    let d = parse(b"<html a=1><body b=2><body b=3 c=4><html a=5 d=6>")
+    assert(d.to_html() == "<html a=\"1\" d=\"6\"><head></head><body b=\"2\" c=\"4\"></body></html>")
+    let html = numbered("<html a", "=\"&amp;\">", 40000)
+    let _ = parses_quickly(html.view_of())
+}
+
+test "text moved aside again and again stays linear" {
+    let input = repeated("<table>", "x<tr a=\"&amp;\">", 40000)
+    let _ = parses_quickly(input.view_of())
+    let d = parse(b"<table>a<tr t=\"&amp;\">b<tr t=\"&lt;\">c&amp;<tr>d")
+    assert(d.to_html() == "<html><head></head><body>abc&amp;d<table><tbody><tr t=\"&amp;\"></tr><tr t=\"&lt;\"></tr><tr></tr></tbody></table></body></html>")
+}
+
+test "the cap bounds what reconstruction rebuilds, and 0 follows the standard" {
+    let open_tags: Vec<u8> = []
+    open_tags.push_str("<p>")
+    for i in 0..40 {
+        open_tags.push_str("<b id=$i>")
+    }
+    open_tags.push_str("</p><p>x")
+    let capped = parse(open_tags.view_of())
+    let exact = parse_with(open_tags.view_of(), Options { max_formatting: 0 })
+    // 40 rebuilt elements against 32
+    assert(exact.node_count() - capped.node_count() == 8)
+}

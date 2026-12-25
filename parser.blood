@@ -11,6 +11,10 @@ pub struct Options {
     pub processing_instructions: bool = true
     /// Cap on open-element depth, as browsers have; 0 removes it.
     pub max_depth: u64 = 512
+    /// Cap on formatting elements (`<b>`, `<font>`, ...) left open since the last cell or
+    /// similar boundary, which also arms a budget on rebuilding them. Keeps hostile markup
+    /// linear; 0 removes it and follows the standard to the letter.
+    pub max_formatting: u64 = 32
 }
 
 /// An incremental parser: `feed` bytes as they arrive, then `finish`.
@@ -27,6 +31,7 @@ pub struct Parser {
 pub fn Tree.configure(mut t: Tree, opts: Options) {
     t.b.scripting = opts.scripting
     t.b.max_depth = opts.max_depth
+    t.b.max_formatting = opts.max_formatting
     t.tok.pi = opts.processing_instructions
 }
 
@@ -53,6 +58,7 @@ pub fn Tree.end(mut t: Tree) {
     t.tok.eof = true
     t.run()
     t.process(.Eof)
+    t.apply_merged()
     if t.d.has_selectedcontent { t.d.fill_selectedcontent() }
 }
 
