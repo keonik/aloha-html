@@ -63,6 +63,7 @@ pub struct Document {
     priv doctypes: Vec<DoctypeInfo> = []
     priv quirks_mode: Quirks = .No
     priv has_selectedcontent: bool = false
+    priv used: Encoding = .Utf8
     /// Aux-buffer text nodes that were given spare room, and where it ends.
     priv grown: std.SecureMap<u32, u64> = std.SecureMap.with_key(fresh_key(0))
 }
@@ -79,6 +80,11 @@ pub fn Document.new() -> Document {
 
 pub fn Document.root(d: Document) -> u32 {
     DOC
+}
+
+/// The encoding the document was decoded from.
+pub fn Document.encoding(d: Document) -> Encoding {
+    d.used
 }
 
 pub fn Document.quirks(d: Document) -> Quirks {

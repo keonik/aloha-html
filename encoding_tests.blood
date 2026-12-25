@@ -1,0 +1,55 @@
+/// Spot checks for the legacy decoders. The full comparison against another implementation is
+/// described in bench/RESULTS.md.
+namespace marrow
+
+priv fn reads_as(e: Encoding, input: [u8], want: str) -> bool {
+    let out = decode(input, e)
+    let w: [u8] = want
+    if out.len() != w.len { return false }
+    for i in 0..w.len {
+        if out[i] != w[i] { return false }
+    }
+    true
+}
+
+test "each multi-byte family decodes" {
+    assert(reads_as(.ShiftJis, b"\x93\xfa\x96\x7b", "日本"))
+    assert(reads_as(.EucJp, b"\xc6\xfc\xcb\xdc", "日本"))
+    assert(reads_as(.Iso2022Jp, b"\x1b$B$3$s\x1b(B!", "こん!"))
+    assert(reads_as(.Gbk, b"\xd6\xd0\xce\xc4", "中文"))
+    assert(reads_as(.Gb18030, b"\x94\x39\xfc\x36", "😀"))
+    assert(reads_as(.Big5, b"\xa4\xa4\xa4\xe5", "中文"))
+    assert(reads_as(.EucKr, b"\xc7\xd1\xb1\xdb", "한글"))
+    assert(reads_as(.Windows1251, b"\xcc\xe8\xf0", "Мир"))
+}
+
+test "a bad trail byte does not swallow markup" {
+    assert(reads_as(.ShiftJis, b"\x81<p>", "\u{FFFD}<p>"))
+    assert(reads_as(.Big5, b"\x81<p>", "\u{FFFD}<p>"))
+}
+
+test "the declared encoding is found, in a header, a meta tag or too far in for the sniffer" {
+    let near = b"<meta charset=shift_jis><p>\x93\xfa"
+    assert(parse(near).encoding() == .ShiftJis)
+    let far: Vec<u8> = []
+    far.push_str("<!--")
+    for _ in 0..2000 {
+        far.push('x')
+    }
+    far.push_str("--><meta charset=euc-kr><p>")
+    far.push_bytes(b"\xc7\xd1")
+    let d = parse(far.view_of())
+    assert(d.encoding() == .EucKr)
+    assert(d.text_content(d.root()) == "한")
+    let header = parse_with(b"<p>\xcc", Options { encoding: .Some(.Windows1251) })
+    assert(header.text_content(header.root()) == "М")
+}
+
+test "streaming splits characters anywhere" {
+    let input = b"<meta charset=gb18030><p>\xd6\xd0\x94\x39\xfc\x36"
+    let p = Parser.new()
+    for i in 0..input.len {
+        p.feed(input[i..i + 1])
+    }
+    assert(p.finish().to_html() == parse(input).to_html())
+}

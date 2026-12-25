@@ -154,6 +154,7 @@ pub fn Tree.in_head(mut t: Tree, k: Kind) -> bool {
             match t.tok.name {
                 N_HTML => return t.in_body(k),
                 N_BASE | N_BASEFONT | N_BGSOUND | N_LINK | N_META => {
+                    if t.b.tentative && t.tok.name == N_META { t.note_charset() }
                     t.insert_void()
                     return false
                 }
@@ -1263,4 +1264,39 @@ pub fn Tree.after_after_frameset(mut t: Tree, k: Kind) -> bool {
         _ => {}
     }
     false
+}
+
+/// The first encoding a `<meta>` element declares, by `charset` or as a content-type pragma.
+pub fn Tree.note_charset(mut t: Tree) {
+    let at = t.tok.attr_at.to_u64()
+    let charset = NEED
+    let equiv = NEED
+    let content = NEED
+    for k in at..at + t.tok.attr_len.to_u64() {
+        let name = t.d.st.attrs[k].name
+        if name == N_CHARSET {
+            charset = k
+        } else if name == N_HTTP__EQUIV {
+            equiv = k
+        } else if name == N_CONTENT {
+            content = k
+        }
+    }
+    let found: Option<Encoding> = .None
+    if charset != NEED { found = encoding_for_label(owned(t.d.attr_value(charset))) }
+    if found.is_none() && equiv != NEED && content != NEED {
+        let pragma = lowered(t.d.attr_value(equiv))
+        if pragma == "content-type" {
+            let value: Vec<u8> = []
+            value.push_bytes(t.d.attr_value(content))
+            for i in 0..value.len() {
+                value[i] = lower(value[i])
+            }
+            found = charset_in_content(value.view_of())
+        }
+    }
+    if found is .Some(e) {
+        t.b.declared = .Some(declarable(e))
+        t.b.tentative = false
+    }
 }

@@ -18,6 +18,9 @@ pub struct Options {
     /// Seeds the hash of names the standard does not know. 0 takes the nanosecond clock; pass
     /// bytes from the operating system's generator where an attacker might time the parse.
     pub hash_seed: u64 = 0
+    /// The encoding the transport declared (an HTTP `charset`). Only a byte order mark outranks
+    /// it; without it the document is sniffed.
+    pub encoding: Option<Encoding> = .None
 }
 
 /// An incremental parser: `feed` bytes as they arrive, then `finish`.
@@ -29,6 +32,7 @@ pub struct Parser {
     priv decided: bool = false
     /// Size of the unfinished token at the last stall, to avoid rescanning it per chunk.
     priv stalled: u64 = 0
+    priv declared: Option<Encoding> = .None
 }
 
 pub fn Tree.configure(mut t: Tree, opts: Options) {
@@ -46,7 +50,7 @@ pub fn Parser.with_options(opts: Options) -> Parser {
     let t = Tree { d: Document.new() }
     if opts.hash_seed != 0 { t.d.st.names.reseed(opts.hash_seed) }
     t.configure(opts)
-    Parser { t }
+    Parser { t, declared: opts.encoding }
 }
 
 /// Run the tokenizer over what has arrived.
@@ -68,8 +72,9 @@ pub fn Tree.end(mut t: Tree) {
 
 priv fn Parser.decide(mut p: Parser) {
     let held = std.mem.replace(mut p.head, [])
-    let (encoding, skip) = sniff(held.view_of())
+    let (encoding, skip, _) = choose(held.view_of(), p.declared)
     p.decoder.encoding = encoding
+    p.t.d.used = encoding
     p.decided = true
     let all: [u8] = held
     p.decoder.feed(all[skip..all.len], false, mut p.t.d.src)
@@ -109,16 +114,51 @@ pub fn Tree.reserve(mut t: Tree, bytes: u64) {
 }
 
 /// Parse a whole document from bytes, sniffing the encoding.
+///
+/// A `<meta charset>` too far in for the sniffer to have seen it restarts the parse, as browsers
+/// do. A streaming `Parser` cannot, having let the earlier bytes go.
 pub fn parse_with(bytes: [u8], opts: Options) -> Document {
+    let (encoding, skip, tentative) = choose(bytes, opts.encoding)
+    let (d, declared) = decode_and_build(bytes, skip, encoding, tentative, opts)
+    if declared is .Some(e) && e != encoding {
+        if same_reading(bytes, encoding, e) {
+            d.used = e
+        } else {
+            let (again, _) = decode_and_build(bytes, skip, e, false, opts)
+            return again
+        }
+    }
+    d
+}
+
+/// Do both encodings turn these bytes into the same text?
+priv fn same_reading(bytes: [u8], a: Encoding, b: Encoding) -> bool {
+    let plain = a != .Utf16Le && a != .Utf16Be && b != .Iso2022Jp && b != .Replacement
+    plain && std.bytes.find_non_ascii(bytes, 0, bytes.len) == bytes.len
+}
+
+/// The encoding to start with, the length of the byte order mark, and whether a later
+/// declaration may overrule it.
+priv fn choose(bytes: [u8], declared: Option<Encoding>) -> (Encoding, u64, bool) {
+    let (marked, skip) = bom(bytes)
+    if marked is .Some(e) { return (e, skip, false) }
+    if declared is .Some(e) { return (e, 0, false) }
+    let (e, none) = sniff(bytes)
+    (e, none, e != .Utf16Le && e != .Utf16Be)
+}
+
+priv fn decode_and_build(bytes: [u8], skip: u64, encoding: Encoding, tentative: bool, opts: Options) -> (Document, Option<Encoding>) {
     let t = Tree { d: Document.new() }
     t.configure(opts)
     t.reserve(bytes.len)
-    let (encoding, skip) = sniff(bytes)
+    t.b.tentative = tentative
+    t.d.used = encoding
     let decoder = Decoder { encoding }
     decoder.feed(bytes[skip..bytes.len], true, mut t.d.src)
     t.end()
+    let declared = t.b.declared
     let Tree { d, .. } = move t
-    d
+    (d, declared)
 }
 
 pub fn parse(bytes: [u8]) -> Document {

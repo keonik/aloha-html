@@ -63,6 +63,9 @@ pub struct Builder {
     priv rebuilt: u64 = 0
     /// Attributes a later `<html>` or `<body>` tag added, applied once at the end.
     priv merged: Vec<(u32, Attr)> = []
+    /// The encoding was guessed, so a `<meta>` declaration should be noted.
+    priv tentative: bool = false
+    priv declared: Option<Encoding> = .None
     priv merged_names: std.SecureMap<u64, bool> = std.SecureMap.with_key(fresh_key(0))
 }
 

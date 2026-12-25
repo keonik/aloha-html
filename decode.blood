@@ -1,0 +1,444 @@
+/// The legacy decoders of the WHATWG Encoding Standard: bytes to newline-normalized UTF-8. Each
+/// follows the standard's handler step for step; "restore" is its word for reading a byte again.
+namespace marrow
+
+/// What the multi-byte decoders remember between bytes, and so between chunks.
+pub struct DecodeState {
+    priv first: u32 = 0
+    priv second: u32 = 0
+    priv third: u32 = 0
+    priv jis0212: bool = false
+    priv iso: Iso = .Ascii
+    priv iso_output: Iso = .Ascii
+    priv iso_out: bool = false
+    priv replaced: bool = false
+    /// Bytes to be read again before the next one from the input.
+    priv restored: Vec<u8> = []
+}
+
+@derive(Copy, Eq)
+pub enum Iso {
+    Ascii
+    Roman
+    Katakana
+    Lead
+    Trail
+    EscapeStart
+    Escape
+}
+
+priv const BAD: u32 = 0xFFFD
+
+/// Append one decoded code point, turning CR and CRLF into LF.
+priv fn put(mut c: Decoder, cp: u32, mut out: Vec<u8>) {
+    if cp == 10 && c.after_cr {
+        c.after_cr = false
+        return
+    }
+    c.after_cr = cp == 13
+    if cp == 13 {
+        out.push('\n')
+    } else if cp < 0x80 {
+        out.push((cp & 0x7F).to_u8())
+    } else {
+        push_cp(mut out, cp)
+    }
+}
+
+/// An error, after which an ASCII `b` is read again so that markup cannot be swallowed.
+priv fn fail_at(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    if b < 0x80 { c.state.restored.push((b & 0x7F).to_u8()) }
+    put(mut c, BAD, mut out)
+}
+
+/// Encodings in which a byte below 0x80 always means itself when no character is half read.
+priv fn ascii_transparent(e: Encoding) -> bool {
+    e != .Iso2022Jp && e != .Replacement
+}
+
+priv fn decode_legacy(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>) {
+    let n = chunk.len
+    let i: u64 = 0
+    let ascii = ascii_transparent(c.encoding)
+    loop {
+        let again = c.state.restored.len()
+        if again != 0 {
+            let b = c.state.restored[0]
+            for k in 1..again {
+                c.state.restored[k - 1] = c.state.restored[k]
+            }
+            c.state.restored.truncate(again - 1)
+            decode_byte(mut c, b.to_u32(), mut out)
+            continue
+        }
+        if i >= n {
+            if !last || !end_of_input(mut c, mut out) { break }
+            continue
+        }
+        if ascii && c.state.first == 0 && c.state.second == 0 {
+            let j = std.bytes.find_non_ascii(chunk, i, n)
+            if j > i {
+                c.push_lines(chunk[i..j], mut out)
+                i = j
+                continue
+            }
+        }
+        decode_byte(mut c, chunk[i].to_u32(), mut out)
+        i += 1
+    }
+}
+
+/// Flush a half-read character. True when that left bytes to read again.
+priv fn end_of_input(mut c: Decoder, mut out: Vec<u8>) -> bool {
+    if c.encoding == .Iso2022Jp {
+        match c.state.iso {
+            .Trail => {
+                c.state.iso = .Lead
+                put(mut c, BAD, mut out)
+            }
+            .EscapeStart => {
+                c.state.iso_out = false
+                c.state.iso = c.state.iso_output
+                put(mut c, BAD, mut out)
+                return true
+            }
+            .Escape => {
+                let lead = c.state.first
+                c.state.first = 0
+                c.state.restored.push((lead & 0xFF).to_u8())
+                c.state.iso_out = false
+                c.state.iso = c.state.iso_output
+                put(mut c, BAD, mut out)
+                return true
+            }
+            _ => {}
+        }
+        return false
+    }
+    if c.state.first != 0 || c.state.second != 0 || c.state.third != 0 {
+        c.state.first = 0
+        c.state.second = 0
+        c.state.third = 0
+        c.state.jis0212 = false
+        put(mut c, BAD, mut out)
+    }
+    false
+}
+
+priv fn decode_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    match c.encoding {
+        .Gbk | .Gb18030 => gb18030_byte(mut c, b, mut out),
+        .Big5 => big5_byte(mut c, b, mut out),
+        .EucJp => euc_jp_byte(mut c, b, mut out),
+        .ShiftJis => shift_jis_byte(mut c, b, mut out),
+        .EucKr => euc_kr_byte(mut c, b, mut out),
+        .Iso2022Jp => iso2022jp_byte(mut c, b, mut out),
+        .Replacement => {
+            if !c.state.replaced {
+                c.state.replaced = true
+                put(mut c, BAD, mut out)
+            }
+        }
+        .XUserDefined => put(mut c, if b < 0x80 { b } else { 0xF780 + b - 0x80 }, mut out),
+        _ => {
+            if b < 0x80 {
+                put(mut c, b, mut out)
+            } else {
+                let cp = SINGLE_BYTE[single_byte_row(c.encoding) + (b - 0x80).to_u64()].to_u32()
+                put(mut c, if cp == 0 { BAD } else { cp }, mut out)
+            }
+        }
+    }
+}
+
+priv fn gb_range(pointer: u32) -> u32 {
+    if (pointer > 39419 && pointer < 189000) || pointer > 1237575 { return 0 }
+    if pointer == 7457 { return 0xE7C7 }
+    let low: u64 = 0
+    let high = GB_POINTERS.len()
+    while high - low > 1 {
+        let mid = (low + high) / 2
+        if GB_POINTERS[mid] <= pointer {
+            low = mid
+        } else {
+            high = mid
+        }
+    }
+    GB_OFFSETS[low] + pointer - GB_POINTERS[low]
+}
+
+priv fn gb18030_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    if c.state.third != 0 {
+        if b < 0x30 || b > 0x39 {
+            c.state.restored.push((c.state.second & 0xFF).to_u8())
+            c.state.restored.push((c.state.third & 0xFF).to_u8())
+            c.state.restored.push((b & 0xFF).to_u8())
+            c.state.first = 0
+            c.state.second = 0
+            c.state.third = 0
+            put(mut c, BAD, mut out)
+            return
+        }
+        let pointer = (c.state.first - 0x81) * 12600 + (c.state.second - 0x30) * 1260 + (c.state.third - 0x81) * 10 + b - 0x30
+        let cp = gb_range(pointer)
+        c.state.first = 0
+        c.state.second = 0
+        c.state.third = 0
+        put(mut c, if cp == 0 { BAD } else { cp }, mut out)
+    } else if c.state.second != 0 {
+        if b >= 0x81 && b <= 0xFE {
+            c.state.third = b
+            return
+        }
+        c.state.restored.push((c.state.second & 0xFF).to_u8())
+        c.state.restored.push((b & 0xFF).to_u8())
+        c.state.first = 0
+        c.state.second = 0
+        put(mut c, BAD, mut out)
+    } else if c.state.first != 0 {
+        if b >= 0x30 && b <= 0x39 {
+            c.state.second = b
+            return
+        }
+        let lead = c.state.first
+        c.state.first = 0
+        let cp: u32 = 0
+        if (b >= 0x40 && b <= 0x7E) || (b >= 0x80 && b <= 0xFE) {
+            let offset: u32 = if b < 0x7F { 0x40 } else { 0x41 }
+            let pointer = ((lead - 0x81) * 190 + b - offset).to_u64()
+            if pointer < GB18030.len() { cp = GB18030[pointer].to_u32() }
+        }
+        if cp != 0 {
+            put(mut c, cp, mut out)
+        } else {
+            fail_at(mut c, b, mut out)
+        }
+    } else if b < 0x80 {
+        put(mut c, b, mut out)
+    } else if b == 0x80 {
+        put(mut c, 0x20AC, mut out)
+    } else if b <= 0xFE {
+        c.state.first = b
+    } else {
+        put(mut c, BAD, mut out)
+    }
+}
+
+priv fn big5_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    if c.state.first != 0 {
+        let lead = c.state.first
+        c.state.first = 0
+        if (b >= 0x40 && b <= 0x7E) || (b >= 0xA1 && b <= 0xFE) {
+            let offset: u32 = if b < 0x7F { 0x40 } else { 0x62 }
+            let pointer = ((lead - 0x81) * 157 + b - offset).to_u64()
+            // four pointers stand for a letter and a combining mark
+            if pointer == 1133 || pointer == 1135 || pointer == 1164 || pointer == 1166 {
+                put(mut c, if pointer < 1164 { 0xCAu32 } else { 0xEAu32 }, mut out)
+                put(mut c, if pointer == 1133 || pointer == 1164 { 0x304u32 } else { 0x30Cu32 }, mut out)
+                return
+            }
+            if pointer < BIG5.len() {
+                let astral = (BIG5_ASTRAL[pointer / 8].to_u64() >> (pointer % 8)) & 1
+                let cp = BIG5[pointer].to_u32() | (if astral != 0 { 0x20000u32 } else { 0u32 })
+                if cp != 0 {
+                    put(mut c, cp, mut out)
+                    return
+                }
+            }
+        }
+        fail_at(mut c, b, mut out)
+    } else if b < 0x80 {
+        put(mut c, b, mut out)
+    } else if b >= 0x81 && b <= 0xFE {
+        c.state.first = b
+    } else {
+        put(mut c, BAD, mut out)
+    }
+}
+
+priv fn euc_jp_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    let lead = c.state.first
+    if lead == 0x8E && b >= 0xA1 && b <= 0xDF {
+        c.state.first = 0
+        put(mut c, 0xFF61 + b - 0xA1, mut out)
+    } else if lead == 0x8F && b >= 0xA1 && b <= 0xFE {
+        c.state.jis0212 = true
+        c.state.first = b
+    } else if lead != 0 {
+        c.state.first = 0
+        let cp: u32 = 0
+        if lead >= 0xA1 && lead <= 0xFE && b >= 0xA1 && b <= 0xFE {
+            let pointer = ((lead - 0xA1) * 94 + b - 0xA1).to_u64()
+            if c.state.jis0212 {
+                if pointer < JIS0212.len() { cp = JIS0212[pointer].to_u32() }
+            } else if pointer < JIS0208.len() {
+                cp = JIS0208[pointer].to_u32()
+            }
+        }
+        c.state.jis0212 = false
+        if cp != 0 {
+            put(mut c, cp, mut out)
+        } else {
+            fail_at(mut c, b, mut out)
+        }
+    } else if b < 0x80 {
+        put(mut c, b, mut out)
+    } else if b == 0x8E || b == 0x8F || (b >= 0xA1 && b <= 0xFE) {
+        c.state.first = b
+    } else {
+        put(mut c, BAD, mut out)
+    }
+}
+
+priv fn shift_jis_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    if c.state.first != 0 {
+        let lead = c.state.first
+        c.state.first = 0
+        if (b >= 0x40 && b <= 0x7E) || (b >= 0x80 && b <= 0xFC) {
+            let offset: u32 = if b < 0x7F { 0x40 } else { 0x41 }
+            let lead_offset: u32 = if lead < 0xA0 { 0x81 } else { 0xC1 }
+            let pointer = ((lead - lead_offset) * 188 + b - offset).to_u64()
+            // the end-user-defined area
+            if pointer >= 8836 && pointer <= 10715 {
+                put(mut c, 0xE000 + pointer.to_u32() - 8836, mut out)
+                return
+            }
+            if pointer < JIS0208.len() {
+                let cp = JIS0208[pointer].to_u32()
+                if cp != 0 {
+                    put(mut c, cp, mut out)
+                    return
+                }
+            }
+        }
+        fail_at(mut c, b, mut out)
+    } else if b <= 0x80 {
+        put(mut c, b, mut out)
+    } else if b >= 0xA1 && b <= 0xDF {
+        put(mut c, 0xFF61 + b - 0xA1, mut out)
+    } else if (b >= 0x81 && b <= 0x9F) || (b >= 0xE0 && b <= 0xFC) {
+        c.state.first = b
+    } else {
+        put(mut c, BAD, mut out)
+    }
+}
+
+priv fn euc_kr_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    if c.state.first != 0 {
+        let lead = c.state.first
+        c.state.first = 0
+        if b >= 0x41 && b <= 0xFE {
+            let pointer = ((lead - 0x81) * 190 + b - 0x41).to_u64()
+            if pointer < EUC_KR.len() {
+                let cp = EUC_KR[pointer].to_u32()
+                if cp != 0 {
+                    put(mut c, cp, mut out)
+                    return
+                }
+            }
+        }
+        fail_at(mut c, b, mut out)
+    } else if b < 0x80 {
+        put(mut c, b, mut out)
+    } else if b >= 0x81 && b <= 0xFE {
+        c.state.first = b
+    } else {
+        put(mut c, BAD, mut out)
+    }
+}
+
+priv fn iso2022jp_text(mut c: Decoder, cp: u32, mut out: Vec<u8>) {
+    c.state.iso_out = false
+    put(mut c, cp, mut out)
+}
+
+priv fn iso2022jp_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
+    let state = c.state.iso
+    if b == 0x1B && state != .EscapeStart && state != .Escape {
+        c.state.iso = .EscapeStart
+        if state == .Trail { put(mut c, BAD, mut out) }
+        return
+    }
+    match state {
+        .Ascii => {
+            if b <= 0x7F && b != 0x0E && b != 0x0F {
+                iso2022jp_text(mut c, b, mut out)
+            } else {
+                iso2022jp_text(mut c, BAD, mut out)
+            }
+        }
+        .Roman => {
+            if b == 0x5C {
+                iso2022jp_text(mut c, 0xA5, mut out)
+            } else if b == 0x7E {
+                iso2022jp_text(mut c, 0x203E, mut out)
+            } else if b <= 0x7F && b != 0x0E && b != 0x0F {
+                iso2022jp_text(mut c, b, mut out)
+            } else {
+                iso2022jp_text(mut c, BAD, mut out)
+            }
+        }
+        .Katakana => {
+            iso2022jp_text(mut c, if b >= 0x21 && b <= 0x5F { 0xFF61 + b - 0x21 } else { BAD }, mut out)
+        }
+        .Lead => {
+            if b >= 0x21 && b <= 0x7E {
+                c.state.iso_out = false
+                c.state.first = b
+                c.state.iso = .Trail
+            } else {
+                iso2022jp_text(mut c, BAD, mut out)
+            }
+        }
+        .Trail => {
+            c.state.iso = .Lead
+            let cp: u32 = 0
+            if b >= 0x21 && b <= 0x7E {
+                let pointer = ((c.state.first - 0x21) * 94 + b - 0x21).to_u64()
+                if pointer < JIS0208.len() { cp = JIS0208[pointer].to_u32() }
+            }
+            c.state.first = 0
+            put(mut c, if cp == 0 { BAD } else { cp }, mut out)
+        }
+        .EscapeStart => {
+            if b == 0x24 || b == 0x28 {
+                c.state.first = b
+                c.state.iso = .Escape
+                return
+            }
+            c.state.restored.push((b & 0xFF).to_u8())
+            c.state.iso_out = false
+            c.state.iso = c.state.iso_output
+            put(mut c, BAD, mut out)
+        }
+        .Escape => {
+            let lead = c.state.first
+            c.state.first = 0
+            let next: Option<Iso> = if lead == 0x28 && b == 0x42 {
+                .Some(.Ascii)
+            } else if lead == 0x28 && b == 0x4A {
+                .Some(.Roman)
+            } else if lead == 0x28 && b == 0x49 {
+                .Some(.Katakana)
+            } else if lead == 0x24 && (b == 0x40 || b == 0x42) {
+                .Some(.Lead)
+            } else {
+                .None
+            }
+            if next is .Some(s) {
+                c.state.iso = s
+                c.state.iso_output = s
+                let had = c.state.iso_out
+                c.state.iso_out = true
+                // two escapes in a row hide nothing and are an error
+                if had { put(mut c, BAD, mut out) }
+                return
+            }
+            c.state.restored.push((lead & 0xFF).to_u8())
+            c.state.restored.push((b & 0xFF).to_u8())
+            c.state.iso_out = false
+            c.state.iso = c.state.iso_output
+            put(mut c, BAD, mut out)
+        }
+    }
+}

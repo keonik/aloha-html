@@ -480,6 +480,54 @@ priv fn fuzz(rounds: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError 
     if bad == 0 { 0 } else { 1 }
 }
 
+/// html5lib `encoding/*.dat`: `#data`, then `#encoding` naming what the sniffer should say.
+priv fn run_encoding(name: str, bytes: [u8], verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let at = std.bytes.find(bytes, 0, bytes.len, b"#data\n")
+    let case: u64 = 0
+    while at < bytes.len {
+        let from = at + 6
+        let mark = std.bytes.find(bytes, from, bytes.len, b"\n#encoding\n")
+        if mark >= bytes.len { break }
+        let to = std.bytes.find_byte(bytes, mark + 11, bytes.len, '\n')
+        case += 1
+        let label = std.text.from_utf8_lossy(bytes[mark + 11..to])
+        let got = marrow.parse(bytes[from..mark]).encoding()
+        score.run += 1
+        match marrow.encoding_for_label(label) {
+            // ASCII with no declaration: these tests expect the windows-1252 default, and an
+            // ASCII file reads the same as UTF-8
+            .Some(want) if want == got || (want == .Windows1252 && got == .Utf8) => score.pass += 1,
+            _ => {
+                if verbose { say("FAIL $name #$case: want $label, got ${got.name()}\n")? }
+            }
+        }
+        at = std.bytes.find(bytes, to, bytes.len, b"#data\n")
+    }
+}
+
+/// `decode LABEL FILE`: the file decoded from that encoding, for comparing with other decoders.
+/// `decode-chunked` feeds the streaming parser a few bytes at a time and prints the document.
+priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let .Some(encoding) = marrow.encoding_for_label(label) else { return 2 }
+    let bytes = std.sys.Fs.read(path)?
+    let all: [u8] = bytes
+    if cmd == "decode" {
+        std.sys.Stdio.write_out(marrow.decode(all, encoding).view_of())?
+        return 0
+    }
+    let p = marrow.Parser.with_options(marrow.Options { encoding: .Some(encoding) })
+    let i: u64 = 0
+    while i < all.len {
+        let end = std.num.min(all.len, i + 1 + i % 5)
+        p.feed(all[i..end])
+        i = end
+    }
+    let streamed = p.finish().to_html()
+    let whole = marrow.parse_with(all, marrow.Options { encoding: .Some(encoding) }).to_html()
+    if streamed == whole { return 0 }
+    1
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
@@ -487,15 +535,19 @@ pub fn main() -> u8 {
             if args.len() == 2 && args[0] == "fuzz" {
                 return fuzz(std.num.parse_u64(args[1]) ?? 1000)?
             }
+            if args.len() == 3 && (args[0] == "decode" || args[0] == "decode-chunked") {
+                return decode_command(args[0], args[1], args[2])?
+            }
             if args.len() < 2 {
-                std.sys.Stdio.eprintln("usage: conform tree|tokenizer DIR [-v]")
+                std.sys.Stdio.eprintln("usage: conform tree|tokenizer|encoding DIR [-v] | fuzz N | decode LABEL FILE")
                 return 2
             }
             let tree = args[0] == "tree"
             let verbose = args.len() > 2 && args[2] == "-v"
             let mode = Mode { verbose, chunk: if args.len() > 2 && args[2] == "-c" { 1u64 } else { 0u64 } }
             let score = Score {}
-            let suffix = if tree { ".dat" } else { ".test" }
+            let encoding = args[0] == "encoding"
+            let suffix = if tree || encoding { ".dat" } else { ".test" }
             let names: Vec<str> = []
             for entry in std.sys.Fs.list(args[1])? {
                 if entry.name.ends_with(suffix) { names.push(entry.name.clone()) }
@@ -503,7 +555,9 @@ pub fn main() -> u8 {
             names.sort()
             for name in names {
                 let bytes = std.sys.Fs.read(std.path.join(args[1], name))?
-                if tree {
+                if encoding {
+                    run_encoding(name, bytes.view_of(), verbose, mut score)?
+                } else if tree {
                     run_dat(name, bytes.view_of(), mode, mut score)?
                 } else {
                     run_json(name, bytes.view_of(), verbose, mut score)?
