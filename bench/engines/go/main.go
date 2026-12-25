@@ -1,4 +1,4 @@
-// Same protocol as mbench.blood: golang.org/x/net/html, with cascadia for selectors.
+// Same protocol as bench/engines/marrow/main.blood: golang.org/x/net/html, with cascadia for selectors.
 package main
 
 import (

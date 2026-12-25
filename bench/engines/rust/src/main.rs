@@ -1,4 +1,4 @@
-//! Same protocol as `mbench.blood`. ENGINE is `html5ever` (parse, dump) or `scraper`.
+//! Same protocol as `bench/engines/marrow/main.blood`. ENGINE is `html5ever` (parse, dump) or `scraper`.
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;

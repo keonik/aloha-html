@@ -1,4 +1,4 @@
-"""Writes the selector workload from mbench.blood into each rival's language. argv: MBENCH OUTDIR."""
+"""Writes the selector workload from bench/engines/marrow/main.blood into each rival's language. argv: MBENCH OUTDIR."""
 import json, pathlib, re, sys
 
 source = pathlib.Path(sys.argv[1]).read_text()

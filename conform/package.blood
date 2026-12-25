@@ -1,0 +1,6 @@
+Package {
+    name: "conform"
+    version: "0.1.0"
+    entry: "conform.main"
+    deps: [Dep { name: "marrow" }]
+}

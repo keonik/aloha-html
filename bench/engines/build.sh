@@ -5,7 +5,7 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/bench/engines"
 R="${RIVALS:-/tmp/bh-rivals}"
 mkdir -p "$R/rust/src" "$R/go" "$R/node" "$R/c" "$R/bin" "$R/gen"
-python3 -I "$here/gen_selectors.py" "$repo/mbench.blood" "$R/gen"
+python3 -I "$here/gen_selectors.py" "$repo/bench/engines/marrow/main.blood" "$R/gen"
 
 (cd "$repo" && blood build mbench.main -o "$R/bin/marrow")
 

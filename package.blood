@@ -1,5 +1,4 @@
 Package {
     name: "marrow"
     version: "0.1.0"
-    entry: "bmarrow.main"
 }
