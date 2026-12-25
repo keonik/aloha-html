@@ -1295,8 +1295,8 @@ priv fn tb_note_charset(mut t: Tree) {
         if pragma == "content-type" {
             let value: Vec<u8> = []
             value.push_bytes(dm_attr_value(t.d, content))
-            for i in 0..value.len() {
-                value[i] = lower(value[i])
+            for c in mut value {
+                c = lower(c)
             }
             found = charset_in_content(value.view_of())
         }
