@@ -9,6 +9,12 @@ priv const SELECTORS: [str; 16] = [
     "section h2 ~ p", "[class*='nav']", "td:last-child",
 ]
 
+/// Parse and free, so the timing includes tearing the document down.
+@inline(never)
+priv fn parse_once(bytes: [u8]) -> u64 {
+    marrow.parse(bytes).node_count()
+}
+
 priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, marrow.SelectorError, std.Malformed, std.Overflow } {
     let cmd = args[0].clone()
     let bytes = std.sys.Fs.read(args[1])?
@@ -18,15 +24,26 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { st
     if cmd == "parse" {
         for _ in 0..iterations {
             let start = std.perf.now_ns()
-            let d = marrow.parse(bytes.view_of())
-            check = d.node_count()
+            check = parse_once(bytes.view_of())
             out.push_str("${std.perf.now_ns() - start}\n")
         }
+    } else if cmd == "dump" {
+        let d = marrow.parse(bytes.view_of())
+        std.sys.Stdio.write_out(std.bytes.of_str(d.to_html()).view_of())?
+        return 0
     } else {
         let d = marrow.parse(bytes.view_of())
         let compiled: Vec<marrow.Selector> = []
         for i in 0..16 {
             compiled.push(marrow.compile(SELECTORS[i])?)
+        }
+        if cmd == "counts" {
+            for i in 0..16 {
+                out.push_str("${compiled[i].select_all(d, d.root()).len()} ")
+            }
+            out.push('\n')
+            std.sys.Stdio.write_out(out.view_of())?
+            return 0
         }
         for _ in 0..iterations {
             let start = std.perf.now_ns()
@@ -47,7 +64,7 @@ pub fn main() -> u8 {
         try {
             let args = std.os.args()
             if args.len() != 3 {
-                std.sys.Stdio.eprintln("usage: mbench parse|query FILE ITERATIONS")
+                std.sys.Stdio.eprintln("usage: mbench parse|query|counts|dump FILE ITERATIONS")
                 return 2
             }
             run(args)?

@@ -1,0 +1,6 @@
+{
+  "name": "rivals",
+  "private": true,
+  "type": "module",
+  "dependencies": { "cheerio": "1.2.0", "parse5": "8.1.1" }
+}

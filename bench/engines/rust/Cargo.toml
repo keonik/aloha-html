@@ -1,0 +1,16 @@
+[package]
+name = "rivals"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+html5ever = "=0.40.1"
+markup5ever_rcdom = "=0.40.1"
+scraper = "=0.29.0"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
