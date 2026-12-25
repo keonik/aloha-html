@@ -62,6 +62,7 @@ pub struct Document {
     priv nodes: Vec<Node>
     priv doctypes: Vec<DoctypeInfo> = []
     priv quirks_mode: Quirks = .No
+    priv has_selectedcontent: bool = false
 }
 
 priv const DOC: u32 = 1
@@ -281,6 +282,7 @@ pub fn Document.alloc(mut d: Document, move n: Node) -> u32 {
 pub fn Document.new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_len: u32) -> u32 {
     let id = d.alloc(Node { kind: .Element, ns, name, a: attr_at, b: attr_len, bloom: atom_bit(name) })
     if attr_len != 0 { d.refresh_bloom(id) }
+    if name == N_SELECTEDCONTENT { d.has_selectedcontent = true }
     if name == N_TEMPLATE && ns == .Html {
         let contents = d.alloc(Node { kind: .Fragment })
         d.nodes[id.to_u64()].extra = contents

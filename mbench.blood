@@ -1,0 +1,61 @@
+/// The in-process benchmark driver behind `bench/run.py`. Every engine in `bench/` prints the
+/// same record: one line per iteration with the elapsed nanoseconds, then a check value.
+namespace mbench
+
+/// The selector workload, shared verbatim with the other engines.
+priv const SELECTORS: [str; 16] = [
+    "a[href]", "div p", "ul > li", "h1, h2, h3", ".mw-body a", "#content", "table tr:nth-child(2n+1)",
+    "p:first-child", "div:not(.a) > span", "a[href^='http']", "img[alt]", "li + li", "body div div div a",
+    "section h2 ~ p", "[class*='nav']", "td:last-child",
+]
+
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, marrow.SelectorError, std.Malformed, std.Overflow } {
+    let cmd = args[0].clone()
+    let bytes = std.sys.Fs.read(args[1])?
+    let iterations = std.num.parse_u64(args[2])?
+    let out: Vec<u8> = []
+    let check: u64 = 0
+    if cmd == "parse" {
+        for _ in 0..iterations {
+            let start = std.perf.now_ns()
+            let d = marrow.parse(bytes.view_of())
+            check = d.node_count()
+            out.push_str("${std.perf.now_ns() - start}\n")
+        }
+    } else {
+        let d = marrow.parse(bytes.view_of())
+        let compiled: Vec<marrow.Selector> = []
+        for i in 0..16 {
+            compiled.push(marrow.compile(SELECTORS[i])?)
+        }
+        for _ in 0..iterations {
+            let start = std.perf.now_ns()
+            check = 0
+            for i in 0..16 {
+                check += compiled[i].select_all(d, d.root()).len()
+            }
+            out.push_str("${std.perf.now_ns() - start}\n")
+        }
+    }
+    out.push_str("check $check\n")
+    std.sys.Stdio.write_out(out.view_of())?
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            if args.len() != 3 {
+                std.sys.Stdio.eprintln("usage: mbench parse|query FILE ITERATIONS")
+                return 2
+            }
+            run(args)?
+        } catch {
+            e => {
+                std.sys.Stdio.eprintln("mbench: failed")
+                1
+            }
+        }
+    }
+}

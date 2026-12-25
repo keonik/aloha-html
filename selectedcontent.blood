@@ -1,0 +1,65 @@
+/// `<selectedcontent>` mirrors the chosen `<option>` of its `<select>`. A browser does this as
+/// parsing goes; here it is one pass at the end, and only for documents that use the element.
+namespace marrow
+
+/// A detached deep copy of `id`.
+priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
+    let top = d.copy_node(id)
+    let pending: Vec<(u32, u32)> = [(id, top)]
+    while pending.len() != 0 {
+        let (from, to) = pending[pending.len() - 1]
+        pending.truncate(pending.len() - 1)
+        let c = d.first_child(from)
+        while c != 0 {
+            let copy = d.copy_node(c)
+            d.link(to, copy, 0)
+            pending.push((c, copy))
+            c = d.next_sibling(c)
+        }
+    }
+    top
+}
+
+priv fn Document.copy_node(mut d: Document, id: u32) -> u32 {
+    let n = d.node(id)
+    let shares = n.kind == .Element
+    if shares { d.nodes[id.to_u64()].shared = true }
+    d.alloc(Node {
+        kind: n.kind,
+        ns: n.ns,
+        shared: shares,
+        name: n.name,
+        a: n.a,
+        b: n.b,
+        extra: n.extra,
+        bloom: n.bloom,
+    })
+}
+
+pub fn Document.fill_selectedcontent(mut d: Document) {
+    let n = d.first_child(DOC)
+    let selects: Vec<u32> = []
+    while n != 0 {
+        if d.node(n).kind == .Element && d.node(n).name == N_SELECT { selects.push(n) }
+        n = d.following(n, DOC)
+    }
+    for select in selects {
+        let chosen: u32 = 0
+        let target: u32 = 0
+        let c = d.first_child(select)
+        while c != 0 {
+            let x = d.node(c)
+            if x.kind == .Element && x.name == N_SELECTEDCONTENT && target == 0 { target = c }
+            if x.kind == .Element && x.name == N_OPTION && (chosen == 0 || d.find_attr(c, N_SELECTED) != NEED) { chosen = c }
+            c = d.following(c, select)
+        }
+        if target == 0 || chosen == 0 || d.is_inclusive_ancestor(target, chosen) { continue }
+        d.detach_children(target)
+        let child = d.first_child(chosen)
+        while child != 0 {
+            let copy = d.copy_subtree(child)
+            d.link(target, copy, 0)
+            child = d.next_sibling(child)
+        }
+    }
+}

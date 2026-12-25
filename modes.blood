@@ -478,7 +478,7 @@ pub fn Tree.body_start(mut t: Tree) -> bool {
         N_NOBR => {
             t.reconstruct()
             if t.has_in(N_NOBR, .Default) {
-                let _ = t.adopt(N_NOBR)
+                if !t.adopt(N_NOBR) { t.other_end() }
                 t.reconstruct()
             }
             let n = t.insert_token()

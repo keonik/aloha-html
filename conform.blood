@@ -8,6 +8,13 @@ priv struct Score {
     priv skip: u64 = 0
 }
 
+@derive(Copy)
+priv struct Mode {
+    priv verbose: bool = false
+    /// Feed documents in chunks of this many bytes; 0 means all at once.
+    priv chunk: u64 = 0
+}
+
 priv struct Case {
     priv data: Vec<u8> = []
     priv context: str = ""
@@ -21,7 +28,7 @@ priv fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
     std.sys.Stdio.write_out(s)?
 }
 
-priv fn actual_tree(case: Case, scripting: bool) -> str {
+priv fn actual_tree(case: Case, scripting: bool, chunk: u64) -> str {
     let opts = marrow.Options { scripting }
     let html = std.text.from_utf8_lossy(case.data.view_of())
     let bytes: [u8] = html
@@ -29,7 +36,16 @@ priv fn actual_tree(case: Case, scripting: bool) -> str {
         let p = marrow.Parser.with_options(opts)
         // the test data is text already: feed it with a byte order mark so nothing is sniffed
         p.feed(b"\xEF\xBB\xBF")
-        p.feed(bytes)
+        if chunk == 0 {
+            p.feed(bytes)
+        } else {
+            let at: u64 = 0
+            while at < bytes.len {
+                let end = std.num.min(at + chunk, bytes.len)
+                p.feed(bytes[at..end])
+                at = end
+            }
+        }
         let d = p.finish()
         d.dump(d.root())
     } else {
@@ -38,25 +54,23 @@ priv fn actual_tree(case: Case, scripting: bool) -> str {
     }
 }
 
-priv fn check_case(file: str, case: Case, verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn check_case(file: str, case: Case, mode: Mode, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
     score.run += 1
     let want = std.text.from_utf8_lossy(case.want.view_of())
     for scripting in [false, true] {
         if (scripting && case.script == 2) || (!scripting && case.script == 1) { continue }
-        // unmarked cases that involve noscript are only meaningful with scripting off
-        if scripting && case.script == 0 && std.bytes.find(case.data.view_of(), 0, case.data.len(), b"noscript") < case.data.len() { continue }
-        let got = actual_tree(case, scripting)
+        let got = actual_tree(case, scripting, mode.chunk)
         if got != want {
             let input = std.text.from_utf8_lossy(case.data.view_of())
             say("FAIL $file #${case.number} context='${case.context}' script=$scripting\n")?
-            if verbose { say("--- input\n$input\n--- want\n$want--- got\n$got\n")? }
+            if mode.verbose { say("--- input\n$input\n--- want\n$want--- got\n$got\n")? }
             return
         }
     }
     score.pass += 1
 }
 
-priv fn run_dat(file: str, text: [u8], verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run_dat(file: str, text: [u8], mode: Mode, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let case = Case {}
     // 0 none, 1 data, 2 errors, 3 fragment, 4 document
     let section: u8 = 0
@@ -71,12 +85,20 @@ priv fn run_dat(file: str, text: [u8], verbose: bool, mut score: Score) needs { 
         if head == "#data" && (section == 0 || section == 4) {
             if section == 4 {
                 trim_want(mut case)
-                check_case(file, case, verbose, mut score)?
+                check_case(file, case, mode, mut score)?
             }
             number += 1
             case = Case { number }
             section = 1
             first_data = true
+            continue
+        }
+        if head == "#description" && (section == 0 || section == 4) {
+            if section == 4 {
+                trim_want(mut case)
+                check_case(file, case, mode, mut score)?
+            }
+            section = 0
             continue
         }
         if section == 1 && head == "#errors" {
@@ -119,7 +141,7 @@ priv fn run_dat(file: str, text: [u8], verbose: bool, mut score: Score) needs { 
     }
     if section == 4 {
         trim_want(mut case)
-        check_case(file, case, verbose, mut score)?
+        check_case(file, case, mode, mut score)?
     }
 }
 
@@ -184,7 +206,7 @@ priv fn text_of(v: std.json.Value, double: bool, mut out: Vec<u8>) -> bool {
 }
 
 priv fn add(mut out: Vec<u8>, v: std.json.Value, i: u64, double: bool, mut scratch: Vec<u8>) -> bool {
-    out.push(0x1F)
+    out.push(0xFF)
     if v.at_view(i) is .Some(x) {
         if !text_of(x, double, mut scratch) { return false }
         out.push_bytes(scratch.view_of())
@@ -210,16 +232,16 @@ priv fn expected(tokens: std.json.Value, double: bool, mut out: Vec<u8>) -> bool
         if kind == "StartTag" {
             out.push('S')
             if !add(mut out, tok, 1, double, mut scratch) { return false }
-            out.push(0x1F)
+            out.push(0xFF)
             out.push(if tok.len() > 3 { '1' } else { '0' })
-            let pairs: Vec<str> = []
+            let pairs: Vec<Vec<u8>> = []
             if tok.at_view(2) is .Some(attrs) {
                 if !object_entries(attrs, double, mut pairs) { return false }
             }
             pairs.sort()
             for p in pairs {
-                out.push(0x1F)
-                out.push_str(p)
+                out.push(0xFF)
+                out.push_bytes(p.view_of())
             }
         } else if kind == "EndTag" {
             out.push('E')
@@ -236,11 +258,11 @@ priv fn expected(tokens: std.json.Value, double: bool, mut out: Vec<u8>) -> bool
             if !add(mut out, tok, 1, double, mut scratch) { return false }
             if !add(mut out, tok, 2, double, mut scratch) { return false }
             if !add(mut out, tok, 3, double, mut scratch) { return false }
-            out.push(0x1F)
+            out.push(0xFF)
             let ok = if tok.at_view(4) is .Some(c) { c.as_bool() ?? false } else { false }
             out.push(if ok { '1' } else { '0' })
         }
-        out.push(0x1E)
+        out.push(0xFE)
     }
     flush_chars(mut out, mut chars)
     true
@@ -249,14 +271,14 @@ priv fn expected(tokens: std.json.Value, double: bool, mut out: Vec<u8>) -> bool
 priv fn flush_chars(mut out: Vec<u8>, mut chars: Vec<u8>) {
     if chars.len() == 0 { return }
     out.push('C')
-    out.push(0x1F)
+    out.push(0xFF)
     out.push_bytes(chars.view_of())
-    out.push(0x1E)
+    out.push(0xFE)
     chars.clear()
 }
 
 /// `std.json.Value` cannot list an object's keys, so read them back out of its encoding.
-priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<str>) -> bool {
+priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<Vec<u8>>) -> bool {
     let encoded = v.encode()
     let b: [u8] = encoded
     let strings: Vec<str> = []
@@ -280,41 +302,69 @@ priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<str>) -> 
     let k: u64 = 0
     while k + 1 < strings.len() {
         if !unescape(strings[k], double, mut name) || !unescape(strings[k + 1], double, mut value) { return false }
-        name.push(0x1F)
+        name.push(0xFF)
         name.push_bytes(value.view_of())
-        pairs.push(std.text.from_utf8_lossy(name.view_of()))
+        pairs.push(name.clone())
         k += 2
     }
     true
 }
 
 /// Sort the attribute pairs of start-tag records so both sides compare order-free.
-priv fn sorted_attrs(dump: str) -> str {
+priv fn sorted_attrs(dump: [u8]) -> Vec<u8> {
     let out: Vec<u8> = []
-    for record in dump.split("\u{1e}") {
-        if record.is_empty() { continue }
-        if record.starts_with("S") {
-            let fields = record.split("\u{1f}")
-            out.push_str(fields[0])
-            for i in 1..3 {
-                out.push(0x1F)
-                out.push_str(fields[i])
-            }
-            let pairs: Vec<str> = []
-            let i: u64 = 3
-            while i + 1 < fields.len() {
-                pairs.push("${fields[i]}\u{1f}${fields[i + 1]}")
-                i += 2
-            }
-            pairs.sort()
-            for p in pairs {
-                out.push(0x1F)
-                out.push_str(p)
-            }
-        } else {
-            out.push_str(record)
+    let at: u64 = 0
+    while at < dump.len {
+        let end = std.bytes.find_byte(dump, at, dump.len, 0xFE)
+        let record = dump[at..end]
+        at = end + 1
+        if record.len == 0 || record[0] != 'S' {
+            out.push_bytes(record)
+            out.push(0xFE)
+            continue
         }
-        out.push(0x1E)
+        let fields: Vec<Vec<u8>> = [[]]
+        for c in record {
+            if c == 0xFF {
+                fields.push([])
+            } else {
+                fields[fields.len() - 1].push(c)
+            }
+        }
+        for i in 0..3 {
+            if i != 0 { out.push(0xFF) }
+            out.push_bytes(fields[i].view_of())
+        }
+        let pairs: Vec<Vec<u8>> = []
+        let i: u64 = 3
+        while i + 1 < fields.len() {
+            let pair = fields[i].clone()
+            pair.push(0xFF)
+            pair.push_bytes(fields[i + 1].view_of())
+            pairs.push(pair)
+            i += 2
+        }
+        pairs.sort()
+        for p in pairs {
+            out.push(0xFF)
+            out.push_bytes(p.view_of())
+        }
+        out.push(0xFE)
+    }
+    out
+}
+
+/// A token dump made readable for failure reports.
+priv fn legible(dump: [u8]) -> str {
+    let out: Vec<u8> = []
+    for c in dump {
+        if c == 0xFF {
+            out.push(',')
+        } else if c == 0xFE {
+            out.push_str(" ; ")
+        } else {
+            out.push(c)
+        }
     }
     std.text.from_utf8_lossy(out.view_of())
 }
@@ -357,33 +407,92 @@ priv fn run_json(file: str, text: [u8], verbose: bool, mut score: Score) needs {
             }
             score.run += 1
             let src = std.text.from_utf8_lossy(input.view_of())
-            let got = sorted_attrs(marrow.dump_tokens(src, state_of(state), last))
-            let expect = std.text.from_utf8_lossy(want.view_of())
-            if got == expect {
+            let dump = marrow.dump_tokens(src, state_of(state), last)
+            let got = sorted_attrs(dump.view_of())
+            if got == want {
                 score.pass += 1
             } else {
                 let what = if case.get_view("description") is .Some(v) { v.as_str() ?? "" } else { "" }
                 say("FAIL $file [$state] $what\n")?
-                if verbose {
-                    let g = got.replace("\u{1e}", " ; ").replace("\u{1f}", ",")
-                    let w = expect.replace("\u{1e}", " ; ").replace("\u{1f}", ",")
-                    say("  input: $src\n  want: $w\n  got:  $g\n")?
-                }
+                if verbose { say("  input: $src\n  want: ${legible(want.view_of())}\n  got:  ${legible(got.view_of())}\n")? }
             }
         }
     }
+}
+
+priv const PIECES: [str; 80] = [
+    "<", ">", "/", "!", "?", "-", "=", "\"", "'", " ", "\n", "\r", "&", "#", ";", "x", "a", "b", "p",
+    "div", "table", "tr", "td", "caption", "colgroup", "select", "option", "template", "svg", "math", "mi",
+    "desc", "foreignObject", "script", "style", "textarea", "title", "plaintext", "noscript", "frameset",
+    "frame", "body", "head", "html", "form", "li", "ul", "h1", "nobr", "font", "button", "marquee", "br",
+    "img", "input", "pre", "<!--", "-->", "<![CDATA[", "]]>", "<!DOCTYPE ", "PUBLIC", "SYSTEM", "</", "/>",
+    "&amp", "&lt;", "&#x", "&notin", " class=", " id=", " color=1", "é", "\u{1F600}", "\0", "xlink:href", "<?",
+    "?>", "selectedcontent", "<meta charset=",
+]
+
+/// Random markup: chunked parsing must agree with one-shot, and nothing may trap.
+priv fn fuzz(rounds: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let rng = std.rand.seeded(7)
+    let input = std.bytes.Bytes.new()
+    let selector = marrow.compile("div > p:nth-child(odd), :has(> td) ~ *, a.b[id] :not(:empty)") catch { marrow.SelectorError { .. } => { return 1 } }
+    let bad: u64 = 0
+    for round in 0..rounds {
+        input.clear()
+        input.push_str("\u{FEFF}")
+        let n = 1 + rng.next() % 120
+        for _ in 0..n {
+            let piece = rng.next() % 80
+            if piece >= 19 && piece < 56 {
+                input.push_str(if rng.next() % 2 == 0 { "<" } else { "</" })
+                input.push_str(PIECES[piece])
+                input.push_str(">")
+            } else {
+                input.push_str(PIECES[piece])
+            }
+        }
+        let all: [u8] = input.view_of()
+        let whole = marrow.parse(all)
+        let want = whole.to_html()
+        let p = marrow.Parser.new()
+        let at: u64 = 0
+        while at < all.len {
+            let end = std.num.min(at + 1 + rng.next() % 9, all.len)
+            p.feed(all[at..end])
+            at = end
+        }
+        let d = p.finish()
+        if d.to_html() != want {
+            bad += 1
+            if bad < 4 {
+                let shown = std.text.from_utf8_lossy(all)
+                say("DIFF round $round: $shown\n")?
+            }
+        }
+        let _ = selector.select_all(d, d.root())
+        if round % 7 == 0 {
+            let body = d.document_element()
+            if body != 0 { d.set_inner_html(body, std.text.from_utf8_lossy(all)) }
+            let _ = d.to_html()
+        }
+    }
+    say("fuzz: $rounds documents, $bad chunked mismatches\n")?
+    if bad == 0 { 0 } else { 1 }
 }
 
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             let args = std.os.args()
+            if args.len() == 2 && args[0] == "fuzz" {
+                return fuzz(std.num.parse_u64(args[1]) ?? 1000)?
+            }
             if args.len() < 2 {
                 std.sys.Stdio.eprintln("usage: conform tree|tokenizer DIR [-v]")
                 return 2
             }
             let tree = args[0] == "tree"
             let verbose = args.len() > 2 && args[2] == "-v"
+            let mode = Mode { verbose, chunk: if args.len() > 2 && args[2] == "-c" { 1u64 } else { 0u64 } }
             let score = Score {}
             let suffix = if tree { ".dat" } else { ".test" }
             let names: Vec<str> = []
@@ -394,7 +503,7 @@ pub fn main() -> u8 {
             for name in names {
                 let bytes = std.sys.Fs.read(std.path.join(args[1], name))?
                 if tree {
-                    run_dat(name, bytes.view_of(), verbose, mut score)?
+                    run_dat(name, bytes.view_of(), mode, mut score)?
                 } else {
                     run_json(name, bytes.view_of(), verbose, mut score)?
                 }

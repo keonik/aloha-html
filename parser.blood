@@ -53,6 +53,7 @@ pub fn Tree.end(mut t: Tree) {
     t.tok.eof = true
     t.run()
     t.process(.Eof)
+    if t.d.has_selectedcontent { t.d.fill_selectedcontent() }
 }
 
 priv fn Parser.decide(mut p: Parser) {
@@ -67,7 +68,9 @@ priv fn Parser.decide(mut p: Parser) {
 pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
     if !p.decided {
         p.head.push_bytes(chunk)
-        if p.head.len() < PRESCAN { return }
+        // a byte order mark settles it at once
+        let (marked, _) = bom(p.head.view_of())
+        if marked.is_none() && p.head.len() < PRESCAN { return }
         p.decide()
     } else {
         p.decoder.feed(chunk, false, mut p.t.d.src)

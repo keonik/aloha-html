@@ -2,20 +2,24 @@
 /// html5lib tree dump format.
 namespace marrow
 
+/// Separators in `dump_tokens` output: bytes that UTF-8 never uses.
+priv const FIELD: u8 = 0xFF
+priv const RECORD: u8 = 0xFE
+
 priv fn push_field(mut out: Vec<u8>, s: [u8]) {
-    out.push(0x1F)
+    out.push(FIELD)
     out.push_bytes(s)
 }
 
 priv fn Tokenizer.push_name(t: Tokenizer, st: Store, id: u32, mut out: Vec<u8>) {
-    out.push(0x1F)
+    out.push(FIELD)
     st.names.push_to(id, mut out)
 }
 
 /// Run only the tokenizer, from `state`, with `last_start_tag` as the appropriate end tag.
-/// Tokens are records ended by 0x1E with fields separated by 0x1F; adjacent characters are
+/// Tokens are records ended by 0xFE with fields separated by 0xFF; adjacent characters are
 /// joined. Attributes come in source order.
-pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
+pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> Vec<u8> {
     let src: Vec<u8> = []
     let decoder = Decoder {}
     decoder.push_lines(input, mut src)
@@ -49,7 +53,7 @@ pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
         if chars.len() != 0 {
             out.push('C')
             push_field(mut out, chars.view_of())
-            out.push(0x1E)
+            out.push(RECORD)
             chars.clear()
         }
         if k == .Eof || k == .More { break }
@@ -62,7 +66,7 @@ pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
                 for i in at..at + t.attr_len.to_u64() {
                     let a = st.attrs[i]
                     t.push_name(st, a.name, mut out)
-                    out.push(0x1F)
+                    out.push(FIELD)
                     push_str_of(mut out, bytes, st, Str { off: a.off, len: a.len })
                 }
             }
@@ -72,13 +76,13 @@ pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
             }
             .Comment => {
                 out.push('M')
-                out.push(0x1F)
+                out.push(FIELD)
                 push_str_of(mut out, bytes, st, t.data)
             }
             .Pi => {
                 out.push('P')
                 t.push_name(st, t.name, mut out)
-                out.push(0x1F)
+                out.push(FIELD)
                 push_str_of(mut out, bytes, st, t.data)
             }
             .Doctype => {
@@ -88,17 +92,17 @@ pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
                 } else {
                     push_field(mut out, b"\x00")
                 }
-                out.push(0x1F)
+                out.push(FIELD)
                 if t.has_public { push_str_of(mut out, bytes, st, t.public_id) } else { out.push(0) }
-                out.push(0x1F)
+                out.push(FIELD)
                 if t.has_system { push_str_of(mut out, bytes, st, t.system_id) } else { out.push(0) }
                 push_field(mut out, if t.quirks { "0" } else { "1" })
             }
             _ => {}
         }
-        out.push(0x1E)
+        out.push(RECORD)
     }
-    owned(out.view_of())
+    out
 }
 
 priv fn push_str_of(mut out: Vec<u8>, src: [u8], st: Store, s: Str) {
