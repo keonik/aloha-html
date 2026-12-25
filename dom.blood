@@ -96,7 +96,7 @@ pub fn Document.node_count(d: Document) -> u64 {
     d.nodes.len() - 1
 }
 
-@inline
+@inline(always)
 priv fn dm_node(d: Document, id: u32) -> Node {
     d.nodes[id.to_u64()]
 }
@@ -144,7 +144,7 @@ pub fn Document.document_element(d: Document) -> u32 {
     c
 }
 
-@inline
+@inline(always)
 priv fn dm_str_view(d: Document, s: Str) -> [u8] {
     let len = s.len.to_u64()
     if (s.off & AUX) != 0 {
@@ -198,6 +198,7 @@ pub fn Document.doctype_system_id(d: Document, id: u32) -> str {
     d.doctypes[n.extra.to_u64()].system_id.clone()
 }
 
+@inline(always)
 priv fn dm_find_attr(d: Document, id: u32, name: u32) -> u64 {
     let n = dm_node(d, id)
     if n.kind != .Element || name == 0 { return NEED }
@@ -208,6 +209,7 @@ priv fn dm_find_attr(d: Document, id: u32, name: u32) -> u64 {
     NEED
 }
 
+@inline(always)
 priv fn dm_attr_value(d: Document, k: u64) -> [u8] {
     let a = d.st.attrs[k]
     dm_str_view(d, Str { off: a.off, len: a.len })
@@ -268,6 +270,7 @@ priv fn atom_bit(id: u32) -> u64 {
 }
 
 /// Recompute an element's selector bloom from its tag, id and classes.
+@inline(always)
 priv fn dm_refresh_bloom(mut d: Document, id: u32) {
     let n = dm_node(d, id)
     let bloom = atom_bit(n.name)
@@ -297,12 +300,14 @@ priv fn dm_refresh_bloom(mut d: Document, id: u32) {
     d.nodes[id.to_u64()].bloom = bloom
 }
 
+@inline(always)
 priv fn dm_alloc(mut d: Document, move n: Node) -> u32 {
     let id = d.nodes.len().to_u32()
     d.nodes.push(n)
     id
 }
 
+@inline(always)
 priv fn dm_new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_len: u32) -> u32 {
     let id = dm_alloc(mut d, Node { kind: .Element, ns, name, a: attr_at, b: attr_len, bloom: atom_bit(name) })
     if attr_len != 0 { dm_refresh_bloom(mut d, id) }
@@ -314,6 +319,7 @@ priv fn dm_new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_le
     id
 }
 
+@inline(always)
 priv fn dm_new_data(mut d: Document, kind: NodeKind, name: u32, s: Str) -> u32 {
     dm_alloc(mut d, Node { kind, name, a: s.off, b: s.len })
 }
@@ -339,6 +345,7 @@ pub fn Document.remove(mut d: Document, id: u32) {
 }
 
 /// Link a detached `child` under `parent` before `before` (0: at the end). No validity checks.
+@inline(always)
 priv fn dm_link(mut d: Document, parent: u32, child: u32, before: u32) {
     let p = parent.to_u64()
     let c = child.to_u64()
@@ -478,7 +485,7 @@ pub fn Document.remove_attribute(mut d: Document, id: u32, name: str) {
 }
 
 /// The next node after `n` in tree order within `scope`, or 0.
-@inline
+@inline(always)
 priv fn dm_following(d: Document, n: u32, scope: u32) -> u32 {
     let first = d.nodes[n.to_u64()].first
     if first != 0 { return first }

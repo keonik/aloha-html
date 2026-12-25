@@ -387,6 +387,7 @@ priv fn tb_other_end(mut t: Tree) {
     }
 }
 
+@inline(always)
 priv fn tb_body_text(mut t: Tree) {
     tb_reconstruct(mut t)
     if t.b.frameset_ok {
@@ -422,6 +423,7 @@ priv fn tb_in_body(mut t: Tree, k: Kind) -> bool {
     }
 }
 
+@inline(always)
 priv fn tb_body_start(mut t: Tree) -> bool {
     let name = t.tok.name
     match name {
@@ -621,6 +623,7 @@ priv fn tb_hidden_input(t: Tree) -> bool {
     false
 }
 
+@inline(always)
 priv fn tb_body_end(mut t: Tree) -> bool {
     let name = t.tok.name
     match name {

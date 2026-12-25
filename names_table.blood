@@ -82,6 +82,7 @@ priv fn nm_find(n: Names, s: [u8]) -> u32 {
 }
 
 /// `h` is `name_hash(s)`, which the tokenizer works out while scanning.
+@inline(always)
 priv fn nm_find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     let k = known_atom(s, h)
     if k != 0 { return k }
@@ -95,7 +96,7 @@ priv fn nm_intern(mut n: Names, s: [u8]) -> u32 {
     nm_intern_hashed(mut n, s, name_hash(s))
 }
 
-@inline
+@inline(always)
 priv fn nm_intern_hashed(mut n: Names, s: [u8], h: u64) -> u32 {
     let found = nm_find_hashed(n, s, h)
     let id = if found != 0 { found } else { nm_add(mut n, s) }

@@ -142,6 +142,7 @@ priv fn tb_bounds(t: Tree, x: Node, scope: Scope) -> bool {
 }
 
 /// Is an HTML element named `name` in the given scope?
+@inline(always)
 priv fn tb_has_in(t: Tree, name: u32, scope: Scope) -> bool {
     let i = t.b.open.len()
     while i > 0 {
@@ -175,17 +176,20 @@ priv fn tb_has_heading_in_scope(t: Tree) -> bool {
     false
 }
 
+@inline(always)
 priv fn tb_has_p(t: Tree) -> bool {
     t.b.open_p != 0 && tb_has_in(t, N_P, .Button)
 }
 
 // ---- stack ----
 
+@inline(always)
 priv fn tb_push_open(mut t: Tree, n: u32) {
     if tb_is(t, n, N_P) { t.b.open_p += 1 }
     t.b.open.push(n)
 }
 
+@inline(always)
 priv fn tb_pop(mut t: Tree) -> u32 {
     let len = t.b.open.len()
     if len == 0 { return 0 }
@@ -258,6 +262,7 @@ priv fn tb_implied_thoroughly(mut t: Tree) {
 // ---- insertion ----
 
 /// Where the next node goes: `(parent, before)`, `before == 0` meaning append.
+@inline(always)
 priv fn tb_place(t: Tree, override: u32) -> (u32, u32) {
     let target = if override != 0 { override } else { tb_current(t) }
     if target == 0 { return (DOC, 0) }
@@ -291,6 +296,7 @@ priv fn tb_attach(mut t: Tree, parent: u32, before: u32, child: u32) {
     dm_link(mut t.d, parent, child, before)
 }
 
+@inline(always)
 priv fn tb_insert_node(mut t: Tree, n: u32) {
     // here rather than at the token sites, so reconstructed and implied elements obey it too
     if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = tb_pop(mut t) }
@@ -300,12 +306,14 @@ priv fn tb_insert_node(mut t: Tree, n: u32) {
 }
 
 /// Insert an element for the current start tag token under another name or namespace.
+@inline(always)
 priv fn tb_insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
     let n = dm_new_element(mut t.d, name, ns, t.tok.attr_at, t.tok.attr_len)
     tb_insert_node(mut t, n)
     n
 }
 
+@inline(always)
 priv fn tb_insert_token(mut t: Tree) -> u32 {
     tb_insert_as(mut t, t.tok.name, .Html)
 }
@@ -324,6 +332,7 @@ priv fn tb_insert_void(mut t: Tree) {
     tb_attach(mut t, parent, before, n)
 }
 
+@inline(always)
 priv fn tb_insert_text(mut t: Tree, s: Str) {
     if s.len == 0 { return }
     let (parent, before) = tb_place(t, 0)
@@ -500,6 +509,7 @@ priv fn tb_clone_element(mut t: Tree, n: u32) -> u32 {
     c
 }
 
+@inline(always)
 priv fn tb_reconstruct(mut t: Tree) {
     let len = t.b.afe.len()
     if len == 0 { return }

@@ -396,6 +396,7 @@ priv fn tk_data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
 }
 
 /// Character data from `start`; `i` is where scanning resumes.
+@inline(always)
 priv fn tk_text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resume: u64) -> Kind {
     let i = resume
     let n = src.len
@@ -585,6 +586,7 @@ priv fn tk_duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool
 }
 
 /// A quoted attribute value starting at `i`; answers the index after the closing quote.
+@inline(always)
 priv fn tk_quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
     let n = src.len
     let j = scan3(src, i, q, '&', 0)

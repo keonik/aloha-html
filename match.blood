@@ -198,6 +198,7 @@ priv fn attr_matches(v: [u8], want: [u8], op: u8, ci: bool) -> bool {
     }
 }
 
+@inline(always)
 priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Simple, n: u32) -> bool {
     let x = dm_node(d, n)
     match s.kind {
@@ -254,6 +255,7 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
     }
 }
 
+@inline(always)
 priv fn Selector.compound_matches(sel: Selector, d: Document, mut q: Query, i: u64, n: u32) -> bool {
     let c = sel.compounds[i]
     // right to left within a compound: pseudo-classes come last and cost most
