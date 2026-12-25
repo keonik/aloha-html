@@ -17,6 +17,6 @@ Caveats: it's zero-copy, so a document keeps its source alive and a long-lived e
 
 Writing it in Blood mostly went well. The sharp bits (inlining, visibility) are in the README.
 
-Repo: <link>
+Repo: https://github.com/keonik/marrow
 
 Feedback wanted, especially: numbers from x86 and Linux, markup that breaks it, and anywhere the Blood could be more idiomatic.
