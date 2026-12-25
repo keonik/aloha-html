@@ -1,0 +1,421 @@
+/// CSS selectors: compile once, run against any document. Matching runs right to left, with
+/// per-node and per-ancestor-chain bloom filters to reject most candidates without walking.
+namespace marrow
+
+/// The selector text is not valid; `at` is a byte offset into it.
+@derive(Copy, Eq, Show)
+pub struct SelectorError {
+    pub at: u64
+}
+
+@derive(Copy, Eq)
+pub enum Comb {
+    Start
+    Descendant
+    Child
+    Next
+    Later
+}
+
+@derive(Copy, Eq)
+pub enum Test {
+    Type
+    Universal
+    Id
+    Class
+    Attr
+    Root
+    Empty
+    Scope
+    FirstChild
+    LastChild
+    OnlyChild
+    FirstOfType
+    LastOfType
+    OnlyOfType
+    Nth
+    NthLast
+    NthOfType
+    NthLastOfType
+    Not
+    Is
+    Has
+}
+
+@derive(Copy)
+pub struct Simple {
+    priv kind: Test
+    /// String index of the name (type, id, class or attribute), as written.
+    priv name: u32 = 0
+    /// String index of the lower-cased name.
+    priv folded: u32 = 0
+    priv value: u32 = 0
+    /// Attribute operator: 0 presence, else `=`, `~`, `|`, `^`, `$`, `*`.
+    priv op: u8 = 0
+    priv ci: bool = false
+    priv a: i64 = 0
+    priv b: i64 = 0
+    priv from: u32 = 0
+    priv to: u32 = 0
+}
+
+@derive(Copy)
+pub struct Compound {
+    priv from: u32
+    priv to: u32
+    /// How this compound relates to the one on its left.
+    priv comb: Comb
+}
+
+@derive(Copy)
+pub struct Complex {
+    priv from: u32
+    priv to: u32
+}
+
+/// A compiled selector list.
+pub struct Selector {
+    priv simples: Vec<Simple> = []
+    priv compounds: Vec<Compound> = []
+    priv complexes: Vec<Complex> = []
+    priv strings: Vec<str> = []
+    priv from: u32 = 0
+    priv to: u32 = 0
+}
+
+// ---- parsing ----
+
+pub struct Source {
+    priv text: str
+    priv at: u64 = 0
+    priv depth: u64 = 0
+}
+
+pub fn Source.peek(s: Source) -> u8 {
+    if s.at < s.text.len() { s.text.byte(s.at) } else { 0 }
+}
+
+pub fn Source.eat(mut s: Source, c: u8) -> bool {
+    if s.peek() != c || s.at >= s.text.len() { return false }
+    s.at += 1
+    true
+}
+
+pub fn Source.space(mut s: Source) -> bool {
+    let start = s.at
+    loop {
+        while s.at < s.text.len() && is_ws(s.peek()) {
+            s.at += 1
+        }
+        if s.peek() == '/' && s.at + 1 < s.text.len() && s.text.byte(s.at + 1) == '*' {
+            let b: [u8] = s.text
+            s.at = std.num.min(std.bytes.find(b, s.at + 2, b.len, b"*/") + 2, b.len)
+            continue
+        }
+        break
+    }
+    s.at != start
+}
+
+priv fn hex_value(c: u8) -> u32 {
+    if is_digit(c) {
+        (c - '0').to_u32()
+    } else if (c | 32) >= 'a' && (c | 32) <= 'f' {
+        ((c | 32) - 'a').to_u32() + 10
+    } else {
+        16
+    }
+}
+
+/// One CSS escape, the backslash already consumed.
+pub fn Source.escape(mut s: Source, mut out: Vec<u8>) {
+    if s.at >= s.text.len() {
+        push_cp(mut out, 0xFFFD)
+        return
+    }
+    if hex_value(s.peek()) == 16 {
+        out.push(s.peek())
+        s.at += 1
+        return
+    }
+    let cp: u32 = 0
+    let n: u64 = 0
+    while n < 6 && s.at < s.text.len() && hex_value(s.peek()) < 16 {
+        cp = cp * 16 + hex_value(s.peek())
+        s.at += 1
+        n += 1
+    }
+    if s.at < s.text.len() && is_ws(s.peek()) { s.at += 1 }
+    if cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { cp = 0xFFFD }
+    push_cp(mut out, cp)
+}
+
+priv fn name_byte(c: u8) -> bool {
+    is_alnum(c) || c == '-' || c == '_' || c >= 0x80
+}
+
+pub fn Source.ident(mut s: Source) -> str fails { SelectorError } {
+    let out: Vec<u8> = []
+    let start = s.at
+    while s.at < s.text.len() {
+        let c = s.peek()
+        if c == '\\' {
+            s.at += 1
+            s.escape(mut out)
+        } else if name_byte(c) {
+            out.push(c)
+            s.at += 1
+        } else {
+            break
+        }
+    }
+    if out.len() == 0 || is_digit(s.text.byte(start)) { fail SelectorError { at: start } }
+    owned(out.view_of())
+}
+
+pub fn Source.quoted(mut s: Source) -> str fails { SelectorError } {
+    let q = s.peek()
+    s.at += 1
+    let out: Vec<u8> = []
+    while s.at < s.text.len() {
+        let c = s.peek()
+        s.at += 1
+        if c == q { return owned(out.view_of()) }
+        if c == '\\' {
+            s.escape(mut out)
+        } else {
+            out.push(c)
+        }
+    }
+    fail SelectorError { at: s.at }
+}
+
+priv fn Selector.add_string(mut sel: Selector, move v: str) -> u32 {
+    let i = sel.strings.len().to_u32()
+    sel.strings.push(v)
+    i
+}
+
+priv fn Selector.named(mut sel: Selector, kind: Test, move name: str) -> Simple {
+    let folded = sel.add_string(lowered(name))
+    let index = sel.add_string(name)
+    Simple { kind, name: index, folded }
+}
+
+pub fn Source.signed_number(mut s: Source, mut value: i64) -> bool {
+    value = 0
+    let digits = false
+    while s.at < s.text.len() && is_digit(s.peek()) {
+        if value < 1_000_000_000 { value = value * 10 + (s.peek() - '0').to_i64() }
+        s.at += 1
+        digits = true
+    }
+    digits
+}
+
+/// The `An+B` microsyntax, plus `odd` and `even`.
+pub fn Source.nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
+    let _ = s.space()
+    let bytes: [u8] = s.text
+    if starts_ci(bytes, s.at, "odd") {
+        s.at += 3
+        a = 2
+        b = 1
+        return
+    }
+    if starts_ci(bytes, s.at, "even") {
+        s.at += 4
+        a = 2
+        b = 0
+        return
+    }
+    let sign: i64 = 1
+    if s.eat('-') {
+        sign = -1
+    } else {
+        let _ = s.eat('+')
+    }
+    let value: i64 = 0
+    let digits = s.signed_number(mut value)
+    if (s.peek() | 32) == 'n' {
+        s.at += 1
+        a = sign * (if digits { value } else { 1i64 })
+        b = 0
+        let _ = s.space()
+        let minus = s.peek() == '-'
+        if minus || s.peek() == '+' {
+            s.at += 1
+            let _ = s.space()
+            let offset: i64 = 0
+            if !s.signed_number(mut offset) { fail SelectorError { at: s.at } }
+            b = if minus { -offset } else { offset }
+        }
+    } else {
+        if !digits { fail SelectorError { at: s.at } }
+        a = 0
+        b = sign * value
+    }
+}
+
+pub fn Source.attribute(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
+    let _ = s.space()
+    let name = s.ident()?
+    let simple = sel.named(.Attr, name)
+    let _ = s.space()
+    if s.eat(']') { return simple }
+    let c = s.peek()
+    if c == '~' || c == '|' || c == '^' || c == '$' || c == '*' {
+        s.at += 1
+        simple.op = c
+    } else if c == '=' {
+        simple.op = '='
+    }
+    if !s.eat('=') { fail SelectorError { at: s.at } }
+    let _ = s.space()
+    let q = s.peek()
+    let value = if q == '"' || q == '\'' { s.quoted()? } else { s.ident()? }
+    simple.value = sel.add_string(value)
+    let _ = s.space()
+    let flag = s.peek() | 32
+    if flag == 'i' || flag == 's' {
+        simple.ci = flag == 'i'
+        s.at += 1
+        let _ = s.space()
+    }
+    if !s.eat(']') { fail SelectorError { at: s.at } }
+    simple
+}
+
+pub fn Source.pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
+    let at = s.at
+    let name = lowered(s.ident()?)
+    let functional = s.eat('(')
+    if !functional {
+        let kind: Test = match name {
+            "root" => .Root,
+            "empty" => .Empty,
+            "scope" => .Scope,
+            "first-child" => .FirstChild,
+            "last-child" => .LastChild,
+            "only-child" => .OnlyChild,
+            "first-of-type" => .FirstOfType,
+            "last-of-type" => .LastOfType,
+            "only-of-type" => .OnlyOfType,
+            _ => fail SelectorError { at },
+        }
+        return Simple { kind }
+    }
+    let kind: Test = match name {
+        "nth-child" => .Nth,
+        "nth-last-child" => .NthLast,
+        "nth-of-type" => .NthOfType,
+        "nth-last-of-type" => .NthLastOfType,
+        "not" => .Not,
+        "is" | "where" | "matches" => .Is,
+        "has" => .Has,
+        _ => fail SelectorError { at },
+    }
+    let simple = Simple { kind }
+    if kind == .Not || kind == .Is || kind == .Has {
+        s.list(mut sel, kind == .Has, mut simple.from, mut simple.to)?
+    } else {
+        s.nth(mut simple.a, mut simple.b)?
+    }
+    let _ = s.space()
+    if !s.eat(')') { fail SelectorError { at: s.at } }
+    simple
+}
+
+/// One compound selector, appended to `sel`.
+pub fn Source.compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fails { SelectorError } {
+    let parts: Vec<Simple> = []
+    let start = s.at
+    if s.eat('*') {
+        parts.push(Simple { kind: .Universal })
+    } else if name_byte(s.peek()) || s.peek() == '\\' {
+        let name = s.ident()?
+        parts.push(sel.named(.Type, name))
+    }
+    loop {
+        if s.eat('#') {
+            let name = s.ident()?
+            parts.push(sel.named(.Id, name))
+        } else if s.eat('.') {
+            let name = s.ident()?
+            parts.push(sel.named(.Class, name))
+        } else if s.eat('[') {
+            parts.push(s.attribute(mut sel)?)
+        } else if s.eat(':') {
+            parts.push(s.pseudo(mut sel)?)
+        } else {
+            break
+        }
+    }
+    if s.at == start { fail SelectorError { at: start } }
+    let from = sel.simples.len().to_u32()
+    for p in parts {
+        sel.simples.push(p)
+    }
+    Compound { from, to: sel.simples.len().to_u32(), comb }
+}
+
+pub fn Source.complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex fails { SelectorError } {
+    let parts: Vec<Compound> = []
+    let _ = s.space()
+    let comb: Comb = .Start
+    if relative {
+        comb = if s.eat('>') { .Child } else if s.eat('+') { .Next } else if s.eat('~') { .Later } else { .Descendant }
+        let _ = s.space()
+    }
+    loop {
+        parts.push(s.compound(mut sel, comb)?)
+        let spaced = s.space()
+        if s.at >= s.text.len() || s.peek() == ',' || s.peek() == ')' { break }
+        if s.eat('>') {
+            comb = .Child
+        } else if s.eat('+') {
+            comb = .Next
+        } else if s.eat('~') {
+            comb = .Later
+        } else if spaced {
+            comb = .Descendant
+        } else {
+            fail SelectorError { at: s.at }
+        }
+        let _ = s.space()
+    }
+    let from = sel.compounds.len().to_u32()
+    for p in parts {
+        sel.compounds.push(p)
+    }
+    Complex { from, to: sel.compounds.len().to_u32() }
+}
+
+pub fn Source.list(mut s: Source, mut sel: Selector, relative: bool, mut from: u32, mut to: u32) fails { SelectorError } {
+    s.depth += 1
+    if s.depth > 32 { fail SelectorError { at: s.at } }
+    let parts: Vec<Complex> = []
+    loop {
+        parts.push(s.complex(mut sel, relative)?)
+        if !s.eat(',') { break }
+    }
+    from = sel.complexes.len().to_u32()
+    for p in parts {
+        sel.complexes.push(p)
+    }
+    to = sel.complexes.len().to_u32()
+    s.depth -= 1
+}
+
+/// Compile a selector list such as `"ul.nav > li:has(a[href^=http]) a"`.
+pub fn compile(css: str) -> Selector fails { SelectorError } {
+    let source = Source { text: css.clone() }
+    let sel = Selector {}
+    let from: u32 = 0
+    let to: u32 = 0
+    source.list(mut sel, false, mut from, mut to)?
+    if source.at < source.text.len() { fail SelectorError { at: source.at } }
+    sel.from = from
+    sel.to = to
+    sel
+}

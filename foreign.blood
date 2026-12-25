@@ -1,0 +1,297 @@
+/// Foreign content (SVG and MathML) and the doctype's effect on quirks mode.
+namespace marrow
+
+priv fn svg_tag_name(name: u32) -> u32 {
+    match name {
+        N_ALTGLYPH => N_ALT_GLYPH,
+        N_ALTGLYPHDEF => N_ALT_GLYPH_DEF,
+        N_ALTGLYPHITEM => N_ALT_GLYPH_ITEM,
+        N_ANIMATECOLOR => N_ANIMATE_COLOR,
+        N_ANIMATEMOTION => N_ANIMATE_MOTION,
+        N_ANIMATETRANSFORM => N_ANIMATE_TRANSFORM,
+        N_CLIPPATH => N_CLIP_PATH,
+        N_FEBLEND => N_FE_BLEND,
+        N_FECOLORMATRIX => N_FE_COLOR_MATRIX,
+        N_FECOMPONENTTRANSFER => N_FE_COMPONENT_TRANSFER,
+        N_FECOMPOSITE => N_FE_COMPOSITE,
+        N_FECONVOLVEMATRIX => N_FE_CONVOLVE_MATRIX,
+        N_FEDIFFUSELIGHTING => N_FE_DIFFUSE_LIGHTING,
+        N_FEDISPLACEMENTMAP => N_FE_DISPLACEMENT_MAP,
+        N_FEDISTANTLIGHT => N_FE_DISTANT_LIGHT,
+        N_FEDROPSHADOW => N_FE_DROP_SHADOW,
+        N_FEFLOOD => N_FE_FLOOD,
+        N_FEFUNCA => N_FE_FUNC_A,
+        N_FEFUNCB => N_FE_FUNC_B,
+        N_FEFUNCG => N_FE_FUNC_G,
+        N_FEFUNCR => N_FE_FUNC_R,
+        N_FEGAUSSIANBLUR => N_FE_GAUSSIAN_BLUR,
+        N_FEIMAGE => N_FE_IMAGE,
+        N_FEMERGE => N_FE_MERGE,
+        N_FEMERGENODE => N_FE_MERGE_NODE,
+        N_FEMORPHOLOGY => N_FE_MORPHOLOGY,
+        N_FEOFFSET => N_FE_OFFSET,
+        N_FEPOINTLIGHT => N_FE_POINT_LIGHT,
+        N_FESPECULARLIGHTING => N_FE_SPECULAR_LIGHTING,
+        N_FESPOTLIGHT => N_FE_SPOT_LIGHT,
+        N_FETILE => N_FE_TILE,
+        N_FETURBULENCE => N_FE_TURBULENCE,
+        N_FOREIGNOBJECT => N_FOREIGN_OBJECT,
+        N_GLYPHREF => N_GLYPH_REF,
+        N_LINEARGRADIENT => N_LINEAR_GRADIENT,
+        N_RADIALGRADIENT => N_RADIAL_GRADIENT,
+        N_TEXTPATH => N_TEXT_PATH,
+        _ => name,
+    }
+}
+
+priv fn svg_attr_name(name: u32) -> u32 {
+    match name {
+        N_ATTRIBUTENAME => N_ATTRIBUTE_NAME,
+        N_ATTRIBUTETYPE => N_ATTRIBUTE_TYPE,
+        N_BASEFREQUENCY => N_BASE_FREQUENCY,
+        N_BASEPROFILE => N_BASE_PROFILE,
+        N_CALCMODE => N_CALC_MODE,
+        N_CLIPPATHUNITS => N_CLIP_PATH_UNITS,
+        N_DIFFUSECONSTANT => N_DIFFUSE_CONSTANT,
+        N_EDGEMODE => N_EDGE_MODE,
+        N_FILTERUNITS => N_FILTER_UNITS,
+        N_GLYPHREF => N_GLYPH_REF,
+        N_GRADIENTTRANSFORM => N_GRADIENT_TRANSFORM,
+        N_GRADIENTUNITS => N_GRADIENT_UNITS,
+        N_KERNELMATRIX => N_KERNEL_MATRIX,
+        N_KERNELUNITLENGTH => N_KERNEL_UNIT_LENGTH,
+        N_KEYPOINTS => N_KEY_POINTS,
+        N_KEYSPLINES => N_KEY_SPLINES,
+        N_KEYTIMES => N_KEY_TIMES,
+        N_LENGTHADJUST => N_LENGTH_ADJUST,
+        N_LIMITINGCONEANGLE => N_LIMITING_CONE_ANGLE,
+        N_MARKERHEIGHT => N_MARKER_HEIGHT,
+        N_MARKERUNITS => N_MARKER_UNITS,
+        N_MARKERWIDTH => N_MARKER_WIDTH,
+        N_MASKCONTENTUNITS => N_MASK_CONTENT_UNITS,
+        N_MASKUNITS => N_MASK_UNITS,
+        N_NUMOCTAVES => N_NUM_OCTAVES,
+        N_PATHLENGTH => N_PATH_LENGTH,
+        N_PATTERNCONTENTUNITS => N_PATTERN_CONTENT_UNITS,
+        N_PATTERNTRANSFORM => N_PATTERN_TRANSFORM,
+        N_PATTERNUNITS => N_PATTERN_UNITS,
+        N_POINTSATX => N_POINTS_AT_X,
+        N_POINTSATY => N_POINTS_AT_Y,
+        N_POINTSATZ => N_POINTS_AT_Z,
+        N_PRESERVEALPHA => N_PRESERVE_ALPHA,
+        N_PRESERVEASPECTRATIO => N_PRESERVE_ASPECT_RATIO,
+        N_PRIMITIVEUNITS => N_PRIMITIVE_UNITS,
+        N_REFX => N_REF_X,
+        N_REFY => N_REF_Y,
+        N_REPEATCOUNT => N_REPEAT_COUNT,
+        N_REPEATDUR => N_REPEAT_DUR,
+        N_REQUIREDEXTENSIONS => N_REQUIRED_EXTENSIONS,
+        N_REQUIREDFEATURES => N_REQUIRED_FEATURES,
+        N_SPECULARCONSTANT => N_SPECULAR_CONSTANT,
+        N_SPECULAREXPONENT => N_SPECULAR_EXPONENT,
+        N_SPREADMETHOD => N_SPREAD_METHOD,
+        N_STARTOFFSET => N_START_OFFSET,
+        N_STDDEVIATION => N_STD_DEVIATION,
+        N_STITCHTILES => N_STITCH_TILES,
+        N_SURFACESCALE => N_SURFACE_SCALE,
+        N_SYSTEMLANGUAGE => N_SYSTEM_LANGUAGE,
+        N_TABLEVALUES => N_TABLE_VALUES,
+        N_TARGETX => N_TARGET_X,
+        N_TARGETY => N_TARGET_Y,
+        N_TEXTLENGTH => N_TEXT_LENGTH,
+        N_VIEWBOX => N_VIEW_BOX,
+        N_VIEWTARGET => N_VIEW_TARGET,
+        N_XCHANNELSELECTOR => N_X_CHANNEL_SELECTOR,
+        N_YCHANNELSELECTOR => N_Y_CHANNEL_SELECTOR,
+        N_ZOOMANDPAN => N_ZOOM_AND_PAN,
+        _ => name,
+    }
+}
+
+priv fn attr_namespace(name: u32) -> u8 {
+    match name {
+        N_XLINK__ACTUATE | N_XLINK__ARCROLE | N_XLINK__HREF | N_XLINK__ROLE | N_XLINK__SHOW | N_XLINK__TITLE | N_XLINK__TYPE => 1,
+        N_XML__LANG | N_XML__SPACE => 2,
+        N_XMLNS | N_XMLNS__XLINK => 3,
+        _ => 0,
+    }
+}
+
+/// Fix the case and namespaces of the current tag's attributes.
+pub fn Tree.adjust_attrs(mut t: Tree, ns: Ns) {
+    let at = t.tok.attr_at.to_u64()
+    for k in at..at + t.tok.attr_len.to_u64() {
+        let name = t.d.st.attrs[k].name
+        if ns == .Svg {
+            t.d.st.attrs[k].name = svg_attr_name(name)
+        } else if name == N_DEFINITIONURL {
+            t.d.st.attrs[k].name = N_DEFINITION_U_R_L
+        }
+        t.d.st.attrs[k].ns = attr_namespace(name)
+    }
+}
+
+/// `<svg>` or `<math>` met in HTML content.
+pub fn Tree.enter_foreign(mut t: Tree, ns: Ns) {
+    t.reconstruct()
+    t.adjust_attrs(ns)
+    let _ = t.insert_as(t.tok.name, ns)
+    if t.tok.self_closing { let _ = t.pop() }
+}
+
+pub fn Tree.breaks_out(t: Tree) -> bool {
+    let name = t.tok.name
+    if (atom_flags(name) & F_BREAKOUT) != 0 { return true }
+    if name != N_FONT { return false }
+    let at = t.tok.attr_at.to_u64()
+    for k in at..at + t.tok.attr_len.to_u64() {
+        let a = t.d.st.attrs[k].name
+        if a == N_COLOR || a == N_FACE || a == N_SIZE { return true }
+    }
+    false
+}
+
+/// Leave foreign content and reprocess the token by the HTML rules.
+pub fn Tree.break_out(mut t: Tree, k: Kind) -> bool {
+    loop {
+        let n = t.current()
+        if n == 0 || t.d.namespace_of(n) == .Html || t.math_text_point(n) || t.html_point(n) { break }
+        let _ = t.pop()
+    }
+    {
+        let mode = t.b.mode
+        t.step(mode, k)
+    }
+}
+
+pub fn Tree.foreign(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Null => {
+            let s = t.d.keep("\u{FFFD}")
+            t.insert_text(s)
+        }
+        .Text => {
+            if t.b.frameset_ok {
+                let s = t.d.str_view(t.tok.data)
+                for i in 0..s.len {
+                    if !is_ws(s[i]) {
+                        t.b.frameset_ok = false
+                        break
+                    }
+                }
+            }
+            t.insert_text(t.tok.data)
+        }
+        .Comment | .Pi => t.insert_misc(k, 0)
+        .Start => {
+            if t.breaks_out() { return t.break_out(k) }
+            let ns = t.d.namespace_of(t.adjusted_current())
+            if ns == .Svg { t.tok.name = svg_tag_name(t.tok.name) }
+            t.adjust_attrs(ns)
+            let _ = t.insert_as(t.tok.name, ns)
+            // the tokenizer must not switch content model for foreign elements
+            t.tok.state = .Data
+            if t.tok.self_closing { let _ = t.pop() }
+        }
+        .End => return t.foreign_end(k)
+        _ => {}
+    }
+    false
+}
+
+pub fn Tree.foreign_end(mut t: Tree, k: Kind) -> bool {
+    let name = t.tok.name
+    if name == N_BR || name == N_P { return t.break_out(k) }
+    let want: Vec<u8> = []
+    t.d.st.names.push_to(name, mut want)
+    let i = t.b.open.len()
+    if i == 0 { return false }
+    i -= 1
+    let have: Vec<u8> = []
+    loop {
+        if i == 0 { return false }
+        let x = t.d.node(t.b.open[i])
+        have.clear()
+        t.d.st.names.push_to(x.name, mut have)
+        if have.len() == want.len() && starts_ci(have.view_of(), 0, lowered(want.view_of())) {
+            t.pop_until_node(t.b.open[i])
+            return false
+        }
+        i -= 1
+        if t.d.namespace_of(t.b.open[i]) == .Html { break }
+    }
+    {
+        let mode = t.b.mode
+        t.step(mode, k)
+    }
+}
+
+priv fn lowered(s: [u8]) -> str {
+    let out: Vec<u8> = []
+    push_clean(mut out, s, 0, s.len, true)
+    owned(out.view_of())
+}
+
+priv const QUIRKY_PREFIXES: [str; 55] = [
+    "+//silmaril//dtd html pro v0r11 19970101//", "-//as//dtd html 3.0 aswedit + extensions//",
+    "-//advasoft ltd//dtd html 3.0 aswedit + extensions//", "-//ietf//dtd html 2.0 level 1//",
+    "-//ietf//dtd html 2.0 level 2//", "-//ietf//dtd html 2.0 strict level 1//",
+    "-//ietf//dtd html 2.0 strict level 2//", "-//ietf//dtd html 2.0 strict//", "-//ietf//dtd html 2.0//",
+    "-//ietf//dtd html 2.1e//", "-//ietf//dtd html 3.0//", "-//ietf//dtd html 3.2 final//",
+    "-//ietf//dtd html 3.2//", "-//ietf//dtd html 3//", "-//ietf//dtd html level 0//",
+    "-//ietf//dtd html level 1//", "-//ietf//dtd html level 2//", "-//ietf//dtd html level 3//",
+    "-//ietf//dtd html strict level 0//", "-//ietf//dtd html strict level 1//",
+    "-//ietf//dtd html strict level 2//", "-//ietf//dtd html strict level 3//", "-//ietf//dtd html strict//",
+    "-//ietf//dtd html//", "-//metrius//dtd metrius presentational//",
+    "-//microsoft//dtd internet explorer 2.0 html strict//", "-//microsoft//dtd internet explorer 2.0 html//",
+    "-//microsoft//dtd internet explorer 2.0 tables//", "-//microsoft//dtd internet explorer 3.0 html strict//",
+    "-//microsoft//dtd internet explorer 3.0 html//", "-//microsoft//dtd internet explorer 3.0 tables//",
+    "-//netscape comm. corp.//dtd html//", "-//netscape comm. corp.//dtd strict html//",
+    "-//o'reilly and associates//dtd html 2.0//", "-//o'reilly and associates//dtd html extended 1.0//",
+    "-//o'reilly and associates//dtd html extended relaxed 1.0//", "-//sq//dtd html 2.0 hotmetal + extensions//",
+    "-//softquad software//dtd hotmetal pro 6.0::19990601::extensions to html 4.0//",
+    "-//softquad//dtd hotmetal pro 4.0::19971010::extensions to html 4.0//", "-//spyglass//dtd html 2.0 extended//",
+    "-//sun microsystems corp.//dtd hotjava html//", "-//sun microsystems corp.//dtd hotjava strict html//",
+    "-//w3c//dtd html 3 1995-03-24//", "-//w3c//dtd html 3.2 draft//", "-//w3c//dtd html 3.2 final//",
+    "-//w3c//dtd html 3.2//", "-//w3c//dtd html 3.2s draft//", "-//w3c//dtd html 4.0 frameset//",
+    "-//w3c//dtd html 4.0 transitional//", "-//w3c//dtd html experimental 19960712//",
+    "-//w3c//dtd html experimental 970421//", "-//w3c//dtd w3 html//", "-//w3o//dtd w3 html 3.0//",
+    "-//webtechs//dtd mozilla html 2.0//", "-//webtechs//dtd mozilla html//",
+]
+
+pub fn Tree.quirks_of(t: Tree, name: str, public_id: str, system_id: str) -> Quirks {
+    if t.tok.quirks || name != "html" { return .Yes }
+    let p = lowered(public_id)
+    if t.tok.has_public {
+        if p == "-//w3o//dtd w3 html strict 3.0//en//" || p == "-/w3c/dtd html 4.0 transitional/en" || p == "html" { return .Yes }
+        for i in 0..55 {
+            if p.starts_with(QUIRKY_PREFIXES[i]) { return .Yes }
+        }
+    }
+    if t.tok.has_system && lowered(system_id) == "http://www.ibm.com/data/dtd/v11/ibmxhtml1-transitional.dtd" { return .Yes }
+    let html401 = p.starts_with("-//w3c//dtd html 4.01 frameset//") || p.starts_with("-//w3c//dtd html 4.01 transitional//")
+    let no_system = !t.tok.has_system || system_id.is_empty()
+    if html401 && no_system { return .Yes }
+    if p.starts_with("-//w3c//dtd xhtml 1.0 frameset//") || p.starts_with("-//w3c//dtd xhtml 1.0 transitional//") { return .Limited }
+    if html401 { return .Limited }
+    .No
+}
+
+pub fn Tree.doctype_node(mut t: Tree) {
+    let name_bytes: Vec<u8> = []
+    if t.tok.has_name { t.d.st.names.push_to(t.tok.name, mut name_bytes) }
+    let name = owned(name_bytes.view_of())
+    let public_id = if t.tok.has_public { owned(t.d.str_view(t.tok.public_id)) } else { "" }
+    let system_id = if t.tok.has_system { owned(t.d.str_view(t.tok.system_id)) } else { "" }
+    if t.b.context == 0 { t.d.quirks_mode = t.quirks_of(name, public_id, system_id) }
+    let c = t.d.first_child(DOC)
+    while c != 0 {
+        let k = t.d.kind(c)
+        if k == .Doctype || k == .Element { return }
+        c = t.d.next_sibling(c)
+    }
+    let index = t.d.doctypes.len().to_u32()
+    t.d.doctypes.push(DoctypeInfo { name, public_id, system_id })
+    let n = t.d.alloc(Node { kind: .Doctype, extra: index })
+    t.d.link(DOC, n, 0)
+}

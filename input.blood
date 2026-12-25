@@ -1,0 +1,290 @@
+/// Bytes in: encoding sniffing, decoding to UTF-8 and newline normalization.
+namespace marrow
+
+@derive(Copy, Eq, Show)
+pub enum Encoding {
+    Utf8
+    Windows1252
+    Utf16Le
+    Utf16Be
+}
+
+priv const PRESCAN: u64 = 1024
+
+/// The encoding named by a label, per the WHATWG Encoding Standard (supported subset).
+pub fn encoding_for_label(label: str) -> Option<Encoding> {
+    let l = lowered(label.trim())
+    match l {
+        "utf-8" | "utf8" | "unicode-1-1-utf-8" | "unicode11utf8" | "unicode20utf8" | "x-unicode20utf8" => .Some(.Utf8),
+        "windows-1252" | "iso-8859-1" | "latin1" | "us-ascii" | "ascii" | "cp1252" | "cp819" | "ibm819" | "iso8859-1" | "iso88591" | "iso_8859-1" | "l1" | "x-cp1252" | "ansi_x3.4-1968" | "iso-ir-100" | "csisolatin1" => .Some(.Windows1252),
+        "utf-16" | "utf-16le" | "unicode" | "ucs-2" | "unicodefeff" => .Some(.Utf16Le),
+        "utf-16be" | "unicodefffe" => .Some(.Utf16Be),
+        _ => .None,
+    }
+}
+
+priv fn bom(b: [u8]) -> (Option<Encoding>, u64) {
+    if b.len >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF { return (.Some(.Utf8), 3) }
+    if b.len >= 2 && b[0] == 0xFE && b[1] == 0xFF { return (.Some(.Utf16Be), 2) }
+    if b.len >= 2 && b[0] == 0xFF && b[1] == 0xFE { return (.Some(.Utf16Le), 2) }
+    (.None, 0)
+}
+
+/// One attribute in the prescan. Answers `false` at the end of the tag.
+priv fn prescan_attribute(b: [u8], mut i: u64, end: u64, mut name: Vec<u8>, mut value: Vec<u8>) -> bool {
+    name.clear()
+    value.clear()
+    while i < end && (is_ws(b[i]) || b[i] == '/') {
+        i += 1
+    }
+    if i >= end || b[i] == '>' { return false }
+    while i < end && !is_ws(b[i]) && b[i] != '/' && b[i] != '>' && !(b[i] == '=' && name.len() != 0) {
+        name.push(lower(b[i]))
+        i += 1
+    }
+    while i < end && is_ws(b[i]) {
+        i += 1
+    }
+    if i >= end || b[i] != '=' { return true }
+    i += 1
+    while i < end && is_ws(b[i]) {
+        i += 1
+    }
+    if i >= end { return true }
+    let q = b[i]
+    if q == '"' || q == '\'' {
+        i += 1
+        while i < end && b[i] != q {
+            value.push(lower(b[i]))
+            i += 1
+        }
+        i += 1
+        return true
+    }
+    while i < end && !is_ws(b[i]) && b[i] != '>' {
+        value.push(lower(b[i]))
+        i += 1
+    }
+    true
+}
+
+/// The `charset=` inside a `content` attribute.
+priv fn charset_in_content(v: [u8]) -> Option<Encoding> {
+    let at = std.bytes.find(v, 0, v.len, b"charset")
+    while at < v.len {
+        let i = at + 7
+        while i < v.len && is_ws(v[i]) {
+            i += 1
+        }
+        if i < v.len && v[i] == '=' {
+            i += 1
+            while i < v.len && is_ws(v[i]) {
+                i += 1
+            }
+            if i >= v.len { return .None }
+            let q = v[i]
+            let quoted = q == '"' || q == '\''
+            if quoted { i += 1 }
+            let start = i
+            while i < v.len {
+                if quoted {
+                    if v[i] == q { break }
+                } else if is_ws(v[i]) || v[i] == ';' {
+                    break
+                }
+                i += 1
+            }
+            if quoted && i >= v.len { return .None }
+            return encoding_for_label(owned(v[start..i]))
+        }
+        at = std.bytes.find(v, i, v.len, b"charset")
+    }
+    .None
+}
+
+/// Look for `<meta charset>` or `<meta http-equiv=content-type>` in the first kilobyte.
+priv fn prescan(b: [u8]) -> Option<Encoding> {
+    let end = std.num.min(b.len, PRESCAN)
+    let i: u64 = 0
+    let name: Vec<u8> = []
+    let value: Vec<u8> = []
+    while i < end {
+        if b[i] != '<' {
+            i += 1
+            continue
+        }
+        if starts_ci(b, i, "<!--") {
+            let close = std.bytes.find(b, i + 2, end, b"-->")
+            i = close + 3
+        } else if starts_ci(b, i, "<meta") && i + 5 < end && (is_ws(b[i + 5]) || b[i + 5] == '/') {
+            i += 5
+            let pragma = false
+            let need_pragma = false
+            let found: Option<Encoding> = .None
+            while prescan_attribute(b, mut i, end, mut name, mut value) {
+                if bytes_eq_str(name.view_of(), "http-equiv") {
+                    if bytes_eq_str(value.view_of(), "content-type") { pragma = true }
+                } else if bytes_eq_str(name.view_of(), "content") && found.is_none() {
+                    found = charset_in_content(value.view_of())
+                    if found.is_some() { need_pragma = true }
+                } else if bytes_eq_str(name.view_of(), "charset") {
+                    found = encoding_for_label(owned(value.view_of()))
+                    need_pragma = false
+                }
+            }
+            if found is .Some(e) && (!need_pragma || pragma) {
+                return .Some(if e == .Utf16Le || e == .Utf16Be { .Utf8 } else { e })
+            }
+        } else if i + 1 < end && (is_alpha(b[i + 1]) || (b[i + 1] == '/' && i + 2 < end && is_alpha(b[i + 2]))) {
+            while i < end && !is_ws(b[i]) && b[i] != '>' {
+                i += 1
+            }
+            while prescan_attribute(b, mut i, end, mut name, mut value) {}
+        } else if i + 1 < end && (b[i + 1] == '!' || b[i + 1] == '/' || b[i + 1] == '?') {
+            i = std.bytes.find_byte(b, i, end, '>') + 1
+        } else {
+            i += 1
+        }
+    }
+    .None
+}
+
+/// Is `b` valid UTF-8, allowing a sequence cut off at the very end?
+priv fn utf8_prefix(b: [u8]) -> bool {
+    std.bytes.is_valid_utf8(b[0..complete_prefix(b)])
+}
+
+/// Length of `b` without a trailing incomplete UTF-8 sequence.
+priv fn complete_prefix(b: [u8]) -> u64 {
+    let n = b.len
+    let back: u64 = 1
+    while back <= 3 && back <= n {
+        let c = b[n - back]
+        if c < 0x80 { return n }
+        if c >= 0xC0 {
+            let need: u64 = if c >= 0xF0 { 4 } else if c >= 0xE0 { 3 } else { 2 }
+            return if need > back { n - back } else { n }
+        }
+        back += 1
+    }
+    n
+}
+
+/// Decide the encoding and the length of the byte order mark. Declared encodings win; an
+/// undeclared stream is UTF-8 when it validates, else Windows-1252.
+pub fn sniff(bytes: [u8]) -> (Encoding, u64) {
+    let (marked, skip) = bom(bytes)
+    if marked is .Some(e) { return (e, skip) }
+    if prescan(bytes) is .Some(e) { return (e, 0) }
+    (if utf8_prefix(bytes) { .Utf8 } else { .Windows1252 }, 0)
+}
+
+/// Streaming decoder to newline-normalized UTF-8.
+pub struct Decoder {
+    priv encoding: Encoding = .Utf8
+    /// Bytes of a character split across chunks.
+    priv carry: Vec<u8> = []
+    priv after_cr: bool = false
+    priv high_surrogate: u32 = 0
+}
+
+/// Append UTF-8 `text` with CR and CRLF turned into LF.
+pub fn Decoder.push_lines(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
+    let n = text.len
+    if n == 0 { return }
+    let i: u64 = 0
+    if c.after_cr && text[0] == '\n' { i = 1 }
+    c.after_cr = false
+    while i < n {
+        let j = std.bytes.find_byte(text, i, n, '\r')
+        out.push_bytes(text[i..j])
+        if j >= n { break }
+        out.push('\n')
+        i = j + 1
+        if i >= n {
+            c.after_cr = true
+        } else if text[i] == '\n' {
+            i += 1
+        }
+    }
+}
+
+pub fn Decoder.push_utf8(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
+    if std.bytes.is_valid_utf8(text) {
+        c.push_lines(text, mut out)
+    } else {
+        let fixed = std.text.from_utf8_lossy(text)
+        c.push_lines(fixed, mut out)
+    }
+}
+
+pub fn Decoder.push_unit(mut c: Decoder, unit: u32, mut out: Vec<u8>) {
+    if c.high_surrogate != 0 {
+        let high = c.high_surrogate
+        c.high_surrogate = 0
+        if unit >= 0xDC00 && unit <= 0xDFFF {
+            push_cp(mut out, 0x10000 + ((high - 0xD800) << 10) + (unit - 0xDC00))
+            return
+        }
+        push_cp(mut out, 0xFFFD)
+    }
+    if unit >= 0xD800 && unit <= 0xDBFF {
+        c.high_surrogate = unit
+    } else if unit >= 0xDC00 && unit <= 0xDFFF {
+        push_cp(mut out, 0xFFFD)
+    } else if unit == 10 && c.after_cr {
+        c.after_cr = false
+    } else {
+        c.after_cr = unit == 13
+        push_cp(mut out, if unit == 13 { 10u32 } else { unit })
+    }
+}
+
+pub fn Decoder.feed(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>) {
+    match c.encoding {
+        .Utf8 => {
+            if c.carry.len() == 0 {
+                let whole = if last { chunk.len } else { complete_prefix(chunk) }
+                c.push_utf8(chunk[0..whole], mut out)
+                c.carry.push_bytes(chunk[whole..chunk.len])
+            } else {
+                let joined = std.mem.replace(mut c.carry, [])
+                joined.push_bytes(chunk)
+                let all: [u8] = joined
+                let whole = if last { all.len } else { complete_prefix(all) }
+                c.push_utf8(all[0..whole], mut out)
+                c.carry.push_bytes(all[whole..all.len])
+            }
+        }
+        .Windows1252 => {
+            let n = chunk.len
+            let i: u64 = 0
+            while i < n {
+                let j = std.bytes.find_non_ascii(chunk, i, n)
+                c.push_lines(chunk[i..j], mut out)
+                if j >= n { break }
+                let b = chunk[j].to_u32()
+                c.after_cr = false
+                push_cp(mut out, if b < 0xA0 { c1_remap(b) } else { b })
+                i = j + 1
+            }
+        }
+        .Utf16Le | .Utf16Be => {
+            let little = c.encoding == .Utf16Le
+            for b in chunk {
+                if c.carry.len() == 0 {
+                    c.carry.push(b)
+                    continue
+                }
+                let first = c.carry[0].to_u32()
+                c.carry.clear()
+                c.push_unit(if little { first | (b.to_u32() << 8) } else { (first << 8) | b.to_u32() }, mut out)
+            }
+            if last && (c.carry.len() != 0 || c.high_surrogate != 0) {
+                push_cp(mut out, 0xFFFD)
+                c.carry.clear()
+                c.high_surrogate = 0
+            }
+        }
+    }
+}

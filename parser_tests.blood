@@ -1,0 +1,154 @@
+namespace marrow
+
+priv fn body_of(html: str) -> str {
+    let d = parse_str(html)
+    let body = d.query_selector("body") catch { SelectorError { .. } => .None }
+    d.inner_html(body ?? 0)
+}
+
+priv fn count(d: Document, css: str) -> u64 {
+    let found = d.query_selector_all(css) catch { SelectorError { .. } => [] }
+    found.len()
+}
+
+test "implied tags and serialization" {
+    let d = parse_str("<!DOCTYPE html><title>a & b</title><p>one<p>two")
+    assert d.to_html() == "<!DOCTYPE html><html><head><title>a &amp; b</title></head><body><p>one</p><p>two</p></body></html>"
+    assert d.quirks() == .No
+}
+
+test "adoption agency and foster parenting" {
+    assert body_of("<b><p>x</b>y") == "<b></b><p><b>x</b>y</p>"
+    assert body_of("<table>a<tr><td>b</table>") == "a<table><tbody><tr><td>b</td></tr></tbody></table>"
+}
+
+test "character references" {
+    assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
+}
+
+test "chunked input gives the same document as one shot" {
+    let html = "<!DOCTYPE html><!--c--><p class='a b' data-x=\"1&amp;2\">héllo\r\n<script>if (a<b) x='</p>'</script><svg><path d=M0/></svg>&copy;"
+    let whole = parse(html).to_html()
+    let bytes: [u8] = html
+    for size in [1u64, 2, 3, 7] {
+        let p = Parser.new()
+        let at: u64 = 0
+        while at < bytes.len {
+            let end = std.num.min(at + size, bytes.len)
+            p.feed(bytes[at..end])
+            at = end
+        }
+        let d = p.finish()
+        assert d.to_html() == whole
+    }
+}
+
+test "chunked input past the sniffing window" {
+    let big = std.bytes.Bytes.new()
+    for _ in 0..200 {
+        big.push_str("<div id=x class=row><!-- note --><a href='?a=1&b=2'>link &amp; text</a></div>\n")
+    }
+    let whole = parse(big.view_of()).to_html()
+    let p = Parser.new()
+    let at: u64 = 0
+    while at < big.len() {
+        let end = std.num.min(at + 13, big.len())
+        p.feed(big.view_of()[at..end])
+        at = end
+    }
+    let d = p.finish()
+    assert d.to_html() == whole
+}
+
+test "encodings" {
+    let latin: [u8; 11] = ['<', 'p', '>', 'c', 'a', 'f', 0xE9, '<', '/', 'p', '>']
+    let d = parse(latin)
+    assert d.text_content(d.root()) == "café"
+    let wide: [u8; 8] = [0xFF, 0xFE, '<', 0, 'p', 0, '>', 0]
+    let w = parse(wide)
+    assert count(w, "p") == 1
+    let meta = parse(b"<meta charset=iso-8859-1><p>\x93x\x94")
+    assert meta.text_content(meta.root()) == "\u{201C}x\u{201D}"
+}
+
+test "innerHTML and mutation" {
+    let d = parse_str("<div id=a><span>old</span></div><table><tbody id=t></tbody></table>")
+    let div = d.query_selector("#a") catch { SelectorError { .. } => .None }
+    let a = div ?? 0
+    d.set_inner_html(a, "<i>new</i> & <b>bold")
+    assert d.inner_html(a) == "<i>new</i> &amp; <b>bold</b>"
+    let body = d.query_selector("#t") catch { SelectorError { .. } => .None }
+    let t = body ?? 0
+    d.set_inner_html(t, "<tr><td>1")
+    assert d.inner_html(t) == "<tr><td>1</td></tr>"
+    let p = d.create_element("p")
+    d.set_attribute(p, "Class", "x \"y\"")
+    d.set_text_content(p, "<hi>")
+    assert d.append_child(a, p)
+    assert d.outer_html(p) == "<p class=\"x &quot;y&quot;\">&lt;hi&gt;</p>"
+    assert (d.attribute(p, "class") ?? "") == "x \"y\""
+    assert !d.append_child(p, a)
+    d.remove_attribute(p, "class")
+    d.remove(d.first_child(a))
+    assert d.outer_html(p) == "<p>&lt;hi&gt;</p>"
+    assert d.text_content(a) == " & bold<hi>"
+}
+
+test "clones share attributes until written" {
+    let d = parse_str("<p><b class=k>1<p>2")
+    let found = d.query_selector_all("b") catch { SelectorError { .. } => [] }
+    assert found.len() == 2
+    d.set_attribute(found[0], "class", "z")
+    assert (d.attribute(found[1], "class") ?? "") == "k"
+}
+
+test "selectors" {
+    let d = parse_str("<ul id=nav class='a b'><li class=x>1</li><li lang=en-US>2<a href='http://e.com/a.pdf' rel='me next'>l</a></li><li></li></ul><div><p>p1</p><span></span><p>p2</p></div>")
+    assert count(d, "li") == 3
+    assert count(d, "ul > li.x") == 1
+    assert count(d, "ul.a.b#nav li") == 3
+    assert count(d, "li + li") == 2
+    assert count(d, "li.x ~ li") == 2
+    assert count(d, "a[href]") == 1
+    assert count(d, "a[href^=http][href$='.pdf'][href*='e.com']") == 1
+    assert count(d, "a[rel~=next]") == 1
+    assert count(d, "li[lang|=en]") == 1
+    assert count(d, "li[lang=EN-us i]") == 1
+    assert count(d, "li:first-child, li:last-child") == 2
+    assert count(d, "li:nth-child(2n+1)") == 2
+    assert count(d, "li:nth-child(even)") == 1
+    assert count(d, "li:nth-last-child(-n+2)") == 2
+    assert count(d, "p:nth-of-type(2)") == 1
+    assert count(d, "p:last-of-type") == 1
+    assert count(d, "span:only-of-type") == 1
+    assert count(d, "span:only-child") == 0
+    assert count(d, "a:only-child") == 1
+    assert count(d, "li:empty") == 1
+    assert count(d, ":root") == 1
+    assert count(d, "li:not(.x, :empty)") == 1
+    assert count(d, ":is(ul, div) > :where(li, p)") == 5
+    assert count(d, "li:has(a)") == 1
+    assert count(d, "li:has(> a[href])") == 1
+    assert count(d, "p:has(+ span)") == 1
+    assert count(d, "div:has(~ div)") == 0
+    assert count(d, "ul:has(li:has(a)) + div p") == 2
+    assert count(d, "body ul li a") == 1
+    assert count(d, "DIV P") == 2
+}
+
+test "selector errors" {
+    for bad in ["", "a >", "li:nope", "[x", "a,,b", ".1x"] {
+        let failed = try { let _ = compile(bad)?; false } catch { SelectorError { .. } => true }
+        assert failed
+    }
+}
+
+test "hostile nesting stays shallow" {
+    let deep = std.bytes.Bytes.new()
+    for _ in 0..20000 {
+        deep.push_str("<div><b>")
+    }
+    let d = parse(deep.view_of())
+    assert count(d, "div") == 20000
+    assert d.to_html().len() > 0
+}

@@ -1,0 +1,206 @@
+/// The public parsing API.
+namespace marrow
+
+/// Parsing knobs.
+@derive(Copy)
+pub struct Options {
+    /// Treat `<noscript>` as a browser with JavaScript would.
+    pub scripting: bool = false
+    /// Parse `<?target data?>` as a processing instruction (current standard) rather than as a
+    /// comment.
+    pub processing_instructions: bool = true
+    /// Cap on open-element depth, as browsers have; 0 removes it.
+    pub max_depth: u64 = 512
+}
+
+/// An incremental parser: `feed` bytes as they arrive, then `finish`.
+pub struct Parser {
+    priv t: Tree
+    priv decoder: Decoder = Decoder {}
+    /// Bytes held until there is enough to sniff the encoding.
+    priv head: Vec<u8> = []
+    priv decided: bool = false
+    /// Size of the unfinished token at the last stall, to avoid rescanning it per chunk.
+    priv stalled: u64 = 0
+}
+
+pub fn Tree.configure(mut t: Tree, opts: Options) {
+    t.b.scripting = opts.scripting
+    t.b.max_depth = opts.max_depth
+    t.tok.pi = opts.processing_instructions
+}
+
+pub fn Parser.new() -> Parser {
+    Parser.with_options(Options {})
+}
+
+pub fn Parser.with_options(opts: Options) -> Parser {
+    let t = Tree { d: Document.new() }
+    t.configure(opts)
+    Parser { t }
+}
+
+/// Run the tokenizer over what has arrived.
+pub fn Tree.run(mut t: Tree) {
+    loop {
+        let k = t.tok.next(t.d.src.view_of(), mut t.d.st)
+        if k == .More || k == .Eof { break }
+        t.process(k)
+    }
+}
+
+pub fn Tree.end(mut t: Tree) {
+    t.tok.eof = true
+    t.run()
+    t.process(.Eof)
+}
+
+priv fn Parser.decide(mut p: Parser) {
+    let held = std.mem.replace(mut p.head, [])
+    let (encoding, skip) = sniff(held.view_of())
+    p.decoder.encoding = encoding
+    p.decided = true
+    let all: [u8] = held
+    p.decoder.feed(all[skip..all.len], false, mut p.t.d.src)
+}
+
+pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
+    if !p.decided {
+        p.head.push_bytes(chunk)
+        if p.head.len() < PRESCAN { return }
+        p.decide()
+    } else {
+        p.decoder.feed(chunk, false, mut p.t.d.src)
+    }
+    let waiting = p.t.d.src.len() - p.t.tok.pos
+    if p.stalled != 0 && waiting < p.stalled * 2 && std.bytes.find_byte(chunk, 0, chunk.len, '>') >= chunk.len { return }
+    p.t.run()
+    p.stalled = p.t.d.src.len() - p.t.tok.pos
+}
+
+/// Signal the end of input and take the document.
+pub fn Parser.finish(move p: Parser) -> Document {
+    if !p.decided { p.decide() }
+    let none: [u8] = ""
+    p.decoder.feed(none, true, mut p.t.d.src)
+    p.t.end()
+    let Parser { t, .. } = move p
+    let Tree { d, .. } = move t
+    d
+}
+
+pub fn Tree.reserve(mut t: Tree, bytes: u64) {
+    t.d.src.reserve(bytes + 8)
+    t.d.nodes.reserve(bytes / 24 + 8)
+    t.d.st.attrs.reserve(bytes / 48)
+}
+
+/// Parse a whole document from bytes, sniffing the encoding.
+pub fn parse_with(bytes: [u8], opts: Options) -> Document {
+    let t = Tree { d: Document.new() }
+    t.configure(opts)
+    t.reserve(bytes.len)
+    let (encoding, skip) = sniff(bytes)
+    let decoder = Decoder { encoding }
+    decoder.feed(bytes[skip..bytes.len], true, mut t.d.src)
+    t.end()
+    let Tree { d, .. } = move t
+    d
+}
+
+pub fn parse(bytes: [u8]) -> Document {
+    parse_with(bytes, Options {})
+}
+
+/// Parse `html` (already text) without encoding sniffing.
+pub fn parse_str(html: str) -> Document {
+    let t = Tree { d: Document.new() }
+    t.reserve(html.len())
+    let decoder = Decoder {}
+    decoder.push_lines(html, mut t.d.src)
+    t.end()
+    let Tree { d, .. } = move t
+    d
+}
+
+/// Run the fragment parsing algorithm inside `d`, with `context` as the context element.
+/// Answers the detached `<html>` element that holds the parsed nodes.
+pub fn Tree.fragment(mut t: Tree, context: u32, html: [u8]) -> u32 {
+    t.tok.pos = t.d.src.len()
+    let decoder = Decoder {}
+    decoder.push_lines(html, mut t.d.src)
+    let root = t.d.new_element(N_HTML, .Html, 0, 0)
+    t.push_open(root)
+    t.b.context = context
+    let x = t.d.node(context)
+    if x.ns == .Html {
+        match x.name {
+            N_TITLE | N_TEXTAREA => t.tok.state = .Rcdata,
+            N_STYLE | N_XMP | N_IFRAME | N_NOEMBED | N_NOFRAMES => t.tok.state = .Rawtext,
+            N_SCRIPT => t.tok.state = .Script,
+            N_NOSCRIPT => {
+                if t.b.scripting { t.tok.state = .Rawtext }
+            }
+            N_PLAINTEXT => t.tok.state = .Plaintext,
+            _ => {}
+        }
+        if x.name == N_TEMPLATE { t.b.templates.push(.InTemplate) }
+    }
+    t.tok.allow_cdata = x.ns != .Html
+    t.reset_mode()
+    let up = context
+    while up != 0 {
+        if t.is(up, N_FORM) {
+            t.b.form = up
+            break
+        }
+        up = t.d.parent(up)
+    }
+    t.end()
+    root
+}
+
+/// Parse `html` as the content of a `context` element (e.g. `"td"`, or `"svg path"`,
+/// `"math mi"`). The result's document element holds the parsed nodes as its children.
+pub fn parse_fragment_with(html: [u8], context: str, opts: Options) -> Document {
+    let t = Tree { d: Document.new() }
+    t.configure(opts)
+    let ns: Ns = .Html
+    let local: view str = context
+    if context.starts_with("svg ") {
+        ns = .Svg
+        local = context[4..context.len()]
+    } else if context.starts_with("math ") {
+        ns = .MathMl
+        local = context[5..context.len()]
+    }
+    let name: [u8] = local
+    let atom = t.d.st.names.intern(name)
+    let element = t.d.new_element(atom, ns, 0, 0)
+    let root = t.fragment(element, html)
+    t.d.link(DOC, root, 0)
+    let Tree { d, .. } = move t
+    d
+}
+
+pub fn parse_fragment(html: str, context: str) -> Document {
+    parse_fragment_with(html, context, Options {})
+}
+
+/// Replace the children of element `id` with the fragment parse of `html` (`innerHTML =`).
+pub fn Document.set_inner_html(mut d: Document, id: u32, html: str) {
+    if d.kind(id) != .Element { return }
+    let t = Tree { d: std.mem.replace(mut d, move Document.new()) }
+    let bytes: [u8] = html
+    let root = t.fragment(id, bytes)
+    let target = t.d.contents_of(id)
+    t.d.detach_children(target)
+    loop {
+        let c = t.d.first_child(root)
+        if c == 0 { break }
+        t.d.remove(c)
+        t.d.link(target, c, 0)
+    }
+    let Tree { d: out, .. } = move t
+    d = out
+}

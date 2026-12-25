@@ -1,0 +1,510 @@
+/// The DOM: one arena of nodes addressed by `u32` ids, with all text held as offsets into the
+/// document's source (or a side buffer for decoded text). Id 0 means "no node".
+namespace marrow
+
+@derive(Copy, Eq, Show)
+pub enum NodeKind {
+    Document
+    Element
+    Text
+    Comment
+    Doctype
+    Fragment
+    Pi
+}
+
+@derive(Copy, Eq, Show)
+pub enum Ns {
+    Html
+    Svg
+    MathMl
+}
+
+@derive(Copy, Eq, Show)
+pub enum Quirks {
+    No
+    Limited
+    Yes
+}
+
+@derive(Copy)
+pub struct Node {
+    priv kind: NodeKind
+    priv ns: Ns = .Html
+    /// Set on elements whose attribute range is shared with another element.
+    priv shared: bool = false
+    priv parent: u32 = 0
+    priv first: u32 = 0
+    priv last: u32 = 0
+    priv next: u32 = 0
+    priv prev: u32 = 0
+    priv name: u32 = 0
+    /// Element: attribute start. Text, comment, PI: offset.
+    priv a: u32 = 0
+    /// Element: attribute count. Text, comment, PI: length.
+    priv b: u32 = 0
+    /// Template: contents fragment. Doctype: index into `doctypes`.
+    priv extra: u32 = 0
+    /// Bloom filter over tag name, id and classes, for selector matching.
+    priv bloom: u64 = 0
+}
+
+pub struct DoctypeInfo {
+    priv name: str
+    priv public_id: str
+    priv system_id: str
+}
+
+/// A parsed document. The document node is id `Document.root()`.
+pub struct Document {
+    priv src: Vec<u8>
+    priv st: Store
+    priv nodes: Vec<Node>
+    priv doctypes: Vec<DoctypeInfo> = []
+    priv quirks_mode: Quirks = .No
+}
+
+priv const DOC: u32 = 1
+
+/// An empty document.
+pub fn Document.new() -> Document {
+    let d = Document { src: [], st: Store {}, nodes: [] }
+    d.nodes.push(Node { kind: .Document })
+    d.nodes.push(Node { kind: .Document })
+    d
+}
+
+pub fn Document.root(d: Document) -> u32 {
+    DOC
+}
+
+pub fn Document.quirks(d: Document) -> Quirks {
+    d.quirks_mode
+}
+
+/// Number of node slots, including removed nodes.
+pub fn Document.node_count(d: Document) -> u64 {
+    d.nodes.len() - 1
+}
+
+@inline
+pub fn Document.node(d: Document, id: u32) -> Node {
+    d.nodes[id.to_u64()]
+}
+
+pub fn Document.kind(d: Document, id: u32) -> NodeKind {
+    d.nodes[id.to_u64()].kind
+}
+
+pub fn Document.namespace_of(d: Document, id: u32) -> Ns {
+    d.nodes[id.to_u64()].ns
+}
+
+pub fn Document.parent(d: Document, id: u32) -> u32 {
+    d.nodes[id.to_u64()].parent
+}
+
+pub fn Document.first_child(d: Document, id: u32) -> u32 {
+    d.nodes[id.to_u64()].first
+}
+
+pub fn Document.last_child(d: Document, id: u32) -> u32 {
+    d.nodes[id.to_u64()].last
+}
+
+pub fn Document.next_sibling(d: Document, id: u32) -> u32 {
+    d.nodes[id.to_u64()].next
+}
+
+pub fn Document.prev_sibling(d: Document, id: u32) -> u32 {
+    d.nodes[id.to_u64()].prev
+}
+
+/// The contents fragment of a `<template>`, or 0.
+pub fn Document.template_contents(d: Document, id: u32) -> u32 {
+    let n = d.node(id)
+    if n.kind == .Element { n.extra } else { 0 }
+}
+
+/// The `<html>` element, or 0.
+pub fn Document.document_element(d: Document) -> u32 {
+    let c = d.first_child(DOC)
+    while c != 0 && d.kind(c) != .Element {
+        c = d.next_sibling(c)
+    }
+    c
+}
+
+@inline
+pub fn Document.str_view(d: Document, s: Str) -> [u8] {
+    let len = s.len.to_u64()
+    if (s.off & AUX) != 0 {
+        let off = (s.off ^ AUX).to_u64()
+        d.st.aux.view_of()[off..off + len]
+    } else {
+        let off = s.off.to_u64()
+        d.src.view_of()[off..off + len]
+    }
+}
+
+/// The character data of a text, comment or processing instruction node.
+pub fn Document.data(d: Document, id: u32) -> [u8] {
+    let n = d.node(id)
+    match n.kind {
+        .Text | .Comment | .Pi => d.str_view(Str { off: n.a, len: n.b }),
+        _ => d.src.view_of()[0..0],
+    }
+}
+
+priv fn owned(bytes: [u8]) -> str {
+    std.text.from_utf8_lossy(bytes)
+}
+
+/// Tag name of an element (as serialized, e.g. `foreignObject`), target of a PI, or name of
+/// a doctype.
+pub fn Document.name(d: Document, id: u32) -> str {
+    let n = d.node(id)
+    if n.kind == .Doctype { return d.doctypes[n.extra.to_u64()].name.clone() }
+    if n.kind != .Element && n.kind != .Pi { return "" }
+    let out: Vec<u8> = []
+    d.st.names.push_to(n.name, mut out)
+    owned(out.view_of())
+}
+
+/// Is `id` an element with this tag name? Does not allocate.
+pub fn Document.is_named(d: Document, id: u32, name: str) -> bool {
+    let n = d.node(id)
+    n.kind == .Element && d.st.names.eq_str(n.name, name)
+}
+
+pub fn Document.doctype_public_id(d: Document, id: u32) -> str {
+    let n = d.node(id)
+    if n.kind != .Doctype { return "" }
+    d.doctypes[n.extra.to_u64()].public_id.clone()
+}
+
+pub fn Document.doctype_system_id(d: Document, id: u32) -> str {
+    let n = d.node(id)
+    if n.kind != .Doctype { return "" }
+    d.doctypes[n.extra.to_u64()].system_id.clone()
+}
+
+pub fn Document.find_attr(d: Document, id: u32, name: u32) -> u64 {
+    let n = d.node(id)
+    if n.kind != .Element || name == 0 { return NEED }
+    let at = n.a.to_u64()
+    for k in at..at + n.b.to_u64() {
+        if d.st.attrs[k].name == name { return k }
+    }
+    NEED
+}
+
+pub fn Document.attr_value(d: Document, k: u64) -> [u8] {
+    let a = d.st.attrs[k]
+    d.str_view(Str { off: a.off, len: a.len })
+}
+
+pub fn Document.has_attribute(d: Document, id: u32, name: str) -> bool {
+    d.find_attr(id, d.st.names.find(name)) != NEED
+}
+
+pub fn Document.attribute(d: Document, id: u32, name: str) -> Option<str> {
+    let k = d.find_attr(id, d.st.names.find(name))
+    if k == NEED { return .None }
+    .Some(owned(d.attr_value(k)))
+}
+
+pub fn Document.attribute_count(d: Document, id: u32) -> u64 {
+    let n = d.node(id)
+    if n.kind != .Element { return 0 }
+    n.b.to_u64()
+}
+
+/// The qualified name of the `i`th attribute.
+pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
+    let out: Vec<u8> = []
+    let n = d.node(id)
+    d.st.names.push_to(d.st.attrs[n.a.to_u64() + i].name, mut out)
+    owned(out.view_of())
+}
+
+/// The value bytes of the `i`th attribute, borrowed from the document.
+pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
+    let n = d.node(id)
+    d.attr_value(n.a.to_u64() + i)
+}
+
+@inline
+priv fn bloom_bit(s: [u8]) -> u64 {
+    1u64 << (name_hash(s) >> 58)
+}
+
+@inline
+priv fn atom_bit(id: u32) -> u64 {
+    1u64 << (id.to_u64() & 63)
+}
+
+/// Recompute an element's selector bloom from its tag, id and classes.
+pub fn Document.refresh_bloom(mut d: Document, id: u32) {
+    let n = d.node(id)
+    let bloom = atom_bit(n.name)
+    let at = n.a.to_u64()
+    for k in at..at + n.b.to_u64() {
+        let a = d.st.attrs[k]
+        if a.name != N_ID && a.name != N_CLASS { continue }
+        let v = d.attr_value(k)
+        if a.name == N_ID {
+            bloom |= bloom_bit(v)
+            continue
+        }
+        let i: u64 = 0
+        while i < v.len {
+            while i < v.len && is_ws(v[i]) {
+                i += 1
+            }
+            let start = i
+            while i < v.len && !is_ws(v[i]) {
+                i += 1
+            }
+            if i > start { bloom |= bloom_bit(v[start..i]) }
+        }
+    }
+    d.nodes[id.to_u64()].bloom = bloom
+}
+
+pub fn Document.alloc(mut d: Document, move n: Node) -> u32 {
+    let id = d.nodes.len().to_u32()
+    d.nodes.push(n)
+    id
+}
+
+pub fn Document.new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_len: u32) -> u32 {
+    let id = d.alloc(Node { kind: .Element, ns, name, a: attr_at, b: attr_len, bloom: atom_bit(name) })
+    if attr_len != 0 { d.refresh_bloom(id) }
+    if name == N_TEMPLATE && ns == .Html {
+        let contents = d.alloc(Node { kind: .Fragment })
+        d.nodes[id.to_u64()].extra = contents
+    }
+    id
+}
+
+pub fn Document.new_data(mut d: Document, kind: NodeKind, name: u32, s: Str) -> u32 {
+    d.alloc(Node { kind, name, a: s.off, b: s.len })
+}
+
+/// Unlink `id` from its parent. The node stays usable.
+pub fn Document.remove(mut d: Document, id: u32) {
+    let n = d.node(id)
+    if n.parent == 0 { return }
+    if n.prev != 0 {
+        d.nodes[n.prev.to_u64()].next = n.next
+    } else {
+        d.nodes[n.parent.to_u64()].first = n.next
+    }
+    if n.next != 0 {
+        d.nodes[n.next.to_u64()].prev = n.prev
+    } else {
+        d.nodes[n.parent.to_u64()].last = n.prev
+    }
+    let i = id.to_u64()
+    d.nodes[i].parent = 0
+    d.nodes[i].prev = 0
+    d.nodes[i].next = 0
+}
+
+/// Link a detached `child` under `parent` before `before` (0: at the end). No validity checks.
+pub fn Document.link(mut d: Document, parent: u32, child: u32, before: u32) {
+    let p = parent.to_u64()
+    let c = child.to_u64()
+    d.nodes[c].parent = parent
+    if before == 0 {
+        let last = d.nodes[p].last
+        d.nodes[c].prev = last
+        d.nodes[c].next = 0
+        if last != 0 {
+            d.nodes[last.to_u64()].next = child
+        } else {
+            d.nodes[p].first = child
+        }
+        d.nodes[p].last = child
+    } else {
+        let b = before.to_u64()
+        let prev = d.nodes[b].prev
+        d.nodes[c].prev = prev
+        d.nodes[c].next = before
+        if prev != 0 {
+            d.nodes[prev.to_u64()].next = child
+        } else {
+            d.nodes[p].first = child
+        }
+        d.nodes[b].prev = child
+    }
+}
+
+/// Is `a` equal to `n` or one of its ancestors?
+pub fn Document.is_inclusive_ancestor(d: Document, a: u32, n: u32) -> bool {
+    let x = n
+    while x != 0 {
+        if x == a { return true }
+        x = d.parent(x)
+    }
+    false
+}
+
+/// Insert `child` (moving it if attached) under `parent` before `before` (0: append). Returns
+/// `false`, changing nothing, when that would break the tree.
+pub fn Document.insert_before(mut d: Document, parent: u32, child: u32, before: u32) -> bool {
+    let pk = d.kind(parent)
+    let ck = d.kind(child)
+    if pk != .Element && pk != .Document && pk != .Fragment { return false }
+    if ck == .Document || d.is_inclusive_ancestor(child, parent) { return false }
+    if before != 0 && d.parent(before) != parent { return false }
+    let target = if before == child { d.next_sibling(child) } else { before }
+    if ck == .Fragment {
+        let c = d.first_child(child)
+        while c != 0 {
+            let next = d.next_sibling(c)
+            d.remove(c)
+            d.link(parent, c, target)
+            c = next
+        }
+        return true
+    }
+    d.remove(child)
+    d.link(parent, child, target)
+    true
+}
+
+pub fn Document.append_child(mut d: Document, parent: u32, child: u32) -> bool {
+    d.insert_before(parent, child, 0)
+}
+
+pub fn Document.keep(mut d: Document, s: [u8]) -> Str {
+    let at = d.st.aux.len()
+    d.st.aux.push_bytes(s)
+    aux_str(at, d.st.aux.len())
+}
+
+pub fn Document.create_element(mut d: Document, name: str) -> u32 {
+    let lowered: Vec<u8> = []
+    let n: [u8] = name
+    push_clean(mut lowered, n, 0, n.len, true)
+    let atom = d.st.names.intern(lowered.view_of())
+    d.new_element(atom, .Html, d.st.attrs.len().to_u32(), 0)
+}
+
+pub fn Document.create_text(mut d: Document, text: str) -> u32 {
+    let s = d.keep(text)
+    d.new_data(.Text, 0, s)
+}
+
+pub fn Document.create_comment(mut d: Document, text: str) -> u32 {
+    let s = d.keep(text)
+    d.new_data(.Comment, 0, s)
+}
+
+/// Make the element's attribute range private and at the end of the arena.
+pub fn Document.own_attrs(mut d: Document, id: u32) {
+    let n = d.node(id)
+    let at = n.a.to_u64()
+    let count = n.b.to_u64()
+    if !n.shared && at + count == d.st.attrs.len() { return }
+    let start = d.st.attrs.len()
+    for k in at..at + count {
+        let a = d.st.attrs[k]
+        d.st.attrs.push(a)
+    }
+    d.nodes[id.to_u64()].a = start.to_u32()
+    d.nodes[id.to_u64()].shared = false
+}
+
+pub fn Document.set_attribute(mut d: Document, id: u32, name: str, value: str) {
+    if d.kind(id) != .Element { return }
+    let lowered: Vec<u8> = []
+    let nb: [u8] = name
+    push_clean(mut lowered, nb, 0, nb.len, d.namespace_of(id) == .Html)
+    let atom = d.st.names.intern(lowered.view_of())
+    d.own_attrs(id)
+    let v = d.keep(value)
+    let k = d.find_attr(id, atom)
+    if k == NEED {
+        d.st.attrs.push(Attr { name: atom, off: v.off, len: v.len })
+        d.nodes[id.to_u64()].b += 1
+    } else {
+        d.st.attrs[k].off = v.off
+        d.st.attrs[k].len = v.len
+    }
+    d.refresh_bloom(id)
+}
+
+pub fn Document.remove_attribute(mut d: Document, id: u32, name: str) {
+    if d.find_attr(id, d.st.names.find(name)) == NEED { return }
+    d.own_attrs(id)
+    let k = d.find_attr(id, d.st.names.find(name))
+    let n = d.node(id)
+    let end = n.a.to_u64() + n.b.to_u64()
+    for i in k + 1..end {
+        d.st.attrs[i - 1] = d.st.attrs[i]
+    }
+    d.st.attrs.truncate(end - 1)
+    d.nodes[id.to_u64()].b -= 1
+    d.refresh_bloom(id)
+}
+
+/// The next node after `n` in tree order within `scope`, or 0.
+@inline
+pub fn Document.following(d: Document, n: u32, scope: u32) -> u32 {
+    let first = d.nodes[n.to_u64()].first
+    if first != 0 { return first }
+    let x = n
+    while x != 0 && x != scope {
+        let next = d.nodes[x.to_u64()].next
+        if next != 0 { return next }
+        x = d.nodes[x.to_u64()].parent
+    }
+    0
+}
+
+/// Append the text of every descendant text node of `id` (or its own data) to `out`.
+pub fn Document.text_content_into(d: Document, id: u32, mut out: Vec<u8>) {
+    let k = d.kind(id)
+    if k == .Text || k == .Comment || k == .Pi {
+        out.push_bytes(d.data(id))
+        return
+    }
+    let n = d.first_child(id)
+    while n != 0 {
+        if d.nodes[n.to_u64()].kind == .Text { out.push_bytes(d.data(n)) }
+        n = d.following(n, id)
+    }
+}
+
+pub fn Document.text_content(d: Document, id: u32) -> str {
+    let out: Vec<u8> = []
+    d.text_content_into(id, mut out)
+    owned(out.view_of())
+}
+
+pub fn Document.detach_children(mut d: Document, id: u32) {
+    loop {
+        let c = d.first_child(id)
+        if c == 0 { break }
+        d.remove(c)
+    }
+}
+
+/// Replace the children of `id` with a single text node (none when `text` is empty).
+pub fn Document.set_text_content(mut d: Document, id: u32, text: str) {
+    let k = d.kind(id)
+    if k == .Text || k == .Comment || k == .Pi {
+        let s = d.keep(text)
+        d.nodes[id.to_u64()].a = s.off
+        d.nodes[id.to_u64()].b = s.len
+        return
+    }
+    d.detach_children(id)
+    if !text.is_empty() {
+        let t = d.create_text(text)
+        d.link(id, t, 0)
+    }
+}

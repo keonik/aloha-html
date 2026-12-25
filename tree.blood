@@ -1,0 +1,678 @@
+/// Tree construction: the insertion modes, the stack of open elements, the list of active
+/// formatting elements, foster parenting and the adoption agency algorithm.
+namespace marrow
+
+@derive(Copy, Eq)
+pub enum Mode {
+    Initial
+    BeforeHtml
+    BeforeHead
+    InHead
+    InHeadNoscript
+    AfterHead
+    InBody
+    Text
+    InTable
+    InTableText
+    InCaption
+    InColumnGroup
+    InTableBody
+    InRow
+    InCell
+    InTemplate
+    AfterBody
+    InFrameset
+    AfterFrameset
+    AfterAfterBody
+    AfterAfterFrameset
+}
+
+@derive(Copy, Eq)
+pub enum Scope {
+    Default
+    ListItem
+    Button
+    Table
+}
+
+pub struct Builder {
+    priv mode: Mode = .Initial
+    priv orig: Mode = .Initial
+    /// The stack of open elements, root first.
+    priv open: Vec<u32> = []
+    /// Active formatting elements; 0 is a marker.
+    priv afe: Vec<u32> = []
+    priv templates: Vec<Mode> = []
+    priv head: u32 = 0
+    priv form: u32 = 0
+    /// Fragment parsing context element, or 0.
+    priv context: u32 = 0
+    priv frameset_ok: bool = true
+    priv foster: bool = false
+    priv skip_lf: bool = false
+    priv scripting: bool = false
+    priv pending: Vec<Str> = []
+    priv pending_text: bool = false
+    priv max_depth: u64 = 512
+    /// Number of HTML `<p>` elements on the stack: lets the common "is a p open?" test skip
+    /// the walk.
+    priv open_p: u64 = 0
+}
+
+pub struct Tree {
+    priv d: Document
+    priv tok: Tokenizer = Tokenizer {}
+    priv b: Builder = Builder {}
+}
+
+// ---- element predicates ----
+
+@inline
+pub fn Tree.is(t: Tree, n: u32, name: u32) -> bool {
+    let x = t.d.node(n)
+    x.name == name && x.ns == .Html
+}
+
+@inline
+pub fn Tree.current(t: Tree) -> u32 {
+    let n = t.b.open.len()
+    if n == 0 { 0 } else { t.b.open[n - 1] }
+}
+
+@inline
+pub fn Tree.current_is(t: Tree, name: u32) -> bool {
+    let c = t.current()
+    c != 0 && t.is(c, name)
+}
+
+/// HTML element flags of the current node, 0 for foreign elements.
+pub fn Tree.flags(t: Tree, n: u32) -> u16 {
+    let x = t.d.node(n)
+    if x.ns == .Html { atom_flags(x.name) } else { 0 }
+}
+
+pub fn Tree.adjusted_current(t: Tree) -> u32 {
+    if t.b.context != 0 && t.b.open.len() == 1 { t.b.context } else { t.current() }
+}
+
+pub fn Tree.math_text_point(t: Tree, n: u32) -> bool {
+    let x = t.d.node(n)
+    x.ns == .MathMl && (x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT)
+}
+
+pub fn Tree.html_point(t: Tree, n: u32) -> bool {
+    let x = t.d.node(n)
+    if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
+    if x.ns == .MathMl && x.name == N_ANNOTATION__XML {
+        let k = t.d.find_attr(n, N_ENCODING)
+        if k == NEED { return false }
+        let v = t.d.attr_value(k)
+        return (v.len == 9 && starts_ci(v, 0, "text/html")) || (v.len == 21 && starts_ci(v, 0, "application/xhtml+xml"))
+    }
+    false
+}
+
+/// Foreign elements that bound scopes and count as "special".
+pub fn Tree.foreign_boundary(t: Tree, x: Node) -> bool {
+    if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
+    x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT || x.name == N_ANNOTATION__XML
+}
+
+pub fn Tree.special(t: Tree, n: u32) -> bool {
+    let x = t.d.node(n)
+    if x.ns == .Html { return (atom_flags(x.name) & F_SPECIAL) != 0 }
+    t.foreign_boundary(x)
+}
+
+pub fn Tree.bounds(t: Tree, x: Node, scope: Scope) -> bool {
+    if scope == .Table { return x.ns == .Html && (x.name == N_HTML || x.name == N_TABLE || x.name == N_TEMPLATE) }
+    if x.ns != .Html { return t.foreign_boundary(x) }
+    if (atom_flags(x.name) & F_SCOPE) != 0 { return true }
+    (scope == .ListItem && (x.name == N_OL || x.name == N_UL)) || (scope == .Button && x.name == N_BUTTON)
+}
+
+/// Is an HTML element named `name` in the given scope?
+pub fn Tree.has_in(t: Tree, name: u32, scope: Scope) -> bool {
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let x = t.d.node(t.b.open[i])
+        if x.ns == .Html && x.name == name { return true }
+        if t.bounds(x, scope) { break }
+    }
+    false
+}
+
+pub fn Tree.node_in_scope(t: Tree, n: u32) -> bool {
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let e = t.b.open[i]
+        if e == n { return true }
+        if t.bounds(t.d.node(e), .Default) { break }
+    }
+    false
+}
+
+pub fn Tree.has_heading_in_scope(t: Tree) -> bool {
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let x = t.d.node(t.b.open[i])
+        if x.ns == .Html && (atom_flags(x.name) & F_HEADING) != 0 { return true }
+        if t.bounds(x, .Default) { break }
+    }
+    false
+}
+
+pub fn Tree.has_p(t: Tree) -> bool {
+    t.b.open_p != 0 && t.has_in(N_P, .Button)
+}
+
+// ---- stack ----
+
+pub fn Tree.push_open(mut t: Tree, n: u32) {
+    if t.is(n, N_P) { t.b.open_p += 1 }
+    t.b.open.push(n)
+}
+
+pub fn Tree.pop(mut t: Tree) -> u32 {
+    let len = t.b.open.len()
+    if len == 0 { return 0 }
+    let n = t.b.open[len - 1]
+    t.b.open.truncate(len - 1)
+    if t.is(n, N_P) { t.b.open_p -= 1 }
+    n
+}
+
+pub fn Tree.pop_until(mut t: Tree, name: u32) {
+    loop {
+        let n = t.pop()
+        if n == 0 || t.is(n, name) { break }
+    }
+}
+
+pub fn Tree.pop_until_node(mut t: Tree, target: u32) {
+    loop {
+        let n = t.pop()
+        if n == 0 || n == target { break }
+    }
+}
+
+pub fn Tree.stack_index(t: Tree, n: u32) -> u64 {
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        if t.b.open[i] == n { return i }
+    }
+    NEED
+}
+
+pub fn Tree.stack_remove(mut t: Tree, n: u32) {
+    let at = t.stack_index(n)
+    if at == NEED { return }
+    if t.is(n, N_P) { t.b.open_p -= 1 }
+    for i in at + 1..t.b.open.len() {
+        t.b.open[i - 1] = t.b.open[i]
+    }
+    t.b.open.truncate(t.b.open.len() - 1)
+}
+
+pub fn Tree.has_template(t: Tree) -> bool {
+    for i in 0..t.b.open.len() {
+        if t.is(t.b.open[i], N_TEMPLATE) { return true }
+    }
+    false
+}
+
+pub fn Tree.parsing_template(t: Tree) -> bool {
+    (t.b.context != 0 && t.is(t.b.context, N_TEMPLATE)) || t.has_template()
+}
+
+pub fn Tree.implied(mut t: Tree, except: u32) {
+    loop {
+        let c = t.current()
+        if c == 0 || (t.flags(c) & F_IMPLIED) == 0 || t.d.node(c).name == except { break }
+        let _ = t.pop()
+    }
+}
+
+pub fn Tree.implied_thoroughly(mut t: Tree) {
+    loop {
+        let c = t.current()
+        if c == 0 || (t.flags(c) & F_THOROUGH) == 0 { break }
+        let _ = t.pop()
+    }
+}
+
+// ---- insertion ----
+
+/// Where the next node goes: `(parent, before)`, `before == 0` meaning append.
+pub fn Tree.place(t: Tree, override: u32) -> (u32, u32) {
+    let target = if override != 0 { override } else { t.current() }
+    if target == 0 { return (DOC, 0) }
+    let x = t.d.node(target)
+    if t.b.foster && x.ns == .Html && (x.name == N_TABLE || x.name == N_TBODY || x.name == N_TFOOT || x.name == N_THEAD || x.name == N_TR) {
+        let i = t.b.open.len()
+        while i > 0 {
+            i -= 1
+            let e = t.b.open[i]
+            if t.is(e, N_TEMPLATE) { return (t.d.template_contents(e), 0) }
+            if t.is(e, N_TABLE) {
+                let parent = t.d.parent(e)
+                if parent != 0 { return (parent, e) }
+                return (t.inside(t.b.open[i - 1]), 0)
+            }
+        }
+        return (t.b.open[0], 0)
+    }
+    (t.inside(target), 0)
+}
+
+/// Template elements take children in their contents fragment.
+@inline
+pub fn Tree.inside(t: Tree, n: u32) -> u32 {
+    let x = t.d.node(n)
+    if x.extra != 0 && x.kind == .Element { x.extra } else { n }
+}
+
+pub fn Tree.attach(mut t: Tree, parent: u32, before: u32, child: u32) {
+    if parent == DOC && t.d.kind(child) == .Element && t.d.document_element() != 0 { return }
+    t.d.link(parent, child, before)
+}
+
+pub fn Tree.insert_node(mut t: Tree, n: u32) {
+    let (parent, before) = t.place(0)
+    t.attach(parent, before, n)
+    t.push_open(n)
+}
+
+/// Insert an element for the current start tag token under another name or namespace.
+pub fn Tree.insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
+    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = t.pop() }
+    let n = t.d.new_element(name, ns, t.tok.attr_at, t.tok.attr_len)
+    t.insert_node(n)
+    n
+}
+
+pub fn Tree.insert_token(mut t: Tree) -> u32 {
+    t.insert_as(t.tok.name, .Html)
+}
+
+/// Insert an element the markup did not spell out.
+pub fn Tree.insert_implied(mut t: Tree, name: u32) -> u32 {
+    let n = t.d.new_element(name, .Html, 0, 0)
+    t.insert_node(n)
+    n
+}
+
+/// A void element: inserted and popped at once.
+pub fn Tree.insert_void(mut t: Tree) {
+    let n = t.d.new_element(t.tok.name, .Html, t.tok.attr_at, t.tok.attr_len)
+    let (parent, before) = t.place(0)
+    t.attach(parent, before, n)
+}
+
+pub fn Tree.insert_text(mut t: Tree, s: Str) {
+    if s.len == 0 { return }
+    let (parent, before) = t.place(0)
+    if parent == DOC { return }
+    let prev = if before != 0 { t.d.prev_sibling(before) } else { t.d.last_child(parent) }
+    if prev != 0 && t.d.kind(prev) == .Text {
+        t.d.extend_text(prev, s)
+        return
+    }
+    let n = t.d.new_data(.Text, 0, s)
+    t.d.link(parent, n, before)
+}
+
+priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
+    let i = id.to_u64()
+    let off = d.nodes[i].a
+    let len = d.nodes[i].b
+    if (off & AUX) == (s.off & AUX) && off + len == s.off {
+        d.nodes[i].b = len + s.len
+        return
+    }
+    if !((off & AUX) != 0 && (off ^ AUX).to_u64() + len.to_u64() == d.st.aux.len()) {
+        let at = d.st.aux.len()
+        d.append_aux(Str { off, len })
+        d.nodes[i].a = at.to_u32() | AUX
+    }
+    d.append_aux(s)
+    d.nodes[i].b = len + s.len
+}
+
+priv fn Document.append_aux(mut d: Document, s: Str) {
+    let len = s.len.to_u64()
+    if (s.off & AUX) != 0 {
+        let off = (s.off ^ AUX).to_u64()
+        for k in off..off + len {
+            let c = d.st.aux[k]
+            d.st.aux.push(c)
+        }
+    } else {
+        let off = s.off.to_u64()
+        d.st.aux.push_bytes(d.src.view_of()[off..off + len])
+    }
+}
+
+/// Insert the current comment or PI token under `parent` (0: the usual place).
+pub fn Tree.insert_misc(mut t: Tree, k: Kind, parent: u32) {
+    let kind: NodeKind = if k == .Pi { .Pi } else { .Comment }
+    let name = if k == .Pi { t.tok.name } else { 0 }
+    let n = t.d.new_data(kind, name, t.tok.data)
+    if parent != 0 {
+        t.d.link(parent, n, 0)
+        return
+    }
+    let (p, before) = t.place(0)
+    t.d.link(p, n, before)
+}
+
+// ---- active formatting elements ----
+
+pub fn Tree.marker(mut t: Tree) {
+    t.b.afe.push(0)
+}
+
+pub fn Tree.afe_remove_at(mut t: Tree, at: u64) {
+    for i in at + 1..t.b.afe.len() {
+        t.b.afe[i - 1] = t.b.afe[i]
+    }
+    t.b.afe.truncate(t.b.afe.len() - 1)
+}
+
+pub fn Tree.afe_insert(mut t: Tree, at: u64, n: u32) {
+    t.b.afe.push(n)
+    let i = t.b.afe.len() - 1
+    while i > at {
+        t.b.afe[i] = t.b.afe[i - 1]
+        i -= 1
+    }
+    t.b.afe[at] = n
+}
+
+pub fn Tree.afe_index(t: Tree, n: u32) -> u64 {
+    let i = t.b.afe.len()
+    while i > 0 {
+        i -= 1
+        if t.b.afe[i] == n { return i }
+    }
+    NEED
+}
+
+pub fn Tree.same_element(t: Tree, a: u32, b: u32) -> bool {
+    let x = t.d.node(a)
+    let y = t.d.node(b)
+    if x.name != y.name || x.ns != y.ns || x.b != y.b { return false }
+    let at = x.a.to_u64()
+    for k in at..at + x.b.to_u64() {
+        let name = t.d.st.attrs[k].name
+        let j = t.d.find_attr(b, name)
+        if j == NEED { return false }
+        let u = t.d.attr_value(k)
+        let v = t.d.attr_value(j)
+        if u.len != v.len { return false }
+        for i in 0..u.len {
+            if u[i] != v[i] { return false }
+        }
+    }
+    true
+}
+
+/// Push with the Noah's Ark clause: at most three alike since the last marker.
+pub fn Tree.push_formatting(mut t: Tree, n: u32) {
+    let alike: u64 = 0
+    let earliest: u64 = 0
+    let i = t.b.afe.len()
+    while i > 0 {
+        i -= 1
+        let e = t.b.afe[i]
+        if e == 0 { break }
+        if t.same_element(e, n) {
+            alike += 1
+            earliest = i
+        }
+    }
+    if alike >= 3 { t.afe_remove_at(earliest) }
+    t.b.afe.push(n)
+}
+
+/// A second element for the token that made `n`.
+pub fn Tree.clone_element(mut t: Tree, n: u32) -> u32 {
+    let x = t.d.node(n)
+    t.d.nodes[n.to_u64()].shared = true
+    let c = t.d.new_element(x.name, x.ns, x.a, x.b)
+    t.d.nodes[c.to_u64()].shared = true
+    c
+}
+
+pub fn Tree.reconstruct(mut t: Tree) {
+    let len = t.b.afe.len()
+    if len == 0 { return }
+    let last = t.b.afe[len - 1]
+    if last == 0 || t.stack_index(last) != NEED { return }
+    let i = len - 1
+    while i > 0 {
+        let e = t.b.afe[i - 1]
+        if e == 0 || t.stack_index(e) != NEED { break }
+        i -= 1
+    }
+    while i < len {
+        let n = t.clone_element(t.b.afe[i])
+        t.insert_node(n)
+        t.b.afe[i] = n
+        i += 1
+    }
+}
+
+pub fn Tree.clear_to_marker(mut t: Tree) {
+    loop {
+        let len = t.b.afe.len()
+        if len == 0 { break }
+        let e = t.b.afe[len - 1]
+        t.b.afe.truncate(len - 1)
+        if e == 0 { break }
+    }
+}
+
+/// The last formatting element named `name` after the last marker, or 0.
+pub fn Tree.formatting(t: Tree, name: u32) -> u32 {
+    let i = t.b.afe.len()
+    while i > 0 {
+        i -= 1
+        let e = t.b.afe[i]
+        if e == 0 { break }
+        if t.is(e, name) { return e }
+    }
+    0
+}
+
+/// The adoption agency algorithm. `false` means "handle as any other end tag".
+pub fn Tree.adopt(mut t: Tree, subject: u32) -> bool {
+    let cur = t.current()
+    if cur != 0 && t.is(cur, subject) && t.afe_index(cur) == NEED {
+        let _ = t.pop()
+        return true
+    }
+    for _ in 0..8 {
+        let fe = t.formatting(subject)
+        if fe == 0 { return false }
+        let fe_at = t.stack_index(fe)
+        if fe_at == NEED {
+            t.afe_remove_at(t.afe_index(fe))
+            return true
+        }
+        if !t.node_in_scope(fe) { return true }
+        let furthest: u32 = 0
+        let fur_at: u64 = 0
+        for i in fe_at + 1..t.b.open.len() {
+            if t.special(t.b.open[i]) {
+                furthest = t.b.open[i]
+                fur_at = i
+                break
+            }
+        }
+        if furthest == 0 {
+            t.pop_until_node(fe)
+            t.afe_remove_at(t.afe_index(fe))
+            return true
+        }
+        let ancestor = t.b.open[fe_at - 1]
+        let bookmark = t.afe_index(fe)
+        let node_at = fur_at
+        let last = furthest
+        let inner: u64 = 0
+        loop {
+            inner += 1
+            node_at -= 1
+            let node = t.b.open[node_at]
+            if node == fe { break }
+            let in_list = t.afe_index(node)
+            if inner > 3 && in_list != NEED {
+                if in_list < bookmark { bookmark -= 1 }
+                t.afe_remove_at(in_list)
+                in_list = NEED
+            }
+            if in_list == NEED {
+                t.stack_remove(node)
+                continue
+            }
+            let fresh = t.clone_element(node)
+            t.b.afe[in_list] = fresh
+            t.b.open[node_at] = fresh
+            if last == furthest { bookmark = in_list + 1 }
+            t.d.remove(last)
+            t.d.link(t.inside(fresh), last, 0)
+            last = fresh
+        }
+        t.d.remove(last)
+        let (parent, before) = t.place(ancestor)
+        t.attach(parent, before, last)
+        let fresh = t.clone_element(fe)
+        loop {
+            let c = t.d.first_child(t.inside(furthest))
+            if c == 0 { break }
+            t.d.remove(c)
+            t.d.link(fresh, c, 0)
+        }
+        t.d.link(t.inside(furthest), fresh, 0)
+        let old = t.afe_index(fe)
+        if old < bookmark { bookmark -= 1 }
+        t.afe_remove_at(old)
+        t.afe_insert(bookmark, fresh)
+        t.stack_remove(fe)
+        let below = t.stack_index(furthest) + 1
+        t.b.open.push(fresh)
+        let i = t.b.open.len() - 1
+        while i > below {
+            t.b.open[i] = t.b.open[i - 1]
+            i -= 1
+        }
+        t.b.open[below] = fresh
+    }
+    true
+}
+
+// ---- shared steps ----
+
+pub fn Tree.close_p(mut t: Tree) {
+    t.implied(N_P)
+    t.pop_until(N_P)
+}
+
+pub fn Tree.raw_element(mut t: Tree, state: TextState) {
+    let _ = t.insert_token()
+    t.tok.state = state
+    t.b.orig = t.b.mode
+    t.b.mode = .Text
+}
+
+pub fn Tree.reset_mode(mut t: Tree) {
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let last = i == 0
+        let n = if last && t.b.context != 0 { t.b.context } else { t.b.open[i] }
+        let x = t.d.node(n)
+        if x.ns == .Html {
+            match x.name {
+                N_TD | N_TH if !last => {
+                    t.b.mode = .InCell
+                    return
+                }
+                N_TR => {
+                    t.b.mode = .InRow
+                    return
+                }
+                N_TBODY | N_THEAD | N_TFOOT => {
+                    t.b.mode = .InTableBody
+                    return
+                }
+                N_CAPTION => {
+                    t.b.mode = .InCaption
+                    return
+                }
+                N_COLGROUP => {
+                    t.b.mode = .InColumnGroup
+                    return
+                }
+                N_TABLE => {
+                    t.b.mode = .InTable
+                    return
+                }
+                N_TEMPLATE => {
+                    t.b.mode = t.template_mode()
+                    return
+                }
+                N_HEAD if !last => {
+                    t.b.mode = .InHead
+                    return
+                }
+                N_BODY => {
+                    t.b.mode = .InBody
+                    return
+                }
+                N_FRAMESET => {
+                    t.b.mode = .InFrameset
+                    return
+                }
+                N_HTML => {
+                    t.b.mode = if t.b.head == 0 { .BeforeHead } else { .AfterHead }
+                    return
+                }
+                _ => {}
+            }
+        }
+    }
+    t.b.mode = .InBody
+}
+
+pub fn Tree.template_mode(t: Tree) -> Mode {
+    let n = t.b.templates.len()
+    if n == 0 { .InBody } else { t.b.templates[n - 1] }
+}
+
+pub fn Tree.pop_template_mode(mut t: Tree) {
+    let n = t.b.templates.len()
+    if n != 0 { t.b.templates.truncate(n - 1) }
+}
+
+/// Number of leading whitespace bytes in the current text token.
+pub fn Tree.leading_ws(t: Tree) -> u32 {
+    let s = t.d.str_view(t.tok.data)
+    let i: u64 = 0
+    while i < s.len && is_ws(s[i]) {
+        i += 1
+    }
+    i.to_u32()
+}
+
+/// Split the current text token into its leading whitespace (returned) and the rest (kept).
+pub fn Tree.take_ws(mut t: Tree) -> Str {
+    let n = t.leading_ws()
+    let ws = Str { off: t.tok.data.off, len: n }
+    t.tok.data = Str { off: t.tok.data.off + n, len: t.tok.data.len - n }
+    ws
+}

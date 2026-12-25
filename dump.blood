@@ -1,0 +1,217 @@
+/// Debug views of the parser, used by the html5lib conformance runner: a token stream and the
+/// html5lib tree dump format.
+namespace marrow
+
+priv fn push_field(mut out: Vec<u8>, s: [u8]) {
+    out.push(0x1F)
+    out.push_bytes(s)
+}
+
+priv fn Tokenizer.push_name(t: Tokenizer, st: Store, id: u32, mut out: Vec<u8>) {
+    out.push(0x1F)
+    st.names.push_to(id, mut out)
+}
+
+/// Run only the tokenizer, from `state`, with `last_start_tag` as the appropriate end tag.
+/// Tokens are records ended by 0x1E with fields separated by 0x1F; adjacent characters are
+/// joined. Attributes come in source order.
+pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> str {
+    let src: Vec<u8> = []
+    let decoder = Decoder {}
+    decoder.push_lines(input, mut src)
+    let st = Store {}
+    let t = Tokenizer { state, eof: true }
+    if !last_start_tag.is_empty() {
+        let name: [u8] = last_start_tag
+        t.last_tag = st.names.intern(name)
+    }
+    let out: Vec<u8> = []
+    let chars: Vec<u8> = []
+    let bytes: [u8] = src
+    let d = Document.new()
+    loop {
+        let k = t.next(bytes, mut st)
+        if k == .Text || k == .Null {
+            if k == .Null {
+                chars.push(0)
+            } else {
+                let len = t.data.len.to_u64()
+                if (t.data.off & AUX) != 0 {
+                    let off = (t.data.off ^ AUX).to_u64()
+                    chars.push_bytes(st.aux.view_of()[off..off + len])
+                } else {
+                    let off = t.data.off.to_u64()
+                    chars.push_bytes(bytes[off..off + len])
+                }
+            }
+            continue
+        }
+        if chars.len() != 0 {
+            out.push('C')
+            push_field(mut out, chars.view_of())
+            out.push(0x1E)
+            chars.clear()
+        }
+        if k == .Eof || k == .More { break }
+        match k {
+            .Start => {
+                out.push('S')
+                t.push_name(st, t.name, mut out)
+                push_field(mut out, if t.self_closing { "1" } else { "0" })
+                let at = t.attr_at.to_u64()
+                for i in at..at + t.attr_len.to_u64() {
+                    let a = st.attrs[i]
+                    t.push_name(st, a.name, mut out)
+                    out.push(0x1F)
+                    push_str_of(mut out, bytes, st, Str { off: a.off, len: a.len })
+                }
+            }
+            .End => {
+                out.push('E')
+                t.push_name(st, t.name, mut out)
+            }
+            .Comment => {
+                out.push('M')
+                out.push(0x1F)
+                push_str_of(mut out, bytes, st, t.data)
+            }
+            .Pi => {
+                out.push('P')
+                t.push_name(st, t.name, mut out)
+                out.push(0x1F)
+                push_str_of(mut out, bytes, st, t.data)
+            }
+            .Doctype => {
+                out.push('D')
+                if t.has_name {
+                    t.push_name(st, t.name, mut out)
+                } else {
+                    push_field(mut out, b"\x00")
+                }
+                out.push(0x1F)
+                if t.has_public { push_str_of(mut out, bytes, st, t.public_id) } else { out.push(0) }
+                out.push(0x1F)
+                if t.has_system { push_str_of(mut out, bytes, st, t.system_id) } else { out.push(0) }
+                push_field(mut out, if t.quirks { "0" } else { "1" })
+            }
+            _ => {}
+        }
+        out.push(0x1E)
+    }
+    owned(out.view_of())
+}
+
+priv fn push_str_of(mut out: Vec<u8>, src: [u8], st: Store, s: Str) {
+    let len = s.len.to_u64()
+    if (s.off & AUX) != 0 {
+        let off = (s.off ^ AUX).to_u64()
+        out.push_bytes(st.aux.view_of()[off..off + len])
+    } else {
+        let off = s.off.to_u64()
+        out.push_bytes(src[off..off + len])
+    }
+}
+
+priv fn indent(mut out: Vec<u8>, depth: u64) {
+    out.push_str("| ")
+    for _ in 0..depth {
+        out.push_str("  ")
+    }
+}
+
+priv fn Document.dump_node(d: Document, id: u32, depth: u64, mut out: Vec<u8>) {
+    let n = d.node(id)
+    match n.kind {
+        .Element => {
+            indent(mut out, depth)
+            out.push('<')
+            if n.ns == .Svg { out.push_str("svg ") }
+            if n.ns == .MathMl { out.push_str("math ") }
+            d.st.names.push_to(n.name, mut out)
+            out.push_str(">\n")
+            let lines: Vec<str> = []
+            let at = n.a.to_u64()
+            for k in at..at + n.b.to_u64() {
+                let a = d.st.attrs[k]
+                let line: Vec<u8> = []
+                d.st.names.push_to(a.name, mut line)
+                if a.ns != 0 {
+                    for i in 0..line.len() {
+                        if line[i] == ':' { line[i] = ' ' }
+                    }
+                    if a.ns == 3 && line.len() == 5 {
+                        line.clear()
+                        line.push_str("xmlns xmlns")
+                    }
+                }
+                line.push_str("=\"")
+                line.push_bytes(d.attr_value(k))
+                line.push('"')
+                lines.push(owned(line.view_of()))
+            }
+            lines.sort()
+            for line in lines {
+                indent(mut out, depth + 1)
+                out.push_str(line)
+                out.push('\n')
+            }
+            if n.extra != 0 {
+                indent(mut out, depth + 1)
+                out.push_str("content\n")
+                d.dump_children(n.extra, depth + 2, mut out)
+            }
+            d.dump_children(id, depth + 1, mut out)
+        }
+        .Text => {
+            indent(mut out, depth)
+            out.push('"')
+            out.push_bytes(d.data(id))
+            out.push_str("\"\n")
+        }
+        .Comment => {
+            indent(mut out, depth)
+            out.push_str("<!-- ")
+            out.push_bytes(d.data(id))
+            out.push_str(" -->\n")
+        }
+        .Pi => {
+            indent(mut out, depth)
+            out.push_str("<?")
+            d.st.names.push_to(n.name, mut out)
+            out.push(' ')
+            out.push_bytes(d.data(id))
+            out.push_str("?>\n")
+        }
+        .Doctype => {
+            let x = d.doctypes[n.extra.to_u64()]
+            indent(mut out, depth)
+            out.push_str("<!DOCTYPE ")
+            out.push_str(x.name)
+            if !x.public_id.is_empty() || !x.system_id.is_empty() {
+                out.push_str(" \"")
+                out.push_str(x.public_id)
+                out.push_str("\" \"")
+                out.push_str(x.system_id)
+                out.push('"')
+            }
+            out.push_str(">\n")
+        }
+        _ => {}
+    }
+}
+
+priv fn Document.dump_children(d: Document, id: u32, depth: u64, mut out: Vec<u8>) {
+    let c = d.first_child(id)
+    while c != 0 {
+        d.dump_node(c, depth, mut out)
+        c = d.next_sibling(c)
+    }
+}
+
+/// The children of `id` in the html5lib tree-construction dump format. Recursive: meant for
+/// tests, not for hostile input with `max_depth` removed.
+pub fn Document.dump(d: Document, id: u32) -> str {
+    let out: Vec<u8> = []
+    d.dump_children(id, 0, mut out)
+    owned(out.view_of())
+}

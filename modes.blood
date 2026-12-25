@@ -1,0 +1,1230 @@
+/// One function per insertion mode. Each answers `true` when the token must be reprocessed.
+namespace marrow
+
+pub fn Tree.process(mut t: Tree, k: Kind) {
+    if t.b.skip_lf {
+        t.b.skip_lf = false
+        if k == .Text {
+            let s = t.d.str_view(t.tok.data)
+            if s[0] == '\n' {
+                t.tok.data = Str { off: t.tok.data.off + 1, len: t.tok.data.len - 1 }
+                if t.tok.data.len == 0 { return }
+            }
+        }
+    }
+    loop {
+        let again = if t.in_foreign(k) { t.foreign(k) } else {
+            let mode = t.b.mode
+            t.step(mode, k)
+        }
+        if !again { break }
+    }
+    let n = t.adjusted_current()
+    t.tok.allow_cdata = n != 0 && t.d.namespace_of(n) != .Html
+}
+
+pub fn Tree.in_foreign(t: Tree, k: Kind) -> bool {
+    if t.b.open.len() == 0 || k == .Eof { return false }
+    let n = t.adjusted_current()
+    let x = t.d.node(n)
+    if x.ns == .Html { return false }
+    let chars = k == .Text || k == .Null
+    if t.math_text_point(n) {
+        if chars { return false }
+        if k == .Start && t.tok.name != N_MGLYPH && t.tok.name != N_MALIGNMARK { return false }
+    }
+    if x.ns == .MathMl && x.name == N_ANNOTATION__XML && k == .Start && t.tok.name == N_SVG { return false }
+    if (k == .Start || chars) && t.html_point(n) { return false }
+    true
+}
+
+pub fn Tree.step(mut t: Tree, mode: Mode, k: Kind) -> bool {
+    match mode {
+        .Initial => t.initial(k),
+        .BeforeHtml => t.before_html(k),
+        .BeforeHead => t.before_head(k),
+        .InHead => t.in_head(k),
+        .InHeadNoscript => t.in_head_noscript(k),
+        .AfterHead => t.after_head(k),
+        .InBody => t.in_body(k),
+        .Text => t.text_mode(k),
+        .InTable => t.in_table(k),
+        .InTableText => t.in_table_text(k),
+        .InCaption => t.in_caption(k),
+        .InColumnGroup => t.in_column_group(k),
+        .InTableBody => t.in_table_body(k),
+        .InRow => t.in_row(k),
+        .InCell => t.in_cell(k),
+        .InTemplate => t.in_template(k),
+        .AfterBody => t.after_body(k),
+        .InFrameset => t.in_frameset(k),
+        .AfterFrameset => t.after_frameset(k),
+        .AfterAfterBody => t.after_after_body(k),
+        .AfterAfterFrameset => t.after_after_frameset(k),
+    }
+}
+
+/// Drop leading whitespace from a text token; `false` if nothing else is left.
+pub fn Tree.skip_ws_token(mut t: Tree) -> bool {
+    let _ = t.take_ws()
+    t.tok.data.len != 0
+}
+
+pub fn Tree.initial(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            if !t.skip_ws_token() { return false }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, DOC)
+            return false
+        }
+        .Doctype => {
+            t.doctype_node()
+            t.b.mode = .BeforeHtml
+            return false
+        }
+        _ => {}
+    }
+    if t.b.context == 0 { t.d.quirks_mode = .Yes }
+    t.b.mode = .BeforeHtml
+    true
+}
+
+pub fn Tree.before_html(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Doctype => return false,
+        .Comment | .Pi => {
+            t.insert_misc(k, DOC)
+            return false
+        }
+        .Text => {
+            if !t.skip_ws_token() { return false }
+        }
+        .Start if t.tok.name == N_HTML => {
+            let _ = t.insert_token()
+            t.b.mode = .BeforeHead
+            return false
+        }
+        .End if t.tok.name != N_HEAD && t.tok.name != N_BODY && t.tok.name != N_HTML && t.tok.name != N_BR => return false,
+        _ => {}
+    }
+    let _ = t.insert_implied(N_HTML)
+    t.b.mode = .BeforeHead
+    true
+}
+
+pub fn Tree.before_head(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            if !t.skip_ws_token() { return false }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            return false
+        }
+        .Doctype => return false,
+        .Start if t.tok.name == N_HTML => return t.in_body(k),
+        .Start if t.tok.name == N_HEAD => {
+            t.b.head = t.insert_token()
+            t.b.mode = .InHead
+            return false
+        }
+        .End if t.tok.name != N_HEAD && t.tok.name != N_BODY && t.tok.name != N_HTML && t.tok.name != N_BR => return false,
+        _ => {}
+    }
+    t.b.head = t.insert_implied(N_HEAD)
+    t.b.mode = .InHead
+    true
+}
+
+pub fn Tree.in_head(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            let ws = t.take_ws()
+            t.insert_text(ws)
+            if t.tok.data.len == 0 { return false }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            return false
+        }
+        .Doctype => return false,
+        .Start => {
+            match t.tok.name {
+                N_HTML => return t.in_body(k),
+                N_BASE | N_BASEFONT | N_BGSOUND | N_LINK | N_META => {
+                    t.insert_void()
+                    return false
+                }
+                N_TITLE => {
+                    t.raw_element(.Rcdata)
+                    return false
+                }
+                N_NOFRAMES | N_STYLE => {
+                    t.raw_element(.Rawtext)
+                    return false
+                }
+                N_NOSCRIPT => {
+                    if t.b.scripting {
+                        t.raw_element(.Rawtext)
+                    } else {
+                        let _ = t.insert_token()
+                        t.b.mode = .InHeadNoscript
+                    }
+                    return false
+                }
+                N_SCRIPT => {
+                    t.raw_element(.Script)
+                    return false
+                }
+                N_TEMPLATE => {
+                    t.marker()
+                    t.b.frameset_ok = false
+                    t.b.mode = .InTemplate
+                    t.b.templates.push(.InTemplate)
+                    let _ = t.insert_token()
+                    return false
+                }
+                N_HEAD => return false,
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_HEAD => {
+                    let _ = t.pop()
+                    t.b.mode = .AfterHead
+                    return false
+                }
+                N_BODY | N_HTML | N_BR => {}
+                N_TEMPLATE => {
+                    if !t.has_template() { return false }
+                    t.implied_thoroughly()
+                    t.pop_until(N_TEMPLATE)
+                    t.clear_to_marker()
+                    t.pop_template_mode()
+                    t.reset_mode()
+                    return false
+                }
+                _ => return false,
+            }
+        }
+        _ => {}
+    }
+    let _ = t.pop()
+    t.b.mode = .AfterHead
+    true
+}
+
+pub fn Tree.in_head_noscript(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Doctype => return false,
+        .Comment | .Pi => return t.in_head(k),
+        .Text => {
+            let ws = t.take_ws()
+            t.insert_text(ws)
+            if t.tok.data.len == 0 { return false }
+        }
+        .Start => {
+            match t.tok.name {
+                N_HTML => return t.in_body(k),
+                N_BASEFONT | N_BGSOUND | N_LINK | N_META | N_NOFRAMES | N_STYLE => return t.in_head(k),
+                N_HEAD | N_NOSCRIPT => return false,
+                _ => {}
+            }
+        }
+        .End => {
+            if t.tok.name == N_NOSCRIPT {
+                let _ = t.pop()
+                t.b.mode = .InHead
+                return false
+            }
+            if t.tok.name != N_BR { return false }
+        }
+        _ => {}
+    }
+    let _ = t.pop()
+    t.b.mode = .InHead
+    true
+}
+
+pub fn Tree.after_head(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            let ws = t.take_ws()
+            t.insert_text(ws)
+            if t.tok.data.len == 0 { return false }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            return false
+        }
+        .Doctype => return false,
+        .Start => {
+            match t.tok.name {
+                N_HTML => return t.in_body(k),
+                N_BODY => {
+                    let _ = t.insert_token()
+                    t.b.frameset_ok = false
+                    t.b.mode = .InBody
+                    return false
+                }
+                N_FRAMESET => {
+                    let _ = t.insert_token()
+                    t.b.mode = .InFrameset
+                    return false
+                }
+                N_BASE | N_BASEFONT | N_BGSOUND | N_LINK | N_META | N_NOFRAMES | N_SCRIPT | N_STYLE | N_TEMPLATE | N_TITLE => {
+                    let head = t.b.head
+                    t.push_open(head)
+                    let again = t.in_head(k)
+                    t.stack_remove(head)
+                    return again
+                }
+                N_HEAD => return false,
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_TEMPLATE => return t.in_head(k),
+                N_BODY | N_HTML | N_BR => {}
+                _ => return false,
+            }
+        }
+        _ => {}
+    }
+    let _ = t.insert_implied(N_BODY)
+    t.b.frameset_ok = true
+    t.b.mode = .InBody
+    true
+}
+
+/// Add the token's attributes that `n` does not already have.
+pub fn Tree.merge_attrs(mut t: Tree, n: u32) {
+    let at = t.tok.attr_at.to_u64()
+    for k in at..at + t.tok.attr_len.to_u64() {
+        let a = t.d.st.attrs[k]
+        if t.d.find_attr(n, a.name) != NEED { continue }
+        t.d.own_attrs(n)
+        t.d.st.attrs.push(a)
+        t.d.nodes[n.to_u64()].b += 1
+    }
+    t.d.refresh_bloom(n)
+}
+
+/// Close any open element up to and including an `li`/`dd`/`dt` ancestor, per the list rules.
+pub fn Tree.close_item(mut t: Tree, first: u32, second: u32) {
+    t.b.frameset_ok = false
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let n = t.b.open[i]
+        let x = t.d.node(n)
+        if x.ns == .Html && (x.name == first || x.name == second) {
+            t.implied(x.name)
+            t.pop_until(x.name)
+            break
+        }
+        if t.special(n) && !(x.ns == .Html && (x.name == N_ADDRESS || x.name == N_DIV || x.name == N_P)) { break }
+    }
+    if t.has_p() { t.close_p() }
+    let _ = t.insert_token()
+}
+
+pub fn Tree.other_end(mut t: Tree) {
+    let name = t.tok.name
+    let i = t.b.open.len()
+    while i > 0 {
+        i -= 1
+        let n = t.b.open[i]
+        if t.is(n, name) {
+            t.implied(name)
+            t.pop_until_node(n)
+            return
+        }
+        if t.special(n) { return }
+    }
+}
+
+pub fn Tree.body_text(mut t: Tree) {
+    t.reconstruct()
+    if t.b.frameset_ok {
+        let s = t.d.str_view(t.tok.data)
+        for i in 0..s.len {
+            if !is_ws(s[i]) {
+                t.b.frameset_ok = false
+                break
+            }
+        }
+    }
+    t.insert_text(t.tok.data)
+}
+
+pub fn Tree.in_body(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            t.body_text()
+            false
+        }
+        .Start => t.body_start(),
+        .End => t.body_end(),
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            false
+        }
+        .Eof => {
+            if t.b.templates.len() != 0 { return t.in_template(k) }
+            false
+        }
+        _ => false,
+    }
+}
+
+pub fn Tree.body_start(mut t: Tree) -> bool {
+    let name = t.tok.name
+    match name {
+        N_DIV | N_P | N_UL | N_OL | N_SECTION | N_ARTICLE | N_NAV | N_HEADER | N_FOOTER | N_ASIDE | N_MAIN | N_ADDRESS | N_BLOCKQUOTE | N_CENTER | N_DETAILS | N_DIALOG | N_DIR | N_DL | N_FIELDSET | N_FIGCAPTION | N_FIGURE | N_HGROUP | N_MENU | N_SEARCH | N_SUMMARY => {
+            if t.has_p() { t.close_p() }
+            let _ = t.insert_token()
+        }
+        N_A => {
+            let existing = t.formatting(N_A)
+            if existing != 0 {
+                let _ = t.adopt(N_A)
+                let at = t.afe_index(existing)
+                if at != NEED { t.afe_remove_at(at) }
+                t.stack_remove(existing)
+            }
+            t.reconstruct()
+            let n = t.insert_token()
+            t.push_formatting(n)
+        }
+        N_B | N_BIG | N_CODE | N_EM | N_FONT | N_I | N_S | N_SMALL | N_STRIKE | N_STRONG | N_TT | N_U => {
+            t.reconstruct()
+            let n = t.insert_token()
+            t.push_formatting(n)
+        }
+        N_SPAN => {
+            t.reconstruct()
+            let _ = t.insert_token()
+        }
+        N_LI => t.close_item(N_LI, N_LI),
+        N_DD | N_DT => t.close_item(N_DD, N_DT),
+        N_H1 | N_H2 | N_H3 | N_H4 | N_H5 | N_H6 => {
+            if t.has_p() { t.close_p() }
+            if (t.flags(t.current()) & F_HEADING) != 0 { let _ = t.pop() }
+            let _ = t.insert_token()
+        }
+        N_BR | N_IMG | N_WBR | N_AREA | N_EMBED | N_KEYGEN => {
+            t.reconstruct()
+            t.insert_void()
+            t.b.frameset_ok = false
+        }
+        N_INPUT => {
+            if t.b.context != 0 && t.is(t.b.context, N_SELECT) { return false }
+            if t.has_in(N_SELECT, .Default) { t.pop_until(N_SELECT) }
+            t.reconstruct()
+            t.insert_void()
+            if !t.hidden_input() { t.b.frameset_ok = false }
+        }
+        N_HTML => {
+            if !t.has_template() { t.merge_attrs(t.b.open[0]) }
+        }
+        N_BASE | N_BASEFONT | N_BGSOUND | N_LINK | N_META | N_NOFRAMES | N_SCRIPT | N_STYLE | N_TEMPLATE | N_TITLE => return t.in_head(.Start),
+        N_BODY => {
+            if t.b.open.len() > 1 && t.is(t.b.open[1], N_BODY) && !t.has_template() {
+                t.b.frameset_ok = false
+                t.merge_attrs(t.b.open[1])
+            }
+        }
+        N_FRAMESET => {
+            if t.b.open.len() < 2 || !t.is(t.b.open[1], N_BODY) || !t.b.frameset_ok { return false }
+            t.d.remove(t.b.open[1])
+            while t.b.open.len() > 1 {
+                let _ = t.pop()
+            }
+            let _ = t.insert_token()
+            t.b.mode = .InFrameset
+        }
+        N_PRE | N_LISTING => {
+            if t.has_p() { t.close_p() }
+            let _ = t.insert_token()
+            t.b.skip_lf = true
+            t.b.frameset_ok = false
+        }
+        N_FORM => {
+            let templated = t.parsing_template()
+            if t.b.form != 0 && !templated { return false }
+            if t.has_p() { t.close_p() }
+            let n = t.insert_token()
+            if !templated { t.b.form = n }
+        }
+        N_PLAINTEXT => {
+            if t.has_p() { t.close_p() }
+            let _ = t.insert_token()
+            t.tok.state = .Plaintext
+        }
+        N_BUTTON => {
+            if t.has_in(N_BUTTON, .Default) {
+                t.implied(0)
+                t.pop_until(N_BUTTON)
+            }
+            t.reconstruct()
+            let _ = t.insert_token()
+            t.b.frameset_ok = false
+        }
+        N_NOBR => {
+            t.reconstruct()
+            if t.has_in(N_NOBR, .Default) {
+                let _ = t.adopt(N_NOBR)
+                t.reconstruct()
+            }
+            let n = t.insert_token()
+            t.push_formatting(n)
+        }
+        N_APPLET | N_MARQUEE | N_OBJECT => {
+            t.reconstruct()
+            let _ = t.insert_token()
+            t.marker()
+            t.b.frameset_ok = false
+        }
+        N_TABLE => {
+            if t.d.quirks_mode != .Yes && t.has_p() { t.close_p() }
+            let _ = t.insert_token()
+            t.b.frameset_ok = false
+            t.b.mode = .InTable
+        }
+        N_PARAM | N_SOURCE | N_TRACK => t.insert_void(),
+        N_HR => {
+            if t.has_p() { t.close_p() }
+            if t.has_in(N_SELECT, .Default) { t.implied(0) }
+            t.insert_void()
+            t.b.frameset_ok = false
+        }
+        N_IMAGE => {
+            t.tok.name = N_IMG
+            return true
+        }
+        N_TEXTAREA => {
+            t.raw_element(.Rcdata)
+            t.b.skip_lf = true
+            t.b.frameset_ok = false
+        }
+        N_XMP => {
+            if t.has_p() { t.close_p() }
+            t.reconstruct()
+            t.b.frameset_ok = false
+            t.raw_element(.Rawtext)
+        }
+        N_IFRAME => {
+            t.b.frameset_ok = false
+            t.raw_element(.Rawtext)
+        }
+        N_NOEMBED => t.raw_element(.Rawtext),
+        N_NOSCRIPT if t.b.scripting => t.raw_element(.Rawtext),
+        N_SELECT => {
+            if t.b.context != 0 && t.is(t.b.context, N_SELECT) { return false }
+            if t.has_in(N_SELECT, .Default) {
+                t.pop_until(N_SELECT)
+            } else {
+                t.reconstruct()
+                let _ = t.insert_token()
+                t.b.frameset_ok = false
+            }
+        }
+        N_OPTION => {
+            if t.has_in(N_SELECT, .Default) {
+                t.implied(N_OPTGROUP)
+            } else if t.current_is(N_OPTION) {
+                let _ = t.pop()
+            }
+            t.reconstruct()
+            let _ = t.insert_token()
+        }
+        N_OPTGROUP => {
+            if t.has_in(N_SELECT, .Default) {
+                t.implied(0)
+            } else if t.current_is(N_OPTION) {
+                let _ = t.pop()
+            }
+            t.reconstruct()
+            let _ = t.insert_token()
+        }
+        N_RB | N_RTC => {
+            if t.has_in(N_RUBY, .Default) { t.implied(0) }
+            let _ = t.insert_token()
+        }
+        N_RP | N_RT => {
+            if t.has_in(N_RUBY, .Default) { t.implied(N_RTC) }
+            let _ = t.insert_token()
+        }
+        N_MATH => t.enter_foreign(.MathMl),
+        N_SVG => t.enter_foreign(.Svg),
+        N_CAPTION | N_COL | N_COLGROUP | N_FRAME | N_HEAD | N_TBODY | N_TD | N_TFOOT | N_TH | N_THEAD | N_TR => {}
+        _ => {
+            t.reconstruct()
+            let _ = t.insert_token()
+        }
+    }
+    false
+}
+
+pub fn Tree.hidden_input(t: Tree) -> bool {
+    let at = t.tok.attr_at.to_u64()
+    for k in at..at + t.tok.attr_len.to_u64() {
+        if t.d.st.attrs[k].name != N_TYPE { continue }
+        let v = t.d.attr_value(k)
+        return v.len == 6 && starts_ci(v, 0, "hidden")
+    }
+    false
+}
+
+pub fn Tree.body_end(mut t: Tree) -> bool {
+    let name = t.tok.name
+    match name {
+        N_P => {
+            if !t.has_p() { let _ = t.insert_implied(N_P) }
+            t.close_p()
+        }
+        N_A | N_B | N_BIG | N_CODE | N_EM | N_FONT | N_I | N_NOBR | N_S | N_SMALL | N_STRIKE | N_STRONG | N_TT | N_U => {
+            if !t.adopt(name) { t.other_end() }
+        }
+        N_DIV | N_UL | N_OL | N_SECTION | N_ARTICLE | N_NAV | N_HEADER | N_FOOTER | N_ASIDE | N_MAIN | N_ADDRESS | N_BLOCKQUOTE | N_BUTTON | N_CENTER | N_DETAILS | N_DIALOG | N_DIR | N_DL | N_FIELDSET | N_FIGCAPTION | N_FIGURE | N_HGROUP | N_LISTING | N_MENU | N_PRE | N_SEARCH | N_SELECT | N_SUMMARY => {
+            if t.has_in(name, .Default) {
+                t.implied(0)
+                t.pop_until(name)
+            }
+        }
+        N_LI => {
+            if t.has_in(N_LI, .ListItem) {
+                t.implied(N_LI)
+                t.pop_until(N_LI)
+            }
+        }
+        N_DD | N_DT => {
+            if t.has_in(name, .Default) {
+                t.implied(name)
+                t.pop_until(name)
+            }
+        }
+        N_H1 | N_H2 | N_H3 | N_H4 | N_H5 | N_H6 => {
+            if t.has_heading_in_scope() {
+                t.implied(0)
+                loop {
+                    let n = t.pop()
+                    if n == 0 || (t.flags(n) & F_HEADING) != 0 { break }
+                }
+            }
+        }
+        N_BODY | N_HTML => {
+            if !t.has_in(N_BODY, .Default) { return false }
+            t.b.mode = .AfterBody
+            return name == N_HTML
+        }
+        N_TEMPLATE => return t.in_head(.End),
+        N_FORM => {
+            if !t.parsing_template() {
+                let n = t.b.form
+                t.b.form = 0
+                if n == 0 || !t.node_in_scope(n) { return false }
+                t.implied(0)
+                t.stack_remove(n)
+            } else if t.has_in(N_FORM, .Default) {
+                t.implied(0)
+                t.pop_until(N_FORM)
+            }
+        }
+        N_APPLET | N_MARQUEE | N_OBJECT => {
+            if t.has_in(name, .Default) {
+                t.implied(0)
+                t.pop_until(name)
+                t.clear_to_marker()
+            }
+        }
+        N_BR => {
+            t.tok.attr_len = 0
+            t.reconstruct()
+            t.insert_void()
+            t.b.frameset_ok = false
+        }
+        _ => t.other_end(),
+    }
+    false
+}
+
+pub fn Tree.text_mode(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            t.insert_text(t.tok.data)
+            false
+        }
+        .Eof => {
+            let _ = t.pop()
+            t.b.mode = t.b.orig
+            true
+        }
+        _ => {
+            let _ = t.pop()
+            t.b.mode = t.b.orig
+            t.tok.state = .Data
+            false
+        }
+    }
+}
+
+// ---- tables ----
+
+pub fn Tree.clear_to(mut t: Tree, a: u32, b: u32, c: u32) {
+    loop {
+        let n = t.current()
+        if n == 0 || t.is(n, N_HTML) || t.is(n, N_TEMPLATE) || t.is(n, a) || t.is(n, b) || t.is(n, c) { break }
+        let _ = t.pop()
+    }
+}
+
+pub fn Tree.clear_to_table(mut t: Tree) {
+    t.clear_to(N_TABLE, N_TABLE, N_TABLE)
+}
+
+pub fn Tree.table_context(t: Tree) -> bool {
+    let n = t.current()
+    if n == 0 { return false }
+    let x = t.d.node(n)
+    x.ns == .Html && (x.name == N_TABLE || x.name == N_TBODY || x.name == N_TEMPLATE || x.name == N_TFOOT || x.name == N_THEAD || x.name == N_TR)
+}
+
+/// The "anything else" entry of the in-table mode.
+pub fn Tree.foster_body(mut t: Tree, k: Kind) -> bool {
+    t.b.foster = true
+    let again = t.in_body(k)
+    t.b.foster = false
+    again
+}
+
+pub fn Tree.in_table(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text | .Null => {
+            if t.table_context() {
+                t.b.pending.clear()
+                t.b.pending_text = false
+                t.b.orig = t.b.mode
+                t.b.mode = .InTableText
+                return true
+            }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            return false
+        }
+        .Doctype => return false,
+        .Start => {
+            match t.tok.name {
+                N_CAPTION => {
+                    t.clear_to_table()
+                    t.marker()
+                    let _ = t.insert_token()
+                    t.b.mode = .InCaption
+                    return false
+                }
+                N_COLGROUP => {
+                    t.clear_to_table()
+                    let _ = t.insert_token()
+                    t.b.mode = .InColumnGroup
+                    return false
+                }
+                N_COL => {
+                    t.clear_to_table()
+                    let _ = t.insert_implied(N_COLGROUP)
+                    t.b.mode = .InColumnGroup
+                    return true
+                }
+                N_TBODY | N_TFOOT | N_THEAD => {
+                    t.clear_to_table()
+                    let _ = t.insert_token()
+                    t.b.mode = .InTableBody
+                    return false
+                }
+                N_TD | N_TH | N_TR => {
+                    t.clear_to_table()
+                    let _ = t.insert_implied(N_TBODY)
+                    t.b.mode = .InTableBody
+                    return true
+                }
+                N_TABLE => {
+                    if !t.has_in(N_TABLE, .Table) { return false }
+                    t.pop_until(N_TABLE)
+                    t.reset_mode()
+                    return true
+                }
+                N_STYLE | N_SCRIPT | N_TEMPLATE => return t.in_head(k),
+                N_INPUT => {
+                    if t.hidden_input() {
+                        t.insert_void()
+                        return false
+                    }
+                }
+                N_FORM => {
+                    let templated = t.parsing_template()
+                    if t.b.form != 0 && !templated { return false }
+                    let n = t.insert_token()
+                    if !templated { t.b.form = n }
+                    let _ = t.pop()
+                    return false
+                }
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_TABLE => {
+                    if !t.has_in(N_TABLE, .Table) { return false }
+                    t.pop_until(N_TABLE)
+                    t.reset_mode()
+                    return false
+                }
+                N_BODY | N_CAPTION | N_COL | N_COLGROUP | N_HTML | N_TBODY | N_TD | N_TFOOT | N_TH | N_THEAD | N_TR => return false,
+                N_TEMPLATE => return t.in_head(k),
+                _ => {}
+            }
+        }
+        .Eof => return t.in_body(k),
+        _ => {}
+    }
+    t.foster_body(k)
+}
+
+pub fn Tree.in_table_text(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Null => return false,
+        .Text => {
+            let s = t.d.str_view(t.tok.data)
+            for i in 0..s.len {
+                if !is_ws(s[i]) {
+                    t.b.pending_text = true
+                    break
+                }
+            }
+            t.b.pending.push(t.tok.data)
+            return false
+        }
+        _ => {}
+    }
+    let held = t.tok.data
+    for i in 0..t.b.pending.len() {
+        t.tok.data = t.b.pending[i]
+        if t.b.pending_text {
+            let _ = t.foster_body(.Text)
+        } else {
+            t.insert_text(t.tok.data)
+        }
+    }
+    t.tok.data = held
+    t.b.pending.clear()
+    t.b.mode = t.b.orig
+    true
+}
+
+pub fn Tree.close_caption(mut t: Tree) -> bool {
+    if !t.has_in(N_CAPTION, .Table) { return false }
+    t.implied(0)
+    t.pop_until(N_CAPTION)
+    t.clear_to_marker()
+    t.b.mode = .InTable
+    true
+}
+
+pub fn Tree.in_caption(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .End => {
+            match t.tok.name {
+                N_CAPTION => {
+                    let _ = t.close_caption()
+                    return false
+                }
+                N_TABLE => return t.close_caption(),
+                N_BODY | N_COL | N_COLGROUP | N_HTML | N_TBODY | N_TD | N_TFOOT | N_TH | N_THEAD | N_TR => return false,
+                _ => {}
+            }
+        }
+        .Start => {
+            match t.tok.name {
+                N_CAPTION | N_COL | N_COLGROUP | N_TBODY | N_TD | N_TFOOT | N_TH | N_THEAD | N_TR => return t.close_caption(),
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    t.in_body(k)
+}
+
+pub fn Tree.in_column_group(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            let ws = t.take_ws()
+            t.insert_text(ws)
+            if t.tok.data.len == 0 { return false }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, 0)
+            return false
+        }
+        .Doctype => return false,
+        .Start => {
+            match t.tok.name {
+                N_HTML => return t.in_body(k),
+                N_COL => {
+                    t.insert_void()
+                    return false
+                }
+                N_TEMPLATE => return t.in_head(k),
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_COLGROUP => {
+                    if !t.current_is(N_COLGROUP) { return false }
+                    let _ = t.pop()
+                    t.b.mode = .InTable
+                    return false
+                }
+                N_COL => return false,
+                N_TEMPLATE => return t.in_head(k),
+                _ => {}
+            }
+        }
+        .Eof => return t.in_body(k),
+        _ => {}
+    }
+    if !t.current_is(N_COLGROUP) {
+        // only the offending character is dropped, not the whitespace after it
+        if k == .Text {
+            let s = t.d.str_view(t.tok.data)
+            let i: u64 = 0
+            while i < s.len && !is_ws(s[i]) {
+                i += 1
+            }
+            if i < s.len {
+                t.tok.data = Str { off: t.tok.data.off + i.to_u32(), len: t.tok.data.len - i.to_u32() }
+                return true
+            }
+        }
+        return false
+    }
+    let _ = t.pop()
+    t.b.mode = .InTable
+    true
+}
+
+pub fn Tree.has_table_section(t: Tree) -> bool {
+    t.has_in(N_TBODY, .Table) || t.has_in(N_THEAD, .Table) || t.has_in(N_TFOOT, .Table)
+}
+
+pub fn Tree.close_section(mut t: Tree) {
+    t.clear_to(N_TBODY, N_TFOOT, N_THEAD)
+    let _ = t.pop()
+    t.b.mode = .InTable
+}
+
+pub fn Tree.in_table_body(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Start => {
+            match t.tok.name {
+                N_TR => {
+                    t.clear_to(N_TBODY, N_TFOOT, N_THEAD)
+                    let _ = t.insert_token()
+                    t.b.mode = .InRow
+                    return false
+                }
+                N_TH | N_TD => {
+                    t.clear_to(N_TBODY, N_TFOOT, N_THEAD)
+                    let _ = t.insert_implied(N_TR)
+                    t.b.mode = .InRow
+                    return true
+                }
+                N_CAPTION | N_COL | N_COLGROUP | N_TBODY | N_TFOOT | N_THEAD => {
+                    if !t.has_table_section() { return false }
+                    t.close_section()
+                    return true
+                }
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_TBODY | N_TFOOT | N_THEAD => {
+                    if !t.has_in(t.tok.name, .Table) { return false }
+                    t.close_section()
+                    return false
+                }
+                N_TABLE => {
+                    if !t.has_table_section() { return false }
+                    t.close_section()
+                    return true
+                }
+                N_BODY | N_CAPTION | N_COL | N_COLGROUP | N_HTML | N_TD | N_TH | N_TR => return false,
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    t.in_table(k)
+}
+
+pub fn Tree.close_row(mut t: Tree) -> bool {
+    if !t.has_in(N_TR, .Table) { return false }
+    t.clear_to(N_TR, N_TR, N_TR)
+    let _ = t.pop()
+    t.b.mode = .InTableBody
+    true
+}
+
+pub fn Tree.in_row(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Start => {
+            match t.tok.name {
+                N_TH | N_TD => {
+                    t.clear_to(N_TR, N_TR, N_TR)
+                    let _ = t.insert_token()
+                    t.b.mode = .InCell
+                    t.marker()
+                    return false
+                }
+                N_CAPTION | N_COL | N_COLGROUP | N_TBODY | N_TFOOT | N_THEAD | N_TR => return t.close_row(),
+                _ => {}
+            }
+        }
+        .End => {
+            match t.tok.name {
+                N_TR => {
+                    let _ = t.close_row()
+                    return false
+                }
+                N_TABLE => return t.close_row(),
+                N_TBODY | N_TFOOT | N_THEAD => {
+                    if !t.has_in(t.tok.name, .Table) { return false }
+                    return t.close_row()
+                }
+                N_BODY | N_CAPTION | N_COL | N_COLGROUP | N_HTML | N_TD | N_TH => return false,
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    t.in_table(k)
+}
+
+pub fn Tree.close_cell(mut t: Tree) {
+    t.implied(0)
+    loop {
+        let n = t.pop()
+        if n == 0 || t.is(n, N_TD) || t.is(n, N_TH) { break }
+    }
+    t.clear_to_marker()
+    t.b.mode = .InRow
+}
+
+pub fn Tree.in_cell(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .End => {
+            match t.tok.name {
+                N_TD | N_TH => {
+                    if !t.has_in(t.tok.name, .Table) { return false }
+                    t.implied(0)
+                    t.pop_until(t.tok.name)
+                    t.clear_to_marker()
+                    t.b.mode = .InRow
+                    return false
+                }
+                N_BODY | N_CAPTION | N_COL | N_COLGROUP | N_HTML => return false,
+                N_TABLE | N_TBODY | N_TFOOT | N_THEAD | N_TR => {
+                    if !t.has_in(t.tok.name, .Table) { return false }
+                    t.close_cell()
+                    return true
+                }
+                _ => {}
+            }
+        }
+        .Start => {
+            match t.tok.name {
+                N_CAPTION | N_COL | N_COLGROUP | N_TBODY | N_TD | N_TFOOT | N_TH | N_THEAD | N_TR => {
+                    if !t.has_in(N_TD, .Table) && !t.has_in(N_TH, .Table) { return false }
+                    t.close_cell()
+                    return true
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    t.in_body(k)
+}
+
+pub fn Tree.switch_template(mut t: Tree, mode: Mode) {
+    t.pop_template_mode()
+    t.b.templates.push(mode)
+    t.b.mode = mode
+}
+
+pub fn Tree.in_template(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text | .Null | .Comment | .Pi | .Doctype => t.in_body(k),
+        .Start => {
+            match t.tok.name {
+                N_BASE | N_BASEFONT | N_BGSOUND | N_LINK | N_META | N_NOFRAMES | N_SCRIPT | N_STYLE | N_TEMPLATE | N_TITLE => return t.in_head(k),
+                N_CAPTION | N_COLGROUP | N_TBODY | N_TFOOT | N_THEAD => t.switch_template(.InTable),
+                N_COL => t.switch_template(.InColumnGroup),
+                N_TR => t.switch_template(.InTableBody),
+                N_TD | N_TH => t.switch_template(.InRow),
+                _ => t.switch_template(.InBody),
+            }
+            true
+        }
+        .End => {
+            if t.tok.name == N_TEMPLATE { return t.in_head(k) }
+            false
+        }
+        .Eof => {
+            if !t.has_template() { return false }
+            t.pop_until(N_TEMPLATE)
+            t.clear_to_marker()
+            t.pop_template_mode()
+            t.reset_mode()
+            true
+        }
+        _ => false,
+    }
+}
+
+// ---- after body, framesets ----
+
+pub fn Tree.after_body(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => {
+            let n = t.leading_ws()
+            if n != 0 {
+                let ws = t.take_ws()
+                let rest = t.tok.data
+                t.tok.data = ws
+                let _ = t.in_body(.Text)
+                t.tok.data = rest
+                if rest.len == 0 { return false }
+            }
+        }
+        .Comment | .Pi => {
+            t.insert_misc(k, t.b.open[0])
+            return false
+        }
+        .Doctype => return false,
+        .Start if t.tok.name == N_HTML => return t.in_body(k),
+        .End if t.tok.name == N_HTML => {
+            if t.b.context == 0 { t.b.mode = .AfterAfterBody }
+            return false
+        }
+        .Eof => return false,
+        _ => {}
+    }
+    t.b.mode = .InBody
+    true
+}
+
+/// Framesets keep only the whitespace of a text run.
+pub fn Tree.whitespace_only(mut t: Tree, through_body: bool) {
+    let s = t.tok.data
+    let i: u32 = 0
+    while i < s.len {
+        let start = i
+        while i < s.len && is_ws(t.d.str_view(s)[i.to_u64()]) {
+            i += 1
+        }
+        if i > start {
+            t.tok.data = Str { off: s.off + start, len: i - start }
+            if through_body {
+                let _ = t.in_body(.Text)
+            } else {
+                t.insert_text(t.tok.data)
+            }
+        }
+        while i < s.len && !is_ws(t.d.str_view(s)[i.to_u64()]) {
+            i += 1
+        }
+    }
+}
+
+pub fn Tree.in_frameset(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => t.whitespace_only(false),
+        .Comment | .Pi => t.insert_misc(k, 0),
+        .Start => {
+            match t.tok.name {
+                N_HTML => return t.in_body(k),
+                N_FRAMESET => {
+                    let _ = t.insert_token()
+                }
+                N_FRAME => t.insert_void(),
+                N_NOFRAMES => return t.in_head(k),
+                _ => {}
+            }
+        }
+        .End => {
+            if t.tok.name == N_FRAMESET && t.b.open.len() > 1 {
+                let _ = t.pop()
+                if t.b.context == 0 && !t.current_is(N_FRAMESET) { t.b.mode = .AfterFrameset }
+            }
+        }
+        _ => {}
+    }
+    false
+}
+
+pub fn Tree.after_frameset(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Text => t.whitespace_only(false),
+        .Comment | .Pi => t.insert_misc(k, 0),
+        .Start if t.tok.name == N_HTML => return t.in_body(k),
+        .Start if t.tok.name == N_NOFRAMES => return t.in_head(k),
+        .End if t.tok.name == N_HTML => t.b.mode = .AfterAfterFrameset,
+        _ => {}
+    }
+    false
+}
+
+pub fn Tree.after_after_body(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Comment | .Pi => {
+            t.insert_misc(k, DOC)
+            return false
+        }
+        .Doctype => return t.in_body(k),
+        .Text => {
+            let n = t.leading_ws()
+            if n != 0 {
+                let ws = t.take_ws()
+                let rest = t.tok.data
+                t.tok.data = ws
+                let _ = t.in_body(.Text)
+                t.tok.data = rest
+                if rest.len == 0 { return false }
+            }
+        }
+        .Start if t.tok.name == N_HTML => return t.in_body(k),
+        .Eof => return false,
+        _ => {}
+    }
+    t.b.mode = .InBody
+    true
+}
+
+pub fn Tree.after_after_frameset(mut t: Tree, k: Kind) -> bool {
+    match k {
+        .Comment | .Pi => t.insert_misc(k, DOC),
+        .Doctype => return t.in_body(k),
+        .Text => t.whitespace_only(true),
+        .Start if t.tok.name == N_HTML => return t.in_body(k),
+        .Start if t.tok.name == N_NOFRAMES => return t.in_head(k),
+        _ => {}
+    }
+    false
+}

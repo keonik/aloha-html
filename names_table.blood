@@ -1,0 +1,131 @@
+/// Interned element and attribute names. Known names have fixed ids (`names.blood`);
+/// anything else gets a per-document id above `KNOWN_COUNT`.
+namespace marrow
+
+pub struct Names {
+    priv bytes: Vec<u8> = []
+    priv starts: Vec<u32> = []
+    priv lens: Vec<u32> = []
+    priv slots: Vec<u32> = []
+}
+
+@overflow(wrap)
+priv fn name_hash(s: [u8]) -> u64 {
+    let h: u64 = 0xcbf29ce484222325
+    for c in s {
+        h = (h ^ c.to_u64()) * 0x100000001b3
+    }
+    h
+}
+
+@overflow(wrap)
+priv fn known_slot(h: u64) -> u64 {
+    (h * HASH_MUL) >> HASH_SHIFT
+}
+
+@inline
+priv fn bytes_eq_str(a: [u8], b: str) -> bool {
+    if a.len != b.len() { return false }
+    let bb: [u8] = b
+    for i in 0..a.len {
+        if a[i] != bb[i] { return false }
+    }
+    true
+}
+
+/// The id of a known name, or 0.
+priv fn known_atom(s: [u8], h: u64) -> u32 {
+    let id = KNOWN_SLOTS[known_slot(h)].to_u32()
+    if id != 0 && bytes_eq_str(s, KNOWN_NAMES[id.to_u64()]) { id } else { 0 }
+}
+
+pub fn Names.find(n: Names, s: [u8]) -> u32 {
+    let h = name_hash(s)
+    let k = known_atom(s, h)
+    if k != 0 { return k }
+    if n.slots.len() == 0 { return 0 }
+    let mask = n.slots.len() - 1
+    let at = (h ^ (h >> 32)) & mask
+    loop {
+        let e = n.slots[at]
+        if e == 0 { break 0 }
+        if n.dynamic_eq(e.to_u64() - 1, s) { break e + KNOWN_COUNT }
+        at = (at + 1) & mask
+    }
+}
+
+pub fn Names.dynamic_eq(n: Names, i: u64, s: [u8]) -> bool {
+    let len = n.lens[i].to_u64()
+    if len != s.len { return false }
+    let start = n.starts[i].to_u64()
+    for k in 0..len {
+        if n.bytes[start + k] != s[k] { return false }
+    }
+    true
+}
+
+pub fn Names.intern(mut n: Names, s: [u8]) -> u32 {
+    let found = n.find(s)
+    if found != 0 { return found }
+    if (n.starts.len() + 1) * 2 > n.slots.len() { n.grow() }
+    let idx = n.starts.len()
+    n.starts.push(n.bytes.len().to_u32())
+    n.lens.push(s.len.to_u32())
+    n.bytes.push_bytes(s)
+    n.place(idx)
+    idx.to_u32() + 1 + KNOWN_COUNT
+}
+
+pub fn Names.place(mut n: Names, i: u64) {
+    let start = n.starts[i].to_u64()
+    let end = start + n.lens[i].to_u64()
+    let h = name_hash(n.bytes.view_of()[start..end])
+    let mask = n.slots.len() - 1
+    let at = (h ^ (h >> 32)) & mask
+    while n.slots[at] != 0 {
+        at = (at + 1) & mask
+    }
+    n.slots[at] = i.to_u32() + 1
+}
+
+pub fn Names.grow(mut n: Names) {
+    let size = if n.slots.len() == 0 { 64 } else { n.slots.len() * 2 }
+    n.slots.clear()
+    for _ in 0..size {
+        n.slots.push(0)
+    }
+    for i in 0..n.starts.len() {
+        n.place(i)
+    }
+}
+
+/// Append the spelling of atom `id` to `out`.
+pub fn Names.push_to(n: Names, id: u32, mut out: Vec<u8>) {
+    if id <= KNOWN_COUNT {
+        out.push_str(KNOWN_NAMES[id.to_u64()])
+    } else {
+        let i = (id - KNOWN_COUNT - 1).to_u64()
+        let start = n.starts[i].to_u64()
+        out.push_bytes(n.bytes.view_of()[start..start + n.lens[i].to_u64()])
+    }
+}
+
+pub fn Names.eq_str(n: Names, id: u32, s: str) -> bool {
+    if id <= KNOWN_COUNT { return KNOWN_NAMES[id.to_u64()] == s }
+    n.dynamic_eq((id - KNOWN_COUNT - 1).to_u64(), s)
+}
+
+@inline
+priv fn atom_flags(id: u32) -> u16 {
+    if id <= KNOWN_COUNT { KNOWN_FLAGS[id.to_u64()] } else { 0 }
+}
+
+priv const F_SPECIAL: u16 = 1
+priv const F_FORMATTING: u16 = 2
+priv const F_SCOPE: u16 = 4
+priv const F_IMPLIED: u16 = 8
+priv const F_THOROUGH: u16 = 16
+priv const F_VOID: u16 = 32
+priv const F_RAW: u16 = 64
+priv const F_HEADING: u16 = 128
+priv const F_BREAKOUT: u16 = 256

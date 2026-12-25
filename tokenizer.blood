@@ -1,0 +1,900 @@
+/// The WHATWG tokenizer. Rather than stepping a state machine per byte, each construct
+/// (text run, tag, comment, doctype...) is scanned in one pass over the source buffer.
+/// When a construct is cut off by the end of the buffered input and more may come, the
+/// tokenizer rewinds to its start and answers `.More`.
+namespace marrow
+
+/// The content model the tokenizer is in; the tree builder switches it.
+@derive(Copy, Eq, Show)
+pub enum TextState {
+    Data
+    Rcdata
+    Rawtext
+    Script
+    Plaintext
+    Cdata
+}
+
+@derive(Copy, Eq, Show)
+pub enum Kind {
+    Text
+    Null
+    Start
+    End
+    Comment
+    Doctype
+    Pi
+    Eof
+    More
+    Skip
+}
+
+/// A byte range in the document source, or in the decoded side buffer when the top bit of
+/// `off` is set.
+@derive(Copy, Eq, Show)
+pub struct Str {
+    priv off: u32 = 0
+    priv len: u32 = 0
+}
+
+priv const AUX: u32 = 0x80000000
+priv const NEED: u64 = 0xFFFFFFFFFFFFFFFF
+
+@derive(Copy)
+pub struct Attr {
+    priv name: u32
+    priv off: u32
+    priv len: u32
+    priv ns: u8 = 0
+}
+
+/// Everything the tokenizer writes into: decoded bytes, names and attributes.
+pub struct Store {
+    priv aux: Vec<u8> = []
+    priv names: Names = Names {}
+    priv attrs: Vec<Attr> = []
+}
+
+pub struct Tokenizer {
+    priv state: TextState = .Data
+    priv pos: u64 = 0
+    priv eof: bool = false
+    priv pi: bool = true
+    priv allow_cdata: bool = false
+    priv last_tag: u32 = 0
+    priv name: u32 = 0
+    priv data: Str = Str {}
+    priv attr_at: u32 = 0
+    priv attr_len: u32 = 0
+    priv self_closing: bool = false
+    priv quirks: bool = false
+    priv has_name: bool = false
+    priv has_public: bool = false
+    priv has_system: bool = false
+    priv public_id: Str = Str {}
+    priv system_id: Str = Str {}
+    priv scratch: Vec<u8> = []
+    priv seen: Map<u32, bool> = Map.new()
+}
+
+@inline
+priv fn is_ws(c: u8) -> bool {
+    c == ' ' || c == '\n' || c == '\t' || c == 12 || c == '\r'
+}
+
+@inline
+priv fn is_alpha(c: u8) -> bool {
+    (c | 32) >= 'a' && (c | 32) <= 'z'
+}
+
+@inline
+priv fn is_digit(c: u8) -> bool {
+    c >= '0' && c <= '9'
+}
+
+@inline
+priv fn is_alnum(c: u8) -> bool {
+    is_alpha(c) || is_digit(c)
+}
+
+@inline
+priv fn lower(c: u8) -> u8 {
+    if c >= 'A' && c <= 'Z' { c | 32 } else { c }
+}
+
+@inline
+priv fn is_tag_delim(c: u8) -> bool {
+    is_ws(c) || c == '/' || c == '>'
+}
+
+/// Does `src` at `at` spell `lit` (lower-case ASCII), ignoring case? Partial input does not match.
+priv fn starts_ci(src: [u8], at: u64, lit: str) -> bool {
+    let n = lit.len()
+    if at + n > src.len { return false }
+    let l: [u8] = lit
+    for i in 0..n {
+        if lower(src[at + i]) != l[i] { return false }
+    }
+    true
+}
+
+/// Is what remains of `src` from `at` a proper prefix of `lit`, ignoring case?
+priv fn partial_ci(src: [u8], at: u64, lit: str) -> bool {
+    let left = src.len - at
+    if left >= lit.len() { return false }
+    let l: [u8] = lit
+    for i in 0..left {
+        if lower(src[at + i]) != l[i] { return false }
+    }
+    true
+}
+
+priv fn push_cp(mut out: Vec<u8>, cp: u32) {
+    if cp < 0x80 {
+        out.push(cp.to_u8())
+    } else if cp < 0x800 {
+        out.push((0xC0 | (cp >> 6)).to_u8())
+        out.push((0x80 | (cp & 63)).to_u8())
+    } else if cp < 0x10000 {
+        out.push((0xE0 | (cp >> 12)).to_u8())
+        out.push((0x80 | ((cp >> 6) & 63)).to_u8())
+        out.push((0x80 | (cp & 63)).to_u8())
+    } else {
+        out.push((0xF0 | (cp >> 18)).to_u8())
+        out.push((0x80 | ((cp >> 12) & 63)).to_u8())
+        out.push((0x80 | ((cp >> 6) & 63)).to_u8())
+        out.push((0x80 | (cp & 63)).to_u8())
+    }
+}
+
+/// Copy `src[from..to]`, turning NUL into U+FFFD and optionally lower-casing ASCII.
+priv fn push_clean(mut out: Vec<u8>, src: [u8], from: u64, to: u64, fold: bool) {
+    for i in from..to {
+        let c = src[i]
+        if c == 0 {
+            push_cp(mut out, 0xFFFD)
+        } else if fold {
+            out.push(lower(c))
+        } else {
+            out.push(c)
+        }
+    }
+}
+
+@inline
+priv fn src_str(from: u64, to: u64) -> Str {
+    Str { off: from.to_u32(), len: (to - from).to_u32() }
+}
+
+@inline
+priv fn aux_str(from: u64, to: u64) -> Str {
+    Str { off: from.to_u32() | AUX, len: (to - from).to_u32() }
+}
+
+/// `src[from..to]` as is, or a NUL-free copy.
+priv fn clean_str(mut st: Store, src: [u8], from: u64, to: u64) -> Str {
+    if std.bytes.find_byte(src, from, to, 0) == to { return src_str(from, to) }
+    let at = st.aux.len()
+    push_clean(mut st.aux, src, from, to, false)
+    aux_str(at, st.aux.len())
+}
+
+priv fn c1_remap(cp: u32) -> u32 {
+    match cp {
+        0x80 => 0x20AC,
+        0x82 => 0x201A,
+        0x83 => 0x0192,
+        0x84 => 0x201E,
+        0x85 => 0x2026,
+        0x86 => 0x2020,
+        0x87 => 0x2021,
+        0x88 => 0x02C6,
+        0x89 => 0x2030,
+        0x8A => 0x0160,
+        0x8B => 0x2039,
+        0x8C => 0x0152,
+        0x8E => 0x017D,
+        0x91 => 0x2018,
+        0x92 => 0x2019,
+        0x93 => 0x201C,
+        0x94 => 0x201D,
+        0x95 => 0x2022,
+        0x96 => 0x2013,
+        0x97 => 0x2014,
+        0x98 => 0x02DC,
+        0x99 => 0x2122,
+        0x9A => 0x0161,
+        0x9B => 0x203A,
+        0x9C => 0x0153,
+        0x9E => 0x017E,
+        0x9F => 0x0178,
+        _ => cp,
+    }
+}
+
+/// The index of the named reference spelled `src[from..from+len]`, or `ENTITY_COUNT`.
+priv fn entity_find(src: [u8], from: u64, len: u64) -> u64 {
+    let names: [u8] = ENTITY_NAMES
+    let first = src[from]
+    if first >= 128 { return NEED }
+    let lo: u64 = ENTITY_FIRST[first.to_u64()].to_u64()
+    let hi: u64 = ENTITY_FIRST[first.to_u64() + 1].to_u64()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let at = ENTITY_OFFSETS[mid].to_u64()
+        let n = ENTITY_OFFSETS[mid + 1].to_u64() - at
+        let k: u64 = 0
+        let most = std.num.min(n, len)
+        while k < most && names[at + k] == src[from + k] {
+            k += 1
+        }
+        if k == most {
+            if n == len { return mid }
+            if n < len { lo = mid + 1 } else { hi = mid }
+        } else if names[at + k] < src[from + k] {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    NEED
+}
+
+priv fn push_entity(mut out: Vec<u8>, i: u64) {
+    push_cp(mut out, ENTITY_CODEPOINTS[i * 2])
+    let second = ENTITY_CODEPOINTS[i * 2 + 1]
+    if second != 0 { push_cp(mut out, second) }
+}
+
+/// Decode the character reference starting at the `&` at `at`. Answers the number of source
+/// bytes consumed (0: not a reference, keep the `&` literal) or `NEED`.
+priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool, mut out: Vec<u8>) -> u64 {
+    let n = src.len
+    let p = at + 1
+    if p >= n {
+        return if eof { 0 } else { NEED }
+    }
+    if src[p] == '#' { return numeric_ref(src, at, eof, mut out) }
+    let q = p
+    while q < n && q - p < 33 && is_alnum(src[q]) {
+        q += 1
+    }
+    let run = q - p
+    if q == n && !eof && run < 33 { return NEED }
+    if run == 0 { return 0 }
+    if q < n && src[q] == ';' {
+        // the table holds "name;" and, for legacy names, "name" as separate entries
+        let i = entity_find(src, p, run + 1)
+        if i != NEED {
+            push_entity(mut out, i)
+            return run + 2
+        }
+    }
+    // the longest legacy (no semicolon) name is 6 letters
+    let k = std.num.min(run, 6)
+    while k >= 2 {
+        let i = entity_find(src, p, k)
+        if i != NEED {
+            let after = p + k
+            if in_attr && after < n && (src[after] == '=' || is_alnum(src[after])) { return 0 }
+            push_entity(mut out, i)
+            return k + 1
+        }
+        k -= 1
+    }
+    0
+}
+
+priv fn numeric_ref(src: [u8], at: u64, eof: bool, mut out: Vec<u8>) -> u64 {
+    let n = src.len
+    let p = at + 2
+    if p >= n {
+        return if eof { 0 } else { NEED }
+    }
+    let hex = src[p] == 'x' || src[p] == 'X'
+    if hex { p += 1 }
+    let q = p
+    let cp: u32 = 0
+    while q < n {
+        let c = src[q]
+        let digit: u32 = if is_digit(c) {
+            (c - '0').to_u32()
+        } else if hex && (c | 32) >= 'a' && (c | 32) <= 'f' {
+            ((c | 32) - 'a').to_u32() + 10
+        } else {
+            break
+        }
+        if cp <= 0x10FFFF { cp = cp * (if hex { 16u32 } else { 10u32 }) + digit }
+        q += 1
+    }
+    if q == n && !eof { return NEED }
+    if q == p { return 0 }
+    if q < n && src[q] == ';' { q += 1 }
+    if cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) {
+        cp = 0xFFFD
+    } else if cp >= 0x80 && cp <= 0x9F {
+        cp = c1_remap(cp)
+    }
+    push_cp(mut out, cp)
+    q - at
+}
+
+/// Produce the next token. Its payload is left in `t`.
+pub fn Tokenizer.next(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+    loop {
+        let start = t.pos
+        let mark_aux = st.aux.len()
+        let mark_attrs = st.attrs.len()
+        let k = match t.state {
+            .Data => t.data_token(src, mut st),
+            .Rcdata => t.raw_token(src, mut st, true),
+            .Rawtext => t.raw_token(src, mut st, false),
+            .Script => t.script_token(src, mut st),
+            .Plaintext => t.plaintext_token(src, mut st),
+            .Cdata => t.cdata_token(src, mut st),
+        }
+        match k {
+            .Skip => {}
+            .More => {
+                t.pos = start
+                st.aux.truncate(mark_aux)
+                st.attrs.truncate(mark_attrs)
+                break .More
+            }
+            _ => break k,
+        }
+    }
+}
+
+pub fn Tokenizer.end_kind(t: Tokenizer) -> Kind {
+    if t.eof { .Eof } else { .More }
+}
+
+pub fn Tokenizer.data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+    let n = src.len
+    let start = t.pos
+    if start >= n { return t.end_kind() }
+    let c = src[start]
+    if c == 0 {
+        t.pos = start + 1
+        return .Null
+    }
+    let i = start
+    if c == '<' {
+        if start + 1 >= n {
+            if !t.eof { return .More }
+        } else {
+            let d = src[start + 1]
+            if is_alpha(d) { return t.tag(src, mut st, start + 1, false) }
+            if d == '!' { return t.declaration(src, mut st, start + 2) }
+            if d == '?' {
+                return if t.pi { t.instruction(src, mut st, start + 2) } else { t.bogus(src, mut st, start + 1) }
+            }
+            if d == '/' {
+                if start + 2 >= n {
+                    if !t.eof { return .More }
+                } else {
+                    let e = src[start + 2]
+                    if is_alpha(e) { return t.tag(src, mut st, start + 2, true) }
+                    if e == '>' {
+                        t.pos = start + 3
+                        return .Skip
+                    }
+                    return t.bogus(src, mut st, start + 2)
+                }
+            }
+        }
+        i = start + 1
+    }
+    t.text_run(src, mut st, start, i)
+}
+
+/// Character data from `start`; `i` is where scanning resumes.
+pub fn Tokenizer.text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resume: u64) -> Kind {
+    let i = resume
+    let n = src.len
+    let at = st.aux.len()
+    let copied = false
+    let seg = start
+    let end = n
+    while i < n {
+        let j = std.bytes.find_byte3(src, i, n, '<', '&', 0)
+        if j >= n { break }
+        let c = src[j]
+        if c == 0 {
+            end = j
+            break
+        }
+        if c == '<' {
+            if j + 1 >= n {
+                if !t.eof { end = j }
+                break
+            }
+            let d = src[j + 1]
+            if is_alpha(d) || d == '!' || d == '?' {
+                end = j
+                break
+            }
+            if d == '/' {
+                if j + 2 < n || !t.eof {
+                    end = j
+                    break
+                }
+            }
+            i = j + 1
+            continue
+        }
+        let before = st.aux.len()
+        st.aux.push_bytes(src[seg..j])
+        let used = char_ref(src, j, t.eof, false, mut st.aux)
+        if used == NEED {
+            st.aux.truncate(before)
+            end = j
+            break
+        }
+        if used == 0 {
+            st.aux.truncate(before)
+            i = j + 1
+        } else {
+            copied = true
+            seg = j + used
+            i = seg
+        }
+    }
+    if end <= start { return .More }
+    if copied {
+        if end > seg { st.aux.push_bytes(src[seg..end]) }
+        t.data = aux_str(at, st.aux.len())
+    } else {
+        t.data = src_str(start, end)
+    }
+    t.pos = end
+    .Text
+}
+
+/// A tag cut off by the end of input is dropped.
+pub fn Tokenizer.cut_off(mut t: Tokenizer, src: [u8]) -> Kind {
+    if !t.eof { return .More }
+    t.pos = src.len
+    .Eof
+}
+
+pub fn Tokenizer.intern_name(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64, plain: bool) -> u32 {
+    if plain { return st.names.intern(src[from..to]) }
+    t.scratch.clear()
+    push_clean(mut t.scratch, src, from, to, true)
+    st.names.intern(t.scratch.view_of())
+}
+
+pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: bool) -> Kind {
+    let n = src.len
+    let i = from
+    let plain = true
+    while i < n {
+        let c = src[i]
+        if is_tag_delim(c) { break }
+        if c == 0 || (c >= 'A' && c <= 'Z') { plain = false }
+        i += 1
+    }
+    if i >= n { return t.cut_off(src) }
+    let name = t.intern_name(src, mut st, from, i, plain)
+    let first = st.attrs.len()
+    let self_closing = false
+    loop {
+        while i < n && is_ws(src[i]) {
+            i += 1
+        }
+        if i >= n { return t.cut_off(src) }
+        let c = src[i]
+        if c == '>' { break }
+        if c == '/' {
+            if i + 1 >= n { return t.cut_off(src) }
+            i += 1
+            if src[i] == '>' {
+                self_closing = true
+                break
+            }
+            continue
+        }
+        // attribute name; a leading '=' is part of it
+        let a = i
+        let simple = true
+        while i < n {
+            let b = src[i]
+            if is_tag_delim(b) || (b == '=' && i > a) { break }
+            if b == 0 || (b >= 'A' && b <= 'Z') { simple = false }
+            i += 1
+        }
+        if i >= n { return t.cut_off(src) }
+        let attr_name = t.intern_name(src, mut st, a, i, simple)
+        while i < n && is_ws(src[i]) {
+            i += 1
+        }
+        if i >= n { return t.cut_off(src) }
+        let value = Str {}
+        if src[i] == '=' {
+            i += 1
+            while i < n && is_ws(src[i]) {
+                i += 1
+            }
+            if i >= n { return t.cut_off(src) }
+            let q = src[i]
+            if q == '"' || q == '\'' {
+                i += 1
+                i = t.quoted_value(src, mut st, i, q, mut value)
+                if i == NEED { return t.cut_off(src) }
+            } else if q != '>' {
+                i = t.bare_value(src, mut st, i, mut value)
+                if i == NEED { return t.cut_off(src) }
+            }
+        }
+        if !t.duplicate(st, first, attr_name) {
+            st.attrs.push(Attr { name: attr_name, off: value.off, len: value.len })
+        }
+    }
+    t.pos = i + 1
+    t.name = name
+    t.attr_at = first.to_u32()
+    t.attr_len = (st.attrs.len() - first).to_u32()
+    t.self_closing = self_closing
+    if closing {
+        st.attrs.truncate(first)
+        t.attr_len = 0
+        t.state = .Data
+        return .End
+    }
+    t.last_tag = name
+    .Start
+}
+
+/// Is `name` already among this tag's attributes? Switches to a set for very wide tags.
+pub fn Tokenizer.duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool {
+    let count = st.attrs.len() - first
+    if count < 32 {
+        for k in first..st.attrs.len() {
+            if st.attrs[k].name == name { return true }
+        }
+        return false
+    }
+    if count == 32 {
+        t.seen = Map.new()
+        for k in first..st.attrs.len() {
+            t.seen.insert(st.attrs[k].name, true)
+        }
+    }
+    if t.seen.contains(name) { return true }
+    t.seen.insert(name, true)
+    false
+}
+
+/// A quoted attribute value starting at `i`; answers the index after the closing quote.
+pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
+    let n = src.len
+    let j = std.bytes.find_byte3(src, i, n, q, '&', 0)
+    if j >= n { return NEED }
+    if src[j] == q {
+        value = src_str(i, j)
+        return j + 1
+    }
+    let at = st.aux.len()
+    let seg = i
+    loop {
+        if j >= n { break NEED }
+        let c = src[j]
+        if c == q {
+            st.aux.push_bytes(src[seg..j])
+            value = aux_str(at, st.aux.len())
+            break j + 1
+        }
+        if c == 0 {
+            st.aux.push_bytes(src[seg..j])
+            push_cp(mut st.aux, 0xFFFD)
+            seg = j + 1
+            j = std.bytes.find_byte3(src, seg, n, q, '&', 0)
+        } else {
+            st.aux.push_bytes(src[seg..j])
+            seg = j
+            let used = char_ref(src, j, t.eof, true, mut st.aux)
+            if used == NEED { break NEED }
+            seg = j + used
+            let next = if used == 0 { j + 1 } else { seg }
+            j = std.bytes.find_byte3(src, next, n, q, '&', 0)
+        }
+    }
+}
+
+/// An unquoted value; answers the index of the terminating byte.
+pub fn Tokenizer.bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value: Str) -> u64 {
+    let n = src.len
+    let j = i
+    while j < n {
+        let c = src[j]
+        if is_ws(c) || c == '>' || c == '&' || c == 0 { break }
+        j += 1
+    }
+    if j >= n { return NEED }
+    if src[j] != '&' && src[j] != 0 {
+        value = src_str(i, j)
+        return j
+    }
+    let at = st.aux.len()
+    let seg = i
+    while j < n {
+        let c = src[j]
+        if is_ws(c) || c == '>' { break }
+        if c == 0 {
+            st.aux.push_bytes(src[seg..j])
+            push_cp(mut st.aux, 0xFFFD)
+            j += 1
+            seg = j
+        } else if c == '&' {
+            st.aux.push_bytes(src[seg..j])
+            seg = j
+            let used = char_ref(src, j, t.eof, true, mut st.aux)
+            if used == NEED { return NEED }
+            seg = j + used
+            j = if used == 0 { j + 1 } else { seg }
+        } else {
+            j += 1
+        }
+    }
+    if j >= n { return NEED }
+    st.aux.push_bytes(src[seg..j])
+    value = aux_str(at, st.aux.len())
+    j
+}
+
+/// Everything after `<!`.
+pub fn Tokenizer.declaration(mut t: Tokenizer, src: [u8], mut st: Store, i: u64) -> Kind {
+    if starts_ci(src, i, "--") { return t.comment(src, mut st, i + 2) }
+    if starts_ci(src, i, "doctype") { return t.doctype(src, mut st, i + 7) }
+    if starts_ci(src, i, "[cdata[") && src[i + 1] == 'C' && src[i + 2] == 'D' && src[i + 3] == 'A' && src[i + 4] == 'T' && src[i + 5] == 'A' && t.allow_cdata {
+        t.pos = i + 7
+        t.state = .Cdata
+        return .Skip
+    }
+    if !t.eof && (partial_ci(src, i, "--") || partial_ci(src, i, "doctype") || partial_ci(src, i, "[cdata[")) { return .More }
+    t.bogus(src, mut st, i)
+}
+
+pub fn Tokenizer.comment_done(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64, next: u64) -> Kind {
+    t.data = clean_str(mut st, src, from, to)
+    t.pos = next
+    .Comment
+}
+
+pub fn Tokenizer.bogus(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+    let j = std.bytes.find_byte(src, from, src.len, '>')
+    if j >= src.len {
+        if !t.eof { return .More }
+        return t.comment_done(src, mut st, from, src.len, src.len)
+    }
+    t.comment_done(src, mut st, from, j, j + 1)
+}
+
+pub fn Tokenizer.comment(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+    let n = src.len
+    if from < n && src[from] == '>' { return t.comment_done(src, mut st, from, from, from + 1) }
+    if from + 1 < n && src[from] == '-' && src[from + 1] == '>' { return t.comment_done(src, mut st, from, from, from + 2) }
+    let i = from
+    while i < n {
+        let j = std.bytes.find_byte(src, i, n, '>')
+        if j >= n { break }
+        if j >= from + 2 && src[j - 1] == '-' && src[j - 2] == '-' { return t.comment_done(src, mut st, from, j - 2, j + 1) }
+        if j >= from + 3 && src[j - 1] == '!' && src[j - 2] == '-' && src[j - 3] == '-' { return t.comment_done(src, mut st, from, j - 3, j + 1) }
+        i = j + 1
+    }
+    if !t.eof { return .More }
+    let end = n
+    if end >= from + 3 && src[end - 1] == '!' && src[end - 2] == '-' && src[end - 3] == '-' {
+        end -= 3
+    } else if end >= from + 2 && src[end - 1] == '-' && src[end - 2] == '-' {
+        end -= 2
+    } else if end >= from + 1 && src[end - 1] == '-' {
+        end -= 1
+    }
+    t.comment_done(src, mut st, from, end, n)
+}
+
+/// Processing instructions: `<?target data?>`.
+pub fn Tokenizer.instruction(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+    let n = src.len
+    if from >= n { return t.cut_off(src) }
+    if !is_alpha(src[from]) && src[from] != '_' { return t.bogus(src, mut st, from - 1) }
+    let i = from
+    while i < n && (is_alnum(src[i]) || src[i] == '-' || src[i] == '_') {
+        i += 1
+    }
+    if i >= n { return t.cut_off(src) }
+    let c = src[i]
+    if !is_ws(c) && c != '?' && c != '>' { return t.bogus(src, mut st, from - 1) }
+    let len = i - from
+    if (len == 3 && starts_ci(src, from, "xml")) || (len == 14 && starts_ci(src, from, "xml-stylesheet")) {
+        return t.bogus(src, mut st, from - 1)
+    }
+    t.name = st.names.intern(src[from..i])
+    while i < n && is_ws(src[i]) {
+        i += 1
+    }
+    let j = std.bytes.find_byte(src, i, n, '>')
+    if j >= n { return t.cut_off(src) }
+    let end = if j > i && src[j - 1] == '?' { j - 1 } else { j }
+    t.data = src_str(i, end)
+    t.pos = j + 1
+    .Pi
+}
+
+pub fn Tokenizer.plaintext_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+    let n = src.len
+    if t.pos >= n { return t.end_kind() }
+    t.data = clean_str(mut st, src, t.pos, n)
+    t.pos = n
+    .Text
+}
+
+pub fn Tokenizer.cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+    let n = src.len
+    let start = t.pos
+    if start >= n { return t.end_kind() }
+    if src[start] == 0 {
+        t.pos = start + 1
+        return .Null
+    }
+    let end = std.bytes.find(src, start, n, b"]]>")
+    let found = end < n
+    let nul = std.bytes.find_byte(src, start, end, 0)
+    if nul < end {
+        end = nul
+        found = false
+    } else if !found && !t.eof {
+        end = if n >= start + 2 { n - 2 } else { start }
+        if end == start { return .More }
+    }
+    if end == start {
+        t.pos = start + 3
+        t.state = .Data
+        return .Skip
+    }
+    t.data = src_str(start, end)
+    t.pos = end
+    .Text
+}
+
+/// Is there an end tag for `last_tag` at the `<` at `j`? 1 yes, 0 no, 2 need more input.
+pub fn Tokenizer.end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u8 {
+    let n = src.len
+    if t.last_tag == 0 { return 0 }
+    t.scratch.clear()
+    st.names.push_to(t.last_tag, mut t.scratch)
+    let len = t.scratch.len()
+    let k: u64 = 0
+    let want = len + 2
+    while k < want {
+        if j + k >= n {
+            return if t.eof { 0 } else { 2 }
+        }
+        let c = src[j + k]
+        let ok = if k == 0 { c == '<' } else if k == 1 { c == '/' } else { lower(c) == t.scratch[k - 2] }
+        if !ok { return 0 }
+        k += 1
+    }
+    if j + want >= n {
+        return if t.eof { 0 } else { 2 }
+    }
+    if is_tag_delim(src[j + want]) { 1 } else { 0 }
+}
+
+/// RCDATA (`refs`) and RAWTEXT content.
+pub fn Tokenizer.raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> Kind {
+    let n = src.len
+    let start = t.pos
+    if start >= n { return t.end_kind() }
+    let at = st.aux.len()
+    let copied = false
+    let seg = start
+    let i = start
+    let end = n
+    while i < n {
+        let j = if refs { std.bytes.find_byte3(src, i, n, '<', '&', 0) } else { std.bytes.find_byte2(src, i, n, '<', 0) }
+        if j >= n { break }
+        let c = src[j]
+        if c == '<' {
+            let m = t.end_tag_at(src, st, j)
+            if m == 0 {
+                i = j + 1
+                continue
+            }
+            if j == start {
+                if m == 2 { return .More }
+                return t.tag(src, mut st, j + 2, true)
+            }
+            end = j
+            break
+        }
+        if c == 0 {
+            st.aux.push_bytes(src[seg..j])
+            push_cp(mut st.aux, 0xFFFD)
+            copied = true
+            seg = j + 1
+            i = seg
+            continue
+        }
+        let before = st.aux.len()
+        st.aux.push_bytes(src[seg..j])
+        let used = char_ref(src, j, t.eof, false, mut st.aux)
+        if used == NEED {
+            st.aux.truncate(before)
+            end = j
+            break
+        }
+        if used == 0 {
+            st.aux.truncate(before)
+            i = j + 1
+        } else {
+            copied = true
+            seg = j + used
+            i = seg
+        }
+    }
+    if end <= start { return .More }
+    if copied {
+        if end > seg { st.aux.push_bytes(src[seg..end]) }
+        t.data = aux_str(at, st.aux.len())
+    } else {
+        t.data = src_str(start, end)
+    }
+    t.pos = end
+    .Text
+}
+
+/// `<script` or `</script` followed by a delimiter at `j`?
+priv fn script_word(src: [u8], j: u64, lit: str) -> bool {
+    starts_ci(src, j, lit) && j + lit.len() < src.len && is_tag_delim(src[j + lit.len()])
+}
+
+/// Script data, including the escaped and double-escaped states.
+pub fn Tokenizer.script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+    let n = src.len
+    let start = t.pos
+    if start >= n { return t.end_kind() }
+    let level: u8 = 0
+    let floor: u64 = 0
+    let i = start
+    let end = n
+    let found = false
+    while i < n {
+        let j = std.bytes.find_byte2(src, i, n, '<', '>')
+        if j >= n { break }
+        if src[j] == '>' {
+            if level > 0 && j >= floor + 2 && src[j - 1] == '-' && src[j - 2] == '-' { level = 0 }
+            i = j + 1
+            continue
+        }
+        if level < 2 {
+            let m = t.end_tag_at(src, st, j)
+            if m == 1 {
+                end = j
+                found = true
+                break
+            }
+        }
+        if level == 0 && starts_ci(src, j, "<!--") {
+            level = 1
+            floor = j + 2
+            i = j + 4
+        } else if level == 1 && script_word(src, j, "<script") {
+            level = 2
+            i = j + 7
+        } else if level == 2 && script_word(src, j, "</script") {
+            level = 1
+            i = j + 8
+        } else {
+            i = j + 1
+        }
+    }
+    if !found && !t.eof { return .More }
+    if end == start { return t.tag(src, mut st, start + 2, true) }
+    t.data = clean_str(mut st, src, start, end)
+    t.pos = end
+    .Text
+}

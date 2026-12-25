@@ -1,0 +1,177 @@
+/// The HTML fragment serialization algorithm.
+namespace marrow
+
+/// Append `s`, replacing the characters that need escaping in text or attribute values.
+priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {
+    let n = s.len
+    let done: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let c = s[i]
+        if c != '&' && c != '<' && c != '>' && c != '"' && c != 0xC2 {
+            i += 1
+            continue
+        }
+        let rep = match c {
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => if in_attr { "&quot;" } else { "" },
+            _ => if i + 1 < n && s[i + 1] == 0xA0 { "&nbsp;" } else { "" },
+        }
+        if !rep.is_empty() {
+            out.push_bytes(s[done..i])
+            out.push_str(rep)
+            done = if c == 0xC2 { i + 2 } else { i + 1 }
+            i = done
+        } else {
+            i += 1
+        }
+    }
+    out.push_bytes(s[done..n])
+}
+
+priv fn Document.push_open_tag(d: Document, n: Node, mut out: Vec<u8>) {
+    out.push('<')
+    d.st.names.push_to(n.name, mut out)
+    let at = n.a.to_u64()
+    for k in at..at + n.b.to_u64() {
+        let a = d.st.attrs[k]
+        out.push(' ')
+        d.st.names.push_to(a.name, mut out)
+        out.push_str("=\"")
+        push_escaped(mut out, d.attr_value(k), true)
+        out.push('"')
+    }
+    out.push('>')
+}
+
+priv fn Document.serializes_void(d: Document, n: Node) -> bool {
+    n.ns == .Html && (atom_flags(n.name) & F_VOID) != 0
+}
+
+priv fn Document.literal_text(d: Document, parent: u32, scripting: bool) -> bool {
+    let p = d.node(parent)
+    if p.kind != .Element || p.ns != .Html { return false }
+    (atom_flags(p.name) & F_RAW) != 0 || (scripting && p.name == N_NOSCRIPT)
+}
+
+/// Serialize the descendants of `root` (not `root` itself) into `out`, without recursion.
+priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
+    let scope = d.contents_of(root)
+    let n = d.first_child(scope)
+    // templates whose contents we are inside of
+    let hosts: Vec<u32> = []
+    loop {
+        while n != 0 {
+            let x = d.node(n)
+            match x.kind {
+                .Element => {
+                    d.push_open_tag(x, mut out)
+                    if !d.serializes_void(x) {
+                        let inner = d.contents_of(n)
+                        let c = d.first_child(inner)
+                        if c != 0 {
+                            if inner != n { hosts.push(n) }
+                            n = c
+                            continue
+                        }
+                        d.push_close_tag(n, mut out)
+                    }
+                }
+                .Text => {
+                    if d.literal_text(x.parent, false) {
+                        out.push_bytes(d.data(n))
+                    } else {
+                        push_escaped(mut out, d.data(n), false)
+                    }
+                }
+                .Comment => {
+                    out.push_str("<!--")
+                    out.push_bytes(d.data(n))
+                    out.push_str("-->")
+                }
+                .Pi => {
+                    out.push_str("<?")
+                    d.st.names.push_to(x.name, mut out)
+                    out.push(' ')
+                    out.push_bytes(d.data(n))
+                    out.push_str("?>")
+                }
+                .Doctype => {
+                    out.push_str("<!DOCTYPE ")
+                    out.push_str(d.doctypes[x.extra.to_u64()].name)
+                    out.push('>')
+                }
+                _ => {}
+            }
+            // advance, closing every element we finish
+            loop {
+                let next = d.next_sibling(n)
+                if next != 0 {
+                    n = next
+                    break
+                }
+                let parent = d.parent(n)
+                if parent == scope {
+                    n = 0
+                    break
+                }
+                n = if d.kind(parent) == .Fragment { hosts.pop() ?? 0 } else { parent }
+                if n == 0 { break }
+                d.push_close_tag(n, mut out)
+            }
+        }
+        break
+    }
+}
+
+priv fn Document.push_close_tag(d: Document, n: u32, mut out: Vec<u8>) {
+    out.push_str("</")
+    d.st.names.push_to(d.node(n).name, mut out)
+    out.push('>')
+}
+
+/// The node whose children are `n`'s content: the contents fragment for a template.
+pub fn Document.contents_of(d: Document, n: u32) -> u32 {
+    let t = d.template_contents(n)
+    if t != 0 { t } else { n }
+}
+
+/// The serialized children of `id` (`innerHTML`).
+pub fn Document.inner_html(d: Document, id: u32) -> str {
+    let out: Vec<u8> = []
+    d.serialize_children(id, mut out)
+    owned(out.view_of())
+}
+
+/// Append `id` itself and everything under it (`outerHTML`).
+pub fn Document.outer_html_into(d: Document, id: u32, mut out: Vec<u8>) {
+    let x = d.node(id)
+    match x.kind {
+        .Element => {
+            d.push_open_tag(x, mut out)
+            if d.serializes_void(x) { return }
+            d.serialize_children(id, mut out)
+            d.push_close_tag(id, mut out)
+        }
+        .Text => push_escaped(mut out, d.data(id), false),
+        .Comment => {
+            out.push_str("<!--")
+            out.push_bytes(d.data(id))
+            out.push_str("-->")
+        }
+        _ => d.serialize_children(id, mut out),
+    }
+}
+
+pub fn Document.outer_html(d: Document, id: u32) -> str {
+    let out: Vec<u8> = []
+    d.outer_html_into(id, mut out)
+    owned(out.view_of())
+}
+
+/// The whole document, serialized.
+pub fn Document.to_html(d: Document) -> str {
+    d.inner_html(DOC)
+}

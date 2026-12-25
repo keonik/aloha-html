@@ -1,0 +1,190 @@
+/// `bmarrow`: the command-line face of marrow.
+namespace bmarrow
+
+/// Blood red, as a truecolor terminal escape.
+priv const RED: str = "\u{1b}[38;2;220;31;58m"
+priv const BOLD: str = "\u{1b}[1m"
+priv const RESET: str = "\u{1b}[0m"
+
+priv fn color() -> bool needs { std.sys.Env } {
+    std.os.env("NO_COLOR") ?? "" == ""
+}
+
+priv fn paint(s: str, on: bool) -> str {
+    if on { "$RED$s$RESET" } else { s.clone() }
+}
+
+priv fn usage(on: bool) -> str {
+    let name = paint("bmarrow", on)
+    let tag = if on { "$BOLD" } else { "" }
+    let off = if on { RESET } else { "" }
+    """
+    $name: HTML goes in, the good stuff comes out. A stupidly fast HTML parser. In Blood, obviously.
+
+    ${tag}usage${off}
+      bmarrow select 'CSS' [FILE]     print the outerHTML of every match
+      bmarrow text ['CSS'] [FILE]     print the text, minus scripts and styles
+      bmarrow pretty [FILE]           re-indent the document
+      bmarrow html [FILE]             parse and serialize, as a browser would
+      bmarrow count 'CSS' [FILE]      just the number of matches
+
+    FILE defaults to stdin ('-' also works). Exit status: 0 found, 1 nothing matched, 2 you broke it.
+    """
+}
+
+priv fn input(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if path != "-" { return std.sys.Fs.read(path)? }
+    let data = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut data)? > 0 {}
+    data.into_vec()
+}
+
+priv fn skipped(d: marrow.Document, id: u32) -> bool {
+    d.is_named(id, "script") || d.is_named(id, "style") || d.is_named(id, "template")
+}
+
+/// Text under `id`, leaving out scripts and styles, with runs of blank lines squeezed.
+priv fn readable(d: marrow.Document, id: u32, mut out: Vec<u8>) {
+    if d.kind(id) == .Text {
+        for c in d.data(id) {
+            let n = out.len()
+            if c == '\n' && (n == 0 || (n >= 2 && out[n - 1] == '\n' && out[n - 2] == '\n')) { continue }
+            out.push(c)
+        }
+        return
+    }
+    if skipped(d, id) { return }
+    let c = d.first_child(id)
+    while c != 0 {
+        readable(d, c, mut out)
+        c = d.next_sibling(c)
+    }
+}
+
+priv fn pad(mut out: Vec<u8>, depth: u64) {
+    for _ in 0..depth {
+        out.push_str("  ")
+    }
+}
+
+priv fn keeps_space(d: marrow.Document, id: u32) -> bool {
+    d.is_named(id, "pre") || d.is_named(id, "textarea") || d.is_named(id, "script") || d.is_named(id, "style")
+}
+
+priv fn pretty(d: marrow.Document, id: u32, depth: u64, mut out: Vec<u8>) {
+    let kind = d.kind(id)
+    if kind == .Text {
+        let text = std.text.from_utf8_lossy(d.data(id))
+        let trimmed = text.trim()
+        if trimmed.is_empty() { return }
+        pad(mut out, depth)
+        let whole = d.outer_html(id)
+        out.push_str(whole.trim())
+        out.push('\n')
+        return
+    }
+    if kind == .Doctype {
+        out.push_str("<!DOCTYPE ${d.name(id)}>\n")
+        return
+    }
+    if kind != .Element || keeps_space(d, id) {
+        pad(mut out, depth)
+        d.outer_html_into(id, mut out)
+        out.push('\n')
+        return
+    }
+    pad(mut out, depth)
+    let name = d.name(id)
+    out.push('<')
+    out.push_str(name)
+    for i in 0..d.attribute_count(id) {
+        let value = std.text.from_utf8_lossy(d.attribute_value(id, i))
+        out.push_str(" ${d.attribute_name(id, i)}=\"")
+        out.push_str(value.replace("&", "&amp;").replace("\"", "&quot;"))
+        out.push('"')
+    }
+    out.push_str(">\n")
+    if d.namespace_of(id) == .Html && (name == "br" || name == "img" || name == "input" || name == "meta" || name == "link" || name == "hr") { return }
+    let inner = d.template_contents(id)
+    let c = d.first_child(if inner != 0 { inner } else { id })
+    while c != 0 {
+        pretty(d, c, depth + 1, mut out)
+        c = d.next_sibling(c)
+    }
+    pad(mut out, depth)
+    out.push_str("</$name>\n")
+}
+
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, marrow.SelectorError } {
+    let on = color()
+    if args.len() == 0 || args[0] == "-h" || args[0] == "--help" {
+        std.sys.Stdio.write_out(usage(on))?
+        return if args.len() == 0 { 2 } else { 0 }
+    }
+    let cmd = args[0].clone()
+    let needs_css = cmd == "select" || cmd == "count"
+    // `text` takes an optional selector: with one argument it is a file
+    let has_css = needs_css || (cmd == "text" && args.len() > 2)
+    if (needs_css && args.len() < 2) || (!needs_css && cmd != "text" && cmd != "pretty" && cmd != "html") {
+        std.sys.Stdio.eprintln(usage(on))
+        return 2
+    }
+    let file_at: u64 = if has_css { 2 } else { 1 }
+    let path = if args.len() > file_at { args[file_at].clone() } else { "-" }
+    let bytes = input(path)?
+    let d = marrow.parse(bytes.view_of())
+    let out: Vec<u8> = []
+    let status: u8 = 0
+    if has_css {
+        let selector = marrow.compile(args[1])?
+        let found = selector.select_all(d, d.root())
+        if found.len() == 0 { status = 1 }
+        if cmd == "count" {
+            out.push_u64_line(found.len())
+        } else {
+            for id in found {
+                if cmd == "select" {
+                    d.outer_html_into(id, mut out)
+                } else {
+                    readable(d, id, mut out)
+                }
+                out.push('\n')
+            }
+        }
+    } else if cmd == "text" {
+        readable(d, d.root(), mut out)
+    } else if cmd == "html" {
+        out.push_str(d.to_html())
+        out.push('\n')
+    } else {
+        let c = d.first_child(d.root())
+        while c != 0 {
+            pretty(d, c, 0, mut out)
+            c = d.next_sibling(c)
+        }
+    }
+    std.sys.Stdio.write_out(out.view_of())?
+    status
+}
+
+priv fn std.Vec.push_u64_line(mut out: Vec<u8>, n: u64) {
+    out.push_str("$n\n")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let on = color()
+        try {
+            run(std.os.args())?
+        } catch {
+            marrow.SelectorError { at } => {
+                std.sys.Stdio.eprintln("${paint("bmarrow", on)}: that selector is not CSS (byte $at)")
+                2
+            }
+            std.sys.IoError { path, .. } => {
+                std.sys.Stdio.eprintln("${paint("bmarrow", on)}: cannot read or write $path")
+                2
+            }
+        }
+    }
+}

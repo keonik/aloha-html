@@ -1,0 +1,411 @@
+/// The conformance runner: `conform tree DIR` over `*.dat`, `conform tokenizer DIR` over
+/// `*.test` (JSON).
+namespace conform
+
+priv struct Score {
+    priv run: u64 = 0
+    priv pass: u64 = 0
+    priv skip: u64 = 0
+}
+
+priv struct Case {
+    priv data: Vec<u8> = []
+    priv context: str = ""
+    /// 0 both, 1 scripting on only, 2 off only.
+    priv script: u8 = 0
+    priv want: Vec<u8> = []
+    priv number: u64 = 0
+}
+
+priv fn say(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(s)?
+}
+
+priv fn actual_tree(case: Case, scripting: bool) -> str {
+    let opts = marrow.Options { scripting }
+    let html = std.text.from_utf8_lossy(case.data.view_of())
+    let bytes: [u8] = html
+    if case.context.is_empty() {
+        let p = marrow.Parser.with_options(opts)
+        // the test data is text already: feed it with a byte order mark so nothing is sniffed
+        p.feed(b"\xEF\xBB\xBF")
+        p.feed(bytes)
+        let d = p.finish()
+        d.dump(d.root())
+    } else {
+        let d = marrow.parse_fragment_with(bytes, case.context, opts)
+        d.dump(d.document_element())
+    }
+}
+
+priv fn check_case(file: str, case: Case, verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    score.run += 1
+    let want = std.text.from_utf8_lossy(case.want.view_of())
+    for scripting in [false, true] {
+        if (scripting && case.script == 2) || (!scripting && case.script == 1) { continue }
+        // unmarked cases that involve noscript are only meaningful with scripting off
+        if scripting && case.script == 0 && std.bytes.find(case.data.view_of(), 0, case.data.len(), b"noscript") < case.data.len() { continue }
+        let got = actual_tree(case, scripting)
+        if got != want {
+            let input = std.text.from_utf8_lossy(case.data.view_of())
+            say("FAIL $file #${case.number} context='${case.context}' script=$scripting\n")?
+            if verbose { say("--- input\n$input\n--- want\n$want--- got\n$got\n")? }
+            return
+        }
+    }
+    score.pass += 1
+}
+
+priv fn run_dat(file: str, text: [u8], verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let case = Case {}
+    // 0 none, 1 data, 2 errors, 3 fragment, 4 document
+    let section: u8 = 0
+    let at: u64 = 0
+    let number: u64 = 0
+    let first_data = true
+    while at < text.len {
+        let end = std.bytes.find_byte(text, at, text.len, '\n')
+        let line = text[at..end]
+        at = end + 1
+        let head = std.text.from_utf8_lossy(line)
+        if head == "#data" && (section == 0 || section == 4) {
+            if section == 4 {
+                trim_want(mut case)
+                check_case(file, case, verbose, mut score)?
+            }
+            number += 1
+            case = Case { number }
+            section = 1
+            first_data = true
+            continue
+        }
+        if section == 1 && head == "#errors" {
+            section = 2
+            continue
+        }
+        if section == 2 || section == 3 {
+            if head == "#document-fragment" {
+                section = 3
+                continue
+            }
+            if head == "#script-on" {
+                case.script = 1
+                section = 2
+                continue
+            }
+            if head == "#script-off" {
+                case.script = 2
+                section = 2
+                continue
+            }
+            if head == "#document" {
+                section = 4
+                continue
+            }
+            if section == 3 {
+                case.context = head
+                section = 2
+            }
+            continue
+        }
+        if section == 1 {
+            if !first_data { case.data.push('\n') }
+            first_data = false
+            case.data.push_bytes(line)
+        } else if section == 4 {
+            case.want.push_bytes(line)
+            case.want.push('\n')
+        }
+    }
+    if section == 4 {
+        trim_want(mut case)
+        check_case(file, case, verbose, mut score)?
+    }
+}
+
+/// Drop the blank line that separates cases.
+priv fn trim_want(mut case: Case) {
+    let n = case.want.len()
+    while n >= 2 && case.want[n - 1] == '\n' && case.want[n - 2] == '\n' {
+        n -= 1
+    }
+    case.want.truncate(n)
+}
+
+// ---- tokenizer tests ----
+
+priv fn hex4(b: [u8], at: u64) -> u32 {
+    let v: u32 = 0
+    for i in at..at + 4 {
+        let c = b[i]
+        let d: u32 = if c >= '0' && c <= '9' { (c - '0').to_u32() } else { ((c | 32) - 'a').to_u32() + 10 }
+        v = v * 16 + d
+    }
+    v
+}
+
+/// Undo `doubleEscaped`; `false` if the result cannot be UTF-8 (a lone surrogate).
+priv fn unescape(s: str, double: bool, mut out: Vec<u8>) -> bool {
+    out.clear()
+    if !double {
+        out.push_str(s)
+        return true
+    }
+    let b: [u8] = s
+    let i: u64 = 0
+    while i < b.len {
+        if b[i] == '\\' && i + 6 <= b.len && b[i + 1] == 'u' {
+            let cp = hex4(b, i + 2)
+            i += 6
+            if cp >= 0xD800 && cp <= 0xDBFF && i + 6 <= b.len && b[i] == '\\' && b[i + 1] == 'u' {
+                let low = hex4(b, i + 2)
+                if low >= 0xDC00 && low <= 0xDFFF {
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
+                    i += 6
+                }
+            }
+            if cp >= 0xD800 && cp <= 0xDFFF { return false }
+            let buf: [u8; 4] = [0, 0, 0, 0]
+            let n = std.bytes.encode_utf8_at(mut buf, 0, cp) ?? 0
+            out.push_bytes(buf[0..n])
+        } else {
+            out.push(b[i])
+            i += 1
+        }
+    }
+    true
+}
+
+priv fn text_of(v: std.json.Value, double: bool, mut out: Vec<u8>) -> bool {
+    if v.as_str_view() is .Some(s) { return unescape(s, double, mut out) }
+    out.clear()
+    out.push(0)
+    true
+}
+
+priv fn add(mut out: Vec<u8>, v: std.json.Value, i: u64, double: bool, mut scratch: Vec<u8>) -> bool {
+    out.push(0x1F)
+    if v.at_view(i) is .Some(x) {
+        if !text_of(x, double, mut scratch) { return false }
+        out.push_bytes(scratch.view_of())
+    }
+    true
+}
+
+/// The expected tokens in `dump_tokens` form, attributes sorted.
+priv fn expected(tokens: std.json.Value, double: bool, mut out: Vec<u8>) -> bool {
+    let chars: Vec<u8> = []
+    let scratch: Vec<u8> = []
+    for i in 0..tokens.len() {
+        let .Some(tok) = tokens.at_view(i) else { return false }
+        let .Some(first) = tok.at_view(0) else { return false }
+        let kind = first.as_str_view() ?? ""
+        if kind == "Character" {
+            let .Some(data) = tok.at_view(1) else { return false }
+            if !text_of(data, double, mut scratch) { return false }
+            chars.push_bytes(scratch.view_of())
+            continue
+        }
+        flush_chars(mut out, mut chars)
+        if kind == "StartTag" {
+            out.push('S')
+            if !add(mut out, tok, 1, double, mut scratch) { return false }
+            out.push(0x1F)
+            out.push(if tok.len() > 3 { '1' } else { '0' })
+            let pairs: Vec<str> = []
+            if tok.at_view(2) is .Some(attrs) {
+                if !object_entries(attrs, double, mut pairs) { return false }
+            }
+            pairs.sort()
+            for p in pairs {
+                out.push(0x1F)
+                out.push_str(p)
+            }
+        } else if kind == "EndTag" {
+            out.push('E')
+            if !add(mut out, tok, 1, double, mut scratch) { return false }
+        } else if kind == "Comment" {
+            out.push('M')
+            if !add(mut out, tok, 1, double, mut scratch) { return false }
+        } else if kind == "ProcessingInstruction" {
+            out.push('P')
+            if !add(mut out, tok, 1, double, mut scratch) { return false }
+            if !add(mut out, tok, 2, double, mut scratch) { return false }
+        } else {
+            out.push('D')
+            if !add(mut out, tok, 1, double, mut scratch) { return false }
+            if !add(mut out, tok, 2, double, mut scratch) { return false }
+            if !add(mut out, tok, 3, double, mut scratch) { return false }
+            out.push(0x1F)
+            let ok = if tok.at_view(4) is .Some(c) { c.as_bool() ?? false } else { false }
+            out.push(if ok { '1' } else { '0' })
+        }
+        out.push(0x1E)
+    }
+    flush_chars(mut out, mut chars)
+    true
+}
+
+priv fn flush_chars(mut out: Vec<u8>, mut chars: Vec<u8>) {
+    if chars.len() == 0 { return }
+    out.push('C')
+    out.push(0x1F)
+    out.push_bytes(chars.view_of())
+    out.push(0x1E)
+    chars.clear()
+}
+
+/// `std.json.Value` cannot list an object's keys, so read them back out of its encoding.
+priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<str>) -> bool {
+    let encoded = v.encode()
+    let b: [u8] = encoded
+    let strings: Vec<str> = []
+    let i: u64 = 0
+    while i < b.len {
+        if b[i] != '"' {
+            i += 1
+            continue
+        }
+        let j = i + 1
+        while j < b.len && b[j] != '"' {
+            j += if b[j] == '\\' { 2u64 } else { 1u64 }
+        }
+        let literal = std.text.from_utf8_lossy(b[i..j + 1])
+        let parsed = std.json.Value.parse(literal) ?? std.json.Value.from_u64(0)
+        strings.push(parsed.as_str() ?? "")
+        i = j + 1
+    }
+    let name: Vec<u8> = []
+    let value: Vec<u8> = []
+    let k: u64 = 0
+    while k + 1 < strings.len() {
+        if !unescape(strings[k], double, mut name) || !unescape(strings[k + 1], double, mut value) { return false }
+        name.push(0x1F)
+        name.push_bytes(value.view_of())
+        pairs.push(std.text.from_utf8_lossy(name.view_of()))
+        k += 2
+    }
+    true
+}
+
+/// Sort the attribute pairs of start-tag records so both sides compare order-free.
+priv fn sorted_attrs(dump: str) -> str {
+    let out: Vec<u8> = []
+    for record in dump.split("\u{1e}") {
+        if record.is_empty() { continue }
+        if record.starts_with("S") {
+            let fields = record.split("\u{1f}")
+            out.push_str(fields[0])
+            for i in 1..3 {
+                out.push(0x1F)
+                out.push_str(fields[i])
+            }
+            let pairs: Vec<str> = []
+            let i: u64 = 3
+            while i + 1 < fields.len() {
+                pairs.push("${fields[i]}\u{1f}${fields[i + 1]}")
+                i += 2
+            }
+            pairs.sort()
+            for p in pairs {
+                out.push(0x1F)
+                out.push_str(p)
+            }
+        } else {
+            out.push_str(record)
+        }
+        out.push(0x1E)
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn state_of(name: str) -> marrow.TextState {
+    match name {
+        "PLAINTEXT state" => .Plaintext,
+        "RCDATA state" => .Rcdata,
+        "RAWTEXT state" => .Rawtext,
+        "Script data state" => .Script,
+        "CDATA section state" => .Cdata,
+        _ => .Data,
+    }
+}
+
+priv fn run_json(file: str, text: [u8], verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let root = std.json.Value.parse_bytes(text)?
+    let .Some(tests) = root.get_view("tests") else { return }
+    let input: Vec<u8> = []
+    let want: Vec<u8> = []
+    for i in 0..tests.len() {
+        let .Some(case) = tests.at_view(i) else { continue }
+        let double = if case.get_view("doubleEscaped") is .Some(v) { v.as_bool() ?? false } else { false }
+        let .Some(raw) = case.get_view("input") else { continue }
+        let .Some(output) = case.get_view("output") else { continue }
+        let states: Vec<str> = []
+        if case.get_view("initialStates") is .Some(list) {
+            for k in 0..list.len() {
+                if list.at_view(k) is .Some(s) { states.push(s.as_str() ?? "") }
+            }
+        } else {
+            states.push("Data state")
+        }
+        let last = if case.get_view("lastStartTag") is .Some(v) { v.as_str() ?? "" } else { "" }
+        for state in states {
+            want.clear()
+            if !text_of(raw, double, mut input) || !expected(output, double, mut want) {
+                score.skip += 1
+                continue
+            }
+            score.run += 1
+            let src = std.text.from_utf8_lossy(input.view_of())
+            let got = sorted_attrs(marrow.dump_tokens(src, state_of(state), last))
+            let expect = std.text.from_utf8_lossy(want.view_of())
+            if got == expect {
+                score.pass += 1
+            } else {
+                let what = if case.get_view("description") is .Some(v) { v.as_str() ?? "" } else { "" }
+                say("FAIL $file [$state] $what\n")?
+                if verbose {
+                    let g = got.replace("\u{1e}", " ; ").replace("\u{1f}", ",")
+                    let w = expect.replace("\u{1e}", " ; ").replace("\u{1f}", ",")
+                    say("  input: $src\n  want: $w\n  got:  $g\n")?
+                }
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            if args.len() < 2 {
+                std.sys.Stdio.eprintln("usage: conform tree|tokenizer DIR [-v]")
+                return 2
+            }
+            let tree = args[0] == "tree"
+            let verbose = args.len() > 2 && args[2] == "-v"
+            let score = Score {}
+            let suffix = if tree { ".dat" } else { ".test" }
+            let names: Vec<str> = []
+            for entry in std.sys.Fs.list(args[1])? {
+                if entry.name.ends_with(suffix) { names.push(entry.name.clone()) }
+            }
+            names.sort()
+            for name in names {
+                let bytes = std.sys.Fs.read(std.path.join(args[1], name))?
+                if tree {
+                    run_dat(name, bytes.view_of(), verbose, mut score)?
+                } else {
+                    run_json(name, bytes.view_of(), verbose, mut score)?
+                }
+            }
+            say("passed ${score.pass}/${score.run}, skipped ${score.skip}\n")?
+            0
+        } catch {
+            e => {
+                std.sys.Stdio.eprintln("conform: failed")
+                1
+            }
+        }
+    }
+}
