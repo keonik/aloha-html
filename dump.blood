@@ -32,7 +32,6 @@ pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> Vec<u8>
     let out: Vec<u8> = []
     let chars: Vec<u8> = []
     let bytes: [u8] = src
-    let d = Document.new()
     loop {
         let k = t.next(bytes, mut st)
         if k == .Text || k == .Null {

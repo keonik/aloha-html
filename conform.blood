@@ -2,6 +2,7 @@
 /// `*.test` (JSON).
 namespace conform
 
+@derive(Copy)
 priv struct Score {
     priv run: u64 = 0
     priv pass: u64 = 0

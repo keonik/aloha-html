@@ -43,7 +43,29 @@ priv fn skipped(d: marrow.Document, id: u32) -> bool {
     d.is_named(id, "script") || d.is_named(id, "style") || d.is_named(id, "template")
 }
 
-/// Text under `id`, leaving out scripts and styles, with runs of blank lines squeezed.
+priv fn is_block(name: str) -> bool {
+    match name {
+        "address" | "article" | "aside" | "blockquote" | "body" | "br" | "caption" | "dd" | "details" | "div" | "dl" | "dt" => true,
+        "fieldset" | "figcaption" | "figure" | "footer" | "form" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "head" => true,
+        "header" | "hr" | "li" | "main" | "nav" | "ol" | "p" | "pre" | "section" | "summary" | "table" | "title" | "tr" | "ul" => true,
+        _ => false,
+    }
+}
+
+priv fn is_void(name: str) -> bool {
+    match name {
+        "area" | "base" | "basefont" | "bgsound" | "br" | "col" | "embed" | "hr" | "img" => true,
+        "input" | "keygen" | "link" | "meta" | "param" | "source" | "track" | "wbr" => true,
+        _ => false,
+    }
+}
+
+priv fn break_line(mut out: Vec<u8>) {
+    let n = out.len()
+    if n > 0 && out[n - 1] != '\n' { out.push('\n') }
+}
+
+/// Text under `id`, one block per line, leaving out scripts and styles.
 priv fn readable(d: marrow.Document, id: u32, mut out: Vec<u8>) {
     if d.kind(id) == .Text {
         for c in d.data(id) {
@@ -54,11 +76,14 @@ priv fn readable(d: marrow.Document, id: u32, mut out: Vec<u8>) {
         return
     }
     if skipped(d, id) { return }
+    let block = d.kind(id) == .Element && is_block(d.name(id))
+    if block { break_line(mut out) }
     let c = d.first_child(id)
     while c != 0 {
         readable(d, c, mut out)
         c = d.next_sibling(c)
     }
+    if block { break_line(mut out) }
 }
 
 priv fn pad(mut out: Vec<u8>, depth: u64) {
@@ -104,7 +129,7 @@ priv fn pretty(d: marrow.Document, id: u32, depth: u64, mut out: Vec<u8>) {
         out.push('"')
     }
     out.push_str(">\n")
-    if d.namespace_of(id) == .Html && (name == "br" || name == "img" || name == "input" || name == "meta" || name == "link" || name == "hr") { return }
+    if d.namespace_of(id) == .Html && is_void(name) { return }
     let inner = d.template_contents(id)
     let c = d.first_child(if inner != 0 { inner } else { id })
     while c != 0 {
