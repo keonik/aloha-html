@@ -1,22 +1,60 @@
+![marrow: HTML goes in, the good stuff comes out](docs/marrow.svg)
+
 # marrow
 
 **HTML goes in, the good stuff comes out. A stupidly fast HTML parser. In Blood, obviously.**
 
 A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written from scratch in
-[Blood](https://github.com/anomalyco/blood). No dependencies beyond `std`, no C, and a 456 KiB CLI.
+[Blood](https://github.com/anomalyco/blood). Nothing but `std`. No C. It reads the standard so you
+don't have to, and recovers from your markup without comment.
 
-| on 39.9 MB of real pages | marrow | lexbor (C) | html5ever (Rust) | x/net/html (Go) | parse5 (Node) |
-|---|--:|--:|--:|--:|--:|
-| parse, MB/s | **713** | 311 | 103–114 | 106 | 46 |
-| peak memory, 16 MB HTML spec | **67 MiB** | 226 MiB | 165–199 MiB | 144 MiB | 461 MiB |
-| 16 selectors over every page | **113 ms** | 673 ms | 188 ms (scraper) | 718 ms (cascadia) | 1913 ms (cheerio) |
+```sh
+blood pkg add github:keonik/marrow@v0.1.0
+```
 
-With PGO, 876 MB/s. Method, cold-start numbers and caveats: [bench/RESULTS.md](bench/RESULTS.md).
+Needs Blood 0.0.22.
+
+## Results
+
+**Read this part first.** It is what stops the numbers being a lie.
+
+- **Zero-copy.** Text and attribute values point into the decoded input, so a document keeps the
+  whole source alive until it is dropped. Removed nodes and replaced strings stay in the arena too.
+  Great for parse, query, drop. A long-lived document that is edited over and over only grows.
+- **One machine.** Apple M4 Max, scanning 16 bytes at a time with SIMD. Other CPUs will differ. With
+  Marrow's own scanner swapped for a byte loop it parses at 617 MB/s instead of 714.
+- **Warm file cache.** "Cold" means a new process, not a cold disk.
+- **Scripting is off** in every parser measured.
+- **The corpus is 22 pages**, 39.9 MB, fetched on one day.
+- **PGO is its own row**, trained on 8 of those same pages. The headline does not use it.
+- The machine was shared. Each page waited for a 5-minute load of 6 or less before starting.
+
+| 22 real pages, 39.9 MB | parse MB/s | peak memory, 16 MB HTML spec | 16 selectors, every page |
+|---|--:|--:|--:|
+| **marrow** (Blood) | **714** | **67 MiB** | **111 ms** |
+| lexbor 3.0.0 (C) | 317 | 226 MiB | 653 ms |
+| scraper 0.29.0 (Rust, on html5ever) | 115 | 165 MiB | 183 ms |
+| x/net/html 0.65.0 (Go) | 110 | 144 MiB | 695 ms |
+| html5ever 0.40.1 + rcdom (Rust) | 103 | 199 MiB | |
+| parse5 8.1.1 (Node) | 47 | 471 MiB | |
+| cheerio 1.2.0 (Node) | 37 | 736 MiB | 1935 ms |
+| marrow with PGO | 868 | 67 MiB | 105 ms |
+| marrow, scalar scanner | 617 | 67 MiB | 111 ms |
+
+Cold start, spreads, per-page figures and settings: [bench/RESULTS.md](bench/RESULTS.md).
+
+Reproduce it, all of it, in about an hour (needs cargo, go, node, cmake and clang; everything is built
+under `/tmp`):
+
+```sh
+bench/bench.sh
+```
 
 ## API in one screen
 
 ```blood
 let d = marrow.parse(bytes)                       // sniffs the encoding; never fails
+let d = marrow.parse_with(bytes, marrow.Options { encoding: marrow.encoding_for_label("sjis") })
 let p = marrow.Parser.new()                       // or stream it
 p.feed(chunk)
 let d = p.finish()
@@ -32,7 +70,7 @@ d.query_selector_all("li:has(> a)")?              // Vec<u32>
 // nodes are u32 ids; 0 means none
 d.kind(n)  d.name(n)  d.data(n)  d.namespace_of(n)
 d.parent(n)  d.first_child(n)  d.last_child(n)  d.next_sibling(n)  d.prev_sibling(n)
-d.template_contents(n)  d.document_element()  d.quirks()
+d.template_contents(n)  d.document_element()  d.quirks()  d.encoding()
 
 let li = d.create_element("li")                   // also create_text, create_comment
 d.set_attribute(li, "class", "new")               // remove_attribute
@@ -42,99 +80,121 @@ d.set_inner_html(li, "<b>bold</b>")
 d.inner_html(n)  d.outer_html(n)  d.to_html()
 
 marrow.parse_fragment("<td>cell", "tr")
-marrow.parse_with(bytes, marrow.Options { scripting: true })
+marrow.decode(bytes, .EucKr)                      // just the decoder
 ```
 
-Use it as a workspace member (`Dep { name: "marrow" }`). It is not published anywhere.
+`Options`: `encoding` (from your HTTP header), `scripting`, `processing_instructions`, `max_depth`
+(512), `max_formatting` (32), `hash_seed`.
 
-## CLI
+A few other type names are visible (`Tree`, `Tokenizer` and friends). Blood has no package-private
+types. They have no public fields or functions; ignore them.
+
+## The CLI
 
 ```sh
+git clone https://github.com/keonik/marrow && cd marrow
 blood build bmarrow.main -o bmarrow
 
-bmarrow select 'a[href]' page.html     # outerHTML of every match
-bmarrow count 'img[alt]' page.html
-curl -s https://example.com | bmarrow text
-bmarrow pretty page.html
-bmarrow html page.html                 # parse and serialize, as a browser would
+./bmarrow select 'a[href]' page.html     # outerHTML of every match
+./bmarrow count 'img[alt]' page.html
+curl -s https://example.com | ./bmarrow text
+./bmarrow pretty page.html
+./bmarrow html page.html                 # parse and serialize, as a browser would
 ```
 
-Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red.
+Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
+is 828 KiB, a good part of it Chinese, Japanese and Korean lookup tables.
 
 ## Conformance
 
 | suite | result |
 |---|---|
-| tree construction (WPT `html/syntax/parsing`, `078ddfb`) | **1967 / 1973**, same when fed one byte at a time |
+| tree construction (web-platform-tests, `078ddfb`) | **1967 / 1973**, same when fed one byte at a time |
 | tokenizer (html5lib-tests, `c5495c5`) | **7042 / 7042**, 4 skipped |
+| encoding sniffing (html5lib-tests, same commit) | **82 / 82** |
+| decoders against `encoding_rs` 0.8.44 | 6570 comparisons, **0 differences** |
 
-The six tree failures all need a JavaScript engine to run a `<script>` that edits the document during
-parsing: `scripted_adoption01` #1, `scripted_ark` #1, `scripted_foster01` #1 and #2,
-`scripted_webkit01` #1 and #2. Every case that does not execute script passes. The 4 skipped
-tokenizer cases contain lone surrogates, which UTF-8 input cannot hold; `xmlViolation.test` tests an
-optional XML coercion that Marrow does not do.
+- The six tree failures all need a JavaScript engine to run a `<script>` that edits the document
+  during parsing: `scripted_adoption01` #1, `scripted_ark` #1, `scripted_foster01` #1 and #2,
+  `scripted_webkit01` #1 and #2.
+- The 4 skipped tokenizer cases contain lone surrogates, which UTF-8 input cannot hold.
+  `xmlViolation.test` tests an optional XML coercion Marrow does not do.
+- Where a sniffing test expects the windows-1252 default for a pure ASCII file, Marrow's UTF-8 counts
+  as a pass: the text is identical.
 
 ```sh
 blood run conform.main -- tree tests/tree-construction        # -c feeds 1-byte chunks
 blood run conform.main -- tokenizer tests/tokenizer
+blood run conform.main -- encoding tests/encoding
 blood run conform.main -- fuzz 100000                         # chunked against one-shot
 ```
 
+## Encodings
+
+Every encoding in the WHATWG Encoding Standard, decode only: UTF-8, UTF-16, the single-byte family,
+GBK, gb18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR. A byte order mark wins, then
+`Options.encoding`, then `<meta>` or `<?xml`, then UTF-8 if the bytes are valid UTF-8, else
+windows-1252. A `<meta charset>` found late restarts `parse`; a streaming `Parser` cannot restart and
+keeps its first guess.
+
+## Hostile input
+
+Somebody will send you 80,000 unclosed `<b>` tags. Marrow parses them and moves on.
+
+- Open elements are capped at 512, as in browsers.
+- **A deliberate departure from the standard:** at most 32 formatting elements stay open since the
+  last cell or similar boundary, and rebuilding them has a budget set by the input size. Without
+  this, some markup costs quadratic time and memory. None of the conformance cases or corpus pages
+  parses differently. `max_formatting: 0` turns both limits off.
+- Names the standard does not know are hashed with SipHash. The key comes from the nanosecond clock
+  unless you pass `hash_seed`; pass bytes from your operating system if an attacker can time you.
+- The tests in `bounds_tests.blood` hold pathological inputs to a time limit.
+
+This is not a security audit. Blood is pre-alpha and so is this.
+
 ## What it does not do
 
-- **Encodings:** UTF-8, UTF-16 and windows-1252. Shift_JIS, GBK and the other legacy encodings are not
-  decoded.
 - **Selectors:** types, `*`, `#id`, `.class`, attributes (all operators, `i`/`s`), all four
   combinators, `:not :is :where :has :root :empty :scope`, and the child and of-type families. No
   form or interaction pseudo-classes (`:checked`, `:disabled`, `:hover`), no pseudo-elements, no
   namespace prefixes.
-- **Memory:** removed nodes and replaced strings stay in the arena until the document is dropped.
-- **Hostile input:** open elements are capped at 512 and the fuzzer finds no traps, but two things are
-  not defended. 80,000 unclosed `<b id=N>` tags (950 KB) take 6.7 s (lexbor: 18.5 s), because the
-  standard's formatting-element list is quadratic there. The name table's hash is unseeded, so crafted
-  tag or attribute names could collide on purpose.
+- **No encoders**, so no form submission or URL query encoding.
+- **No scripting, layout or networking.** It is a parser.
 
 ## Writing it in Blood
 
-It went well. The first full test run passed 11 of 11, type checking and tests take seconds, SIMD
-(`u8x16 == byte`) just works, and default release flags beat lexbor without tuning. The rough edges:
+It went well. The first full test run passed, type checking takes seconds, SIMD (`u8x16 == byte`)
+just works, and default release flags beat lexbor without tuning. The rough edges:
 
-- **Method privacy is per file, free functions are per package.** A `priv struct`'s methods cannot be
-  dot-called from another file, even `pub` ones. The tree builder spans several files, so its internal
-  types and methods are `pub`. They show up in the API (`Tree`, `Tokenizer`, `Names`) and should not be
-  used. This is the worst of them.
+- **The inliner is touchy.** Adding the legacy decoders, which UTF-8 never runs, cost 12% of parse
+  speed, because the hot loop stopped being inlined. `@inline(always)` on two dozen functions bought
+  it back.
+- **Privacy is per file for methods and types, per package only for free functions.** So the internals
+  are free functions, and their types are public but hollow.
+- **A dependency may only declare its own namespace**, so the CLI and test tools are separate
+  workspace members.
 - **No borrowed `str` from validated bytes.** Text accessors return `[u8]` or an owned `str`.
 - **`std.json.Value` cannot list an object's keys.** The test runner re-encodes and reads the string.
 - **`??` binds looser than `==`**, so `env("X") ?? "" == ""` does not mean what it looks like.
 - **`test` is a keyword**, so no field or parameter can have that name.
-- **`std.bytes.find_byte3` was not inlined** and was 11% of a profile; `scan.blood` replaces it.
-- **`t.step(t.b.mode, k)` is refused** as an aliased argument; copy the field into a local first.
-- **`--lto thin` made this program slower**, by up to 19%. PGO made it about 20% faster.
-- **`blood lint` reports library API** that only tests call as "built and never wired in". Those
-  warnings are expected here.
+- **`std.bytes.find_byte3` was not inlined** and showed up at 11% of a profile; `scan.blood` replaces it.
+- **`--lto thin` made an early version slower**, by up to 19%. PGO makes this one about 20% faster.
 
-On duplication: Blood's `pkg/html` covers escaping and entity decoding. An open draft,
-[anomalyco/blood#1168](https://github.com/anomalyco/blood/pull/1168), adds a partial parser there
-without foster parenting or the adoption agency; see also issue #524.
+On duplication: Blood's `pkg/html` covers escaping and entity decoding. A draft,
+[anomalyco/blood#1168](https://github.com/anomalyco/blood/pull/1168), proposes a partial parser there.
 
-## Next: Bloodhound
+## What comes next
 
-**Step 2, a DevTools driver.** Node ids are stable and never reused, so they can serve as protocol
-node ids, and tree walking, `outer_html` and selectors are there. Missing: mutation notifications
-(`DOM.childNodeInserted` and friends), mapping a node back to its source position, and reporting parse
-errors. Layout, and so box models and screenshots, is out of this package's scope.
+Marrow is the parsing layer for Bloodwork, a headless browser driver being written in Blood. Things it
+still needs from here:
 
-**Step 3, QuickJS and DOM bindings.** In rough order of difficulty:
+- **To answer a DevTools-style protocol:** change notifications, the source position of a node, and
+  parse errors. Node ids are already stable and never reused.
+- **To run scripts:** a parser that pauses at `</script>` and accepts `document.write` (which also
+  covers the six failing tests), mutation hooks, events, an id index, more of the DOM, and reclaiming
+  removed nodes.
 
-1. A parser that stops at `</script>`, lets script run, and accepts `document.write` text at that
-   point. This also covers the six failing tests.
-2. Mutation hooks, for `MutationObserver`, live `NodeList`/`HTMLCollection` and custom elements.
-3. An id index for `getElementById`, and events (targets, capture and bubble).
-4. The rest of the DOM surface: `cloneNode`, fragments, `createElementNS`, `classList`, errors that say
-   why an insert was refused instead of returning `false`.
-5. Reclaiming removed nodes and strings, which a long-running page needs.
-6. A public API with the builder internals hidden (see the privacy rough edge).
+## Licence
 
-## Licences
-
-`tests/` holds other projects' test data under their licences (`tests/LICENSE.*`).
+MIT: see [LICENSE](LICENSE). The data taken from the WHATWG standards and the test suites keep their
+own terms: see [NOTICE](NOTICE).
