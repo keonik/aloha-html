@@ -38,3 +38,12 @@ done
 xcrun llvm-profdata merge -o "$R/pgo/merged.profdata" "$R"/pgo/*.profraw
 (cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/marrow-pgo")
 rm "$R/bin/marrow-train"
+
+# Marrow with its own SIMD scanner swapped for a byte loop: a rough guide to CPUs where it helps
+# less. The standard library and the compiler still vectorize what they like.
+rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/marrow"
+cp "$repo"/*.blood "$R/scalar/"
+cp "$repo/bench/engines/marrow"/*.blood "$R/scalar/bench/engines/marrow/"
+cp "$repo/bench/scalar/scan.blood.in" "$R/scalar/scan.blood"
+printf 'Workspace { members: [".", "bench/engines/marrow"] }\n' >"$R/scalar/workspace.blood"
+(cd "$R/scalar" && blood build mbench.main -o "$R/bin/marrow-scalar")

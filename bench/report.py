@@ -5,7 +5,7 @@ r = json.loads(pathlib.Path(sys.argv[1]).read_text())
 pages = r["pages"]
 parsers = list(next(iter(pages.values()))["parse"])
 queriers = list(next(iter(pages.values()))["query"])
-label = {"marrow": "**marrow** (Blood)", "marrow-pgo": "marrow + PGO", "lexbor": "lexbor 3.0.0 (C)",
+label = {"marrow": "**marrow** (Blood)", "marrow-pgo": "marrow + PGO", "marrow-scalar": "marrow, scalar scanner", "lexbor": "lexbor 3.0.0 (C)",
          "html5ever": "html5ever 0.40.1 + rcdom", "scraper": "scraper 0.29.0 (html5ever)",
          "go": "x/net/html 0.65.0 (Go)", "parse5": "parse5 8.1.1 (Node)", "cheerio": "cheerio 1.2.0 (Node)"}
 

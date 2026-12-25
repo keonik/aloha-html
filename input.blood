@@ -254,12 +254,12 @@ pub struct Decoder {
 pub fn decode(bytes: [u8], encoding: Encoding) -> Vec<u8> {
     let out: Vec<u8> = []
     let decoder = Decoder { encoding }
-    decoder.feed(bytes, true, mut out)
+    dc_feed(mut decoder, bytes, true, mut out)
     out
 }
 
 /// Append UTF-8 `text` with CR and CRLF turned into LF.
-pub fn Decoder.push_lines(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
+priv fn dc_push_lines(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
     let n = text.len
     if n == 0 { return }
     let i: u64 = 0
@@ -279,16 +279,16 @@ pub fn Decoder.push_lines(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
     }
 }
 
-pub fn Decoder.push_utf8(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
+priv fn dc_push_utf8(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
     if std.bytes.is_valid_utf8(text) {
-        c.push_lines(text, mut out)
+        dc_push_lines(mut c, text, mut out)
     } else {
         let fixed = std.text.from_utf8_lossy(text)
-        c.push_lines(fixed, mut out)
+        dc_push_lines(mut c, fixed, mut out)
     }
 }
 
-pub fn Decoder.push_unit(mut c: Decoder, unit: u32, mut out: Vec<u8>) {
+priv fn dc_push_unit(mut c: Decoder, unit: u32, mut out: Vec<u8>) {
     if c.high_surrogate != 0 {
         let high = c.high_surrogate
         c.high_surrogate = 0
@@ -310,19 +310,19 @@ pub fn Decoder.push_unit(mut c: Decoder, unit: u32, mut out: Vec<u8>) {
     }
 }
 
-pub fn Decoder.feed(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>) {
+priv fn dc_feed(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>) {
     match c.encoding {
         .Utf8 => {
             if c.carry.len() == 0 {
                 let whole = if last { chunk.len } else { complete_prefix(chunk) }
-                c.push_utf8(chunk[0..whole], mut out)
+                dc_push_utf8(mut c, chunk[0..whole], mut out)
                 c.carry.push_bytes(chunk[whole..chunk.len])
             } else {
                 let joined = std.mem.replace(mut c.carry, [])
                 joined.push_bytes(chunk)
                 let all: [u8] = joined
                 let whole = if last { all.len } else { complete_prefix(all) }
-                c.push_utf8(all[0..whole], mut out)
+                dc_push_utf8(mut c, all[0..whole], mut out)
                 c.carry.push_bytes(all[whole..all.len])
             }
         }
@@ -335,7 +335,7 @@ pub fn Decoder.feed(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>) {
                 }
                 let first = c.carry[0].to_u32()
                 c.carry.clear()
-                c.push_unit(if little { first | (b.to_u32() << 8) } else { (first << 8) | b.to_u32() }, mut out)
+                dc_push_unit(mut c, if little { first | (b.to_u32() << 8) } else { (first << 8) | b.to_u32() }, mut out)
             }
             if last && (c.carry.len() != 0 || c.high_surrogate != 0) {
                 push_cp(mut out, 0xFFFD)

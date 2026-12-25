@@ -13,7 +13,7 @@ priv fn push_field(mut out: Vec<u8>, s: [u8]) {
 
 priv fn Tokenizer.push_name(t: Tokenizer, st: Store, id: u32, mut out: Vec<u8>) {
     out.push(FIELD)
-    st.names.push_to(id, mut out)
+    nm_push_to(st.names, id, mut out)
 }
 
 /// Run only the tokenizer, from `state`, with `last_start_tag` as the appropriate end tag.
@@ -22,18 +22,18 @@ priv fn Tokenizer.push_name(t: Tokenizer, st: Store, id: u32, mut out: Vec<u8>) 
 pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> Vec<u8> {
     let src: Vec<u8> = []
     let decoder = Decoder {}
-    decoder.push_lines(input, mut src)
+    dc_push_lines(mut decoder, input, mut src)
     let st = Store {}
     let t = Tokenizer { state, eof: true }
     if !last_start_tag.is_empty() {
         let name: [u8] = last_start_tag
-        t.last_tag = st.names.intern(name)
+        t.last_tag = nm_intern(mut st.names, name)
     }
     let out: Vec<u8> = []
     let chars: Vec<u8> = []
     let bytes: [u8] = src
     loop {
-        let k = t.next(bytes, mut st)
+        let k = tk_next(mut t, bytes, mut st)
         if k == .Text || k == .Null {
             if k == .Null {
                 chars.push(0)
@@ -123,21 +123,21 @@ priv fn indent(mut out: Vec<u8>, depth: u64) {
 }
 
 priv fn Document.dump_node(d: Document, id: u32, depth: u64, mut out: Vec<u8>) {
-    let n = d.node(id)
+    let n = dm_node(d, id)
     match n.kind {
         .Element => {
             indent(mut out, depth)
             out.push('<')
             if n.ns == .Svg { out.push_str("svg ") }
             if n.ns == .MathMl { out.push_str("math ") }
-            d.st.names.push_to(n.name, mut out)
+            nm_push_to(d.st.names, n.name, mut out)
             out.push_str(">\n")
             let lines: Vec<str> = []
             let at = n.a.to_u64()
             for k in at..at + n.b.to_u64() {
                 let a = d.st.attrs[k]
                 let line: Vec<u8> = []
-                d.st.names.push_to(a.name, mut line)
+                nm_push_to(d.st.names, a.name, mut line)
                 if a.ns != 0 {
                     for i in 0..line.len() {
                         if line[i] == ':' { line[i] = ' ' }
@@ -148,7 +148,7 @@ priv fn Document.dump_node(d: Document, id: u32, depth: u64, mut out: Vec<u8>) {
                     }
                 }
                 line.push_str("=\"")
-                line.push_bytes(d.attr_value(k))
+                line.push_bytes(dm_attr_value(d, k))
                 line.push('"')
                 lines.push(owned(line.view_of()))
             }
@@ -180,7 +180,7 @@ priv fn Document.dump_node(d: Document, id: u32, depth: u64, mut out: Vec<u8>) {
         .Pi => {
             indent(mut out, depth)
             out.push_str("<?")
-            d.st.names.push_to(n.name, mut out)
+            nm_push_to(d.st.names, n.name, mut out)
             out.push(' ')
             out.push_bytes(d.data(id))
             out.push_str("?>\n")

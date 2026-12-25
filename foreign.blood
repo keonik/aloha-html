@@ -118,7 +118,7 @@ priv fn attr_namespace(name: u32) -> u8 {
 }
 
 /// Fix the case and namespaces of the current tag's attributes.
-pub fn Tree.adjust_attrs(mut t: Tree, ns: Ns) {
+priv fn tb_adjust_attrs(mut t: Tree, ns: Ns) {
     let at = t.tok.attr_at.to_u64()
     for k in at..at + t.tok.attr_len.to_u64() {
         let name = t.d.st.attrs[k].name
@@ -132,14 +132,14 @@ pub fn Tree.adjust_attrs(mut t: Tree, ns: Ns) {
 }
 
 /// `<svg>` or `<math>` met in HTML content.
-pub fn Tree.enter_foreign(mut t: Tree, ns: Ns) {
-    t.reconstruct()
-    t.adjust_attrs(ns)
-    let _ = t.insert_as(t.tok.name, ns)
-    if t.tok.self_closing { let _ = t.pop() }
+priv fn tb_enter_foreign(mut t: Tree, ns: Ns) {
+    tb_reconstruct(mut t)
+    tb_adjust_attrs(mut t, ns)
+    let _ = tb_insert_as(mut t, t.tok.name, ns)
+    if t.tok.self_closing { let _ = tb_pop(mut t) }
 }
 
-pub fn Tree.breaks_out(t: Tree) -> bool {
+priv fn tb_breaks_out(t: Tree) -> bool {
     let name = t.tok.name
     if (atom_flags(name) & F_BREAKOUT) != 0 { return true }
     if name != N_FONT { return false }
@@ -152,27 +152,27 @@ pub fn Tree.breaks_out(t: Tree) -> bool {
 }
 
 /// Leave foreign content and reprocess the token by the HTML rules.
-pub fn Tree.break_out(mut t: Tree, k: Kind) -> bool {
+priv fn tb_break_out(mut t: Tree, k: Kind) -> bool {
     loop {
-        let n = t.current()
-        if n == 0 || t.d.namespace_of(n) == .Html || t.math_text_point(n) || t.html_point(n) { break }
-        let _ = t.pop()
+        let n = tb_current(t)
+        if n == 0 || t.d.namespace_of(n) == .Html || tb_math_text_point(t, n) || tb_html_point(t, n) { break }
+        let _ = tb_pop(mut t)
     }
     {
         let mode = t.b.mode
-        t.step(mode, k)
+        tb_step(mut t, mode, k)
     }
 }
 
-pub fn Tree.foreign(mut t: Tree, k: Kind) -> bool {
+priv fn tb_foreign(mut t: Tree, k: Kind) -> bool {
     match k {
         .Null => {
-            let s = t.d.keep("\u{FFFD}")
-            t.insert_text(s)
+            let s = dm_keep(mut t.d, "\u{FFFD}")
+            tb_insert_text(mut t, s)
         }
         .Text => {
             if t.b.frameset_ok {
-                let s = t.d.str_view(t.tok.data)
+                let s = dm_str_view(t.d, t.tok.data)
                 for i in 0..s.len {
                     if !is_ws(s[i]) {
                         t.b.frameset_ok = false
@@ -180,41 +180,41 @@ pub fn Tree.foreign(mut t: Tree, k: Kind) -> bool {
                     }
                 }
             }
-            t.insert_text(t.tok.data)
+            tb_insert_text(mut t, t.tok.data)
         }
-        .Comment | .Pi => t.insert_misc(k, 0)
+        .Comment | .Pi => tb_insert_misc(mut t, k, 0)
         .Start => {
-            if t.breaks_out() { return t.break_out(k) }
-            let ns = t.d.namespace_of(t.adjusted_current())
+            if tb_breaks_out(t) { return tb_break_out(mut t, k) }
+            let ns = t.d.namespace_of(tb_adjusted_current(t))
             if ns == .Svg { t.tok.name = svg_tag_name(t.tok.name) }
-            t.adjust_attrs(ns)
-            let _ = t.insert_as(t.tok.name, ns)
+            tb_adjust_attrs(mut t, ns)
+            let _ = tb_insert_as(mut t, t.tok.name, ns)
             // the tokenizer must not switch content model for foreign elements
             t.tok.state = .Data
-            if t.tok.self_closing { let _ = t.pop() }
+            if t.tok.self_closing { let _ = tb_pop(mut t) }
         }
-        .End => return t.foreign_end(k)
+        .End => return tb_foreign_end(mut t, k)
         _ => {}
     }
     false
 }
 
-pub fn Tree.foreign_end(mut t: Tree, k: Kind) -> bool {
+priv fn tb_foreign_end(mut t: Tree, k: Kind) -> bool {
     let name = t.tok.name
-    if name == N_BR || name == N_P { return t.break_out(k) }
+    if name == N_BR || name == N_P { return tb_break_out(mut t, k) }
     let want: Vec<u8> = []
-    t.d.st.names.push_to(name, mut want)
+    nm_push_to(t.d.st.names, name, mut want)
     let i = t.b.open.len()
     if i == 0 { return false }
     i -= 1
     let have: Vec<u8> = []
     loop {
         if i == 0 { return false }
-        let x = t.d.node(t.b.open[i])
+        let x = dm_node(t.d, t.b.open[i])
         have.clear()
-        t.d.st.names.push_to(x.name, mut have)
+        nm_push_to(t.d.st.names, x.name, mut have)
         if have.len() == want.len() && starts_ci(have.view_of(), 0, lowered(want.view_of())) {
-            t.pop_until_node(t.b.open[i])
+            tb_pop_until_node(mut t, t.b.open[i])
             return false
         }
         i -= 1
@@ -222,7 +222,7 @@ pub fn Tree.foreign_end(mut t: Tree, k: Kind) -> bool {
     }
     {
         let mode = t.b.mode
-        t.step(mode, k)
+        tb_step(mut t, mode, k)
     }
 }
 
@@ -259,7 +259,7 @@ priv const QUIRKY_PREFIXES: [str; 55] = [
     "-//webtechs//dtd mozilla html 2.0//", "-//webtechs//dtd mozilla html//",
 ]
 
-pub fn Tree.quirks_of(t: Tree, name: str, public_id: str, system_id: str) -> Quirks {
+priv fn tb_quirks_of(t: Tree, name: str, public_id: str, system_id: str) -> Quirks {
     if t.tok.quirks || name != "html" { return .Yes }
     let p = lowered(public_id)
     if t.tok.has_public {
@@ -277,13 +277,13 @@ pub fn Tree.quirks_of(t: Tree, name: str, public_id: str, system_id: str) -> Qui
     .No
 }
 
-pub fn Tree.doctype_node(mut t: Tree) {
+priv fn tb_doctype_node(mut t: Tree) {
     let name_bytes: Vec<u8> = []
-    if t.tok.has_name { t.d.st.names.push_to(t.tok.name, mut name_bytes) }
+    if t.tok.has_name { nm_push_to(t.d.st.names, t.tok.name, mut name_bytes) }
     let name = owned(name_bytes.view_of())
-    let public_id = if t.tok.has_public { owned(t.d.str_view(t.tok.public_id)) } else { "" }
-    let system_id = if t.tok.has_system { owned(t.d.str_view(t.tok.system_id)) } else { "" }
-    if t.b.context == 0 { t.d.quirks_mode = t.quirks_of(name, public_id, system_id) }
+    let public_id = if t.tok.has_public { owned(dm_str_view(t.d, t.tok.public_id)) } else { "" }
+    let system_id = if t.tok.has_system { owned(dm_str_view(t.d, t.tok.system_id)) } else { "" }
+    if t.b.context == 0 { t.d.quirks_mode = tb_quirks_of(t, name, public_id, system_id) }
     let c = t.d.first_child(DOC)
     while c != 0 {
         let k = t.d.kind(c)
@@ -292,6 +292,6 @@ pub fn Tree.doctype_node(mut t: Tree) {
     }
     let index = t.d.doctypes.len().to_u32()
     t.d.doctypes.push(DoctypeInfo { name, public_id, system_id })
-    let n = t.d.alloc(Node { kind: .Doctype, extra: index })
-    t.d.link(DOC, n, 0)
+    let n = dm_alloc(mut t.d, Node { kind: .Doctype, extra: index })
+    dm_link(mut t.d, DOC, n, 0)
 }

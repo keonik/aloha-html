@@ -78,7 +78,7 @@ priv fn decode_legacy(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>)
         if ascii && c.state.first == 0 && c.state.second == 0 {
             let j = std.bytes.find_non_ascii(chunk, i, n)
             if j > i {
-                c.push_lines(chunk[i..j], mut out)
+                dc_push_lines(mut c, chunk[i..j], mut out)
                 i = j
                 continue
             }

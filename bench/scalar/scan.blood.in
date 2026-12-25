@@ -1,0 +1,14 @@
+/// `scan.blood` with its SIMD taken out, for the benchmark's scalar row. Not part of the library.
+namespace marrow
+
+@inline(always)
+priv fn scan3(src: [u8], from: u64, a: u8, b: u8, c: u8) -> u64 {
+    let n = src.len
+    let i = from
+    while i < n {
+        let x = src[i]
+        if x == a || x == b || x == c { break }
+        i += 1
+    }
+    i
+}

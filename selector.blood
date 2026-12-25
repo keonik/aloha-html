@@ -91,23 +91,23 @@ pub struct Source {
     priv depth: u64 = 0
 }
 
-pub fn Source.peek(s: Source) -> u8 {
+priv fn sx_peek(s: Source) -> u8 {
     if s.at < s.text.len() { s.text.byte(s.at) } else { 0 }
 }
 
-pub fn Source.eat(mut s: Source, c: u8) -> bool {
-    if s.peek() != c || s.at >= s.text.len() { return false }
+priv fn sx_eat(mut s: Source, c: u8) -> bool {
+    if sx_peek(s) != c || s.at >= s.text.len() { return false }
     s.at += 1
     true
 }
 
-pub fn Source.space(mut s: Source) -> bool {
+priv fn sx_space(mut s: Source) -> bool {
     let start = s.at
     loop {
-        while s.at < s.text.len() && is_ws(s.peek()) {
+        while s.at < s.text.len() && is_ws(sx_peek(s)) {
             s.at += 1
         }
-        if s.peek() == '/' && s.at + 1 < s.text.len() && s.text.byte(s.at + 1) == '*' {
+        if sx_peek(s) == '/' && s.at + 1 < s.text.len() && s.text.byte(s.at + 1) == '*' {
             let b: [u8] = s.text
             s.at = std.num.min(std.bytes.find(b, s.at + 2, b.len, b"*/") + 2, b.len)
             continue
@@ -128,24 +128,24 @@ priv fn hex_value(c: u8) -> u32 {
 }
 
 /// One CSS escape, the backslash already consumed.
-pub fn Source.escape(mut s: Source, mut out: Vec<u8>) {
+priv fn sx_escape(mut s: Source, mut out: Vec<u8>) {
     if s.at >= s.text.len() {
         push_cp(mut out, 0xFFFD)
         return
     }
-    if hex_value(s.peek()) == 16 {
-        out.push(s.peek())
+    if hex_value(sx_peek(s)) == 16 {
+        out.push(sx_peek(s))
         s.at += 1
         return
     }
     let cp: u32 = 0
     let n: u64 = 0
-    while n < 6 && s.at < s.text.len() && hex_value(s.peek()) < 16 {
-        cp = cp * 16 + hex_value(s.peek())
+    while n < 6 && s.at < s.text.len() && hex_value(sx_peek(s)) < 16 {
+        cp = cp * 16 + hex_value(sx_peek(s))
         s.at += 1
         n += 1
     }
-    if s.at < s.text.len() && is_ws(s.peek()) { s.at += 1 }
+    if s.at < s.text.len() && is_ws(sx_peek(s)) { s.at += 1 }
     if cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { cp = 0xFFFD }
     push_cp(mut out, cp)
 }
@@ -154,14 +154,14 @@ priv fn name_byte(c: u8) -> bool {
     is_alnum(c) || c == '-' || c == '_' || c >= 0x80
 }
 
-pub fn Source.ident(mut s: Source) -> str fails { SelectorError } {
+priv fn sx_ident(mut s: Source) -> str fails { SelectorError } {
     let out: Vec<u8> = []
     let start = s.at
     while s.at < s.text.len() {
-        let c = s.peek()
+        let c = sx_peek(s)
         if c == '\\' {
             s.at += 1
-            s.escape(mut out)
+            sx_escape(mut s, mut out)
         } else if name_byte(c) {
             out.push(c)
             s.at += 1
@@ -173,16 +173,16 @@ pub fn Source.ident(mut s: Source) -> str fails { SelectorError } {
     owned(out.view_of())
 }
 
-pub fn Source.quoted(mut s: Source) -> str fails { SelectorError } {
-    let q = s.peek()
+priv fn sx_quoted(mut s: Source) -> str fails { SelectorError } {
+    let q = sx_peek(s)
     s.at += 1
     let out: Vec<u8> = []
     while s.at < s.text.len() {
-        let c = s.peek()
+        let c = sx_peek(s)
         s.at += 1
         if c == q { return owned(out.view_of()) }
         if c == '\\' {
-            s.escape(mut out)
+            sx_escape(mut s, mut out)
         } else {
             out.push(c)
         }
@@ -202,11 +202,11 @@ priv fn Selector.named(mut sel: Selector, kind: Test, move name: str) -> Simple 
     Simple { kind, name: index, folded }
 }
 
-pub fn Source.signed_number(mut s: Source, mut value: i64) -> bool {
+priv fn sx_signed_number(mut s: Source, mut value: i64) -> bool {
     value = 0
     let digits = false
-    while s.at < s.text.len() && is_digit(s.peek()) {
-        if value < 1_000_000_000 { value = value * 10 + (s.peek() - '0').to_i64() }
+    while s.at < s.text.len() && is_digit(sx_peek(s)) {
+        if value < 1_000_000_000 { value = value * 10 + (sx_peek(s) - '0').to_i64() }
         s.at += 1
         digits = true
     }
@@ -214,8 +214,8 @@ pub fn Source.signed_number(mut s: Source, mut value: i64) -> bool {
 }
 
 /// The `An+B` microsyntax, plus `odd` and `even`.
-pub fn Source.nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
-    let _ = s.space()
+priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
+    let _ = sx_space(mut s)
     let bytes: [u8] = s.text
     if starts_ci(bytes, s.at, "odd") {
         s.at += 3
@@ -230,24 +230,24 @@ pub fn Source.nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError }
         return
     }
     let sign: i64 = 1
-    if s.eat('-') {
+    if sx_eat(mut s, '-') {
         sign = -1
     } else {
-        let _ = s.eat('+')
+        let _ = sx_eat(mut s, '+')
     }
     let value: i64 = 0
-    let digits = s.signed_number(mut value)
-    if (s.peek() | 32) == 'n' {
+    let digits = sx_signed_number(mut s, mut value)
+    if (sx_peek(s) | 32) == 'n' {
         s.at += 1
         a = sign * (if digits { value } else { 1i64 })
         b = 0
-        let _ = s.space()
-        let minus = s.peek() == '-'
-        if minus || s.peek() == '+' {
+        let _ = sx_space(mut s)
+        let minus = sx_peek(s) == '-'
+        if minus || sx_peek(s) == '+' {
             s.at += 1
-            let _ = s.space()
+            let _ = sx_space(mut s)
             let offset: i64 = 0
-            if !s.signed_number(mut offset) { fail SelectorError { at: s.at } }
+            if !sx_signed_number(mut s, mut offset) { fail SelectorError { at: s.at } }
             b = if minus { -offset } else { offset }
         }
     } else {
@@ -257,39 +257,39 @@ pub fn Source.nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError }
     }
 }
 
-pub fn Source.attribute(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
-    let _ = s.space()
-    let name = s.ident()?
+priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
+    let _ = sx_space(mut s)
+    let name = sx_ident(mut s)?
     let simple = sel.named(.Attr, name)
-    let _ = s.space()
-    if s.eat(']') { return simple }
-    let c = s.peek()
+    let _ = sx_space(mut s)
+    if sx_eat(mut s, ']') { return simple }
+    let c = sx_peek(s)
     if c == '~' || c == '|' || c == '^' || c == '$' || c == '*' {
         s.at += 1
         simple.op = c
     } else if c == '=' {
         simple.op = '='
     }
-    if !s.eat('=') { fail SelectorError { at: s.at } }
-    let _ = s.space()
-    let q = s.peek()
-    let value = if q == '"' || q == '\'' { s.quoted()? } else { s.ident()? }
+    if !sx_eat(mut s, '=') { fail SelectorError { at: s.at } }
+    let _ = sx_space(mut s)
+    let q = sx_peek(s)
+    let value = if q == '"' || q == '\'' { sx_quoted(mut s)? } else { sx_ident(mut s)? }
     simple.value = sel.add_string(value)
-    let _ = s.space()
-    let flag = s.peek() | 32
+    let _ = sx_space(mut s)
+    let flag = sx_peek(s) | 32
     if flag == 'i' || flag == 's' {
         simple.ci = flag == 'i'
         s.at += 1
-        let _ = s.space()
+        let _ = sx_space(mut s)
     }
-    if !s.eat(']') { fail SelectorError { at: s.at } }
+    if !sx_eat(mut s, ']') { fail SelectorError { at: s.at } }
     simple
 }
 
-pub fn Source.pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
+priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
     let at = s.at
-    let name = lowered(s.ident()?)
-    let functional = s.eat('(')
+    let name = lowered(sx_ident(mut s)?)
+    let functional = sx_eat(mut s, '(')
     if !functional {
         let kind: Test = match name {
             "root" => .Root,
@@ -317,36 +317,36 @@ pub fn Source.pseudo(mut s: Source, mut sel: Selector) -> Simple fails { Selecto
     }
     let simple = Simple { kind }
     if kind == .Not || kind == .Is || kind == .Has {
-        s.list(mut sel, kind == .Has, mut simple.from, mut simple.to)?
+        sx_list(mut s, mut sel, kind == .Has, mut simple.from, mut simple.to)?
     } else {
-        s.nth(mut simple.a, mut simple.b)?
+        sx_nth(mut s, mut simple.a, mut simple.b)?
     }
-    let _ = s.space()
-    if !s.eat(')') { fail SelectorError { at: s.at } }
+    let _ = sx_space(mut s)
+    if !sx_eat(mut s, ')') { fail SelectorError { at: s.at } }
     simple
 }
 
 /// One compound selector, appended to `sel`.
-pub fn Source.compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fails { SelectorError } {
+priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fails { SelectorError } {
     let parts: Vec<Simple> = []
     let start = s.at
-    if s.eat('*') {
+    if sx_eat(mut s, '*') {
         parts.push(Simple { kind: .Universal })
-    } else if name_byte(s.peek()) || s.peek() == '\\' {
-        let name = s.ident()?
+    } else if name_byte(sx_peek(s)) || sx_peek(s) == '\\' {
+        let name = sx_ident(mut s)?
         parts.push(sel.named(.Type, name))
     }
     loop {
-        if s.eat('#') {
-            let name = s.ident()?
+        if sx_eat(mut s, '#') {
+            let name = sx_ident(mut s)?
             parts.push(sel.named(.Id, name))
-        } else if s.eat('.') {
-            let name = s.ident()?
+        } else if sx_eat(mut s, '.') {
+            let name = sx_ident(mut s)?
             parts.push(sel.named(.Class, name))
-        } else if s.eat('[') {
-            parts.push(s.attribute(mut sel)?)
-        } else if s.eat(':') {
-            parts.push(s.pseudo(mut sel)?)
+        } else if sx_eat(mut s, '[') {
+            parts.push(sx_attribute(mut s, mut sel)?)
+        } else if sx_eat(mut s, ':') {
+            parts.push(sx_pseudo(mut s, mut sel)?)
         } else {
             break
         }
@@ -359,30 +359,30 @@ pub fn Source.compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound
     Compound { from, to: sel.simples.len().to_u32(), comb }
 }
 
-pub fn Source.complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex fails { SelectorError } {
+priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex fails { SelectorError } {
     let parts: Vec<Compound> = []
-    let _ = s.space()
+    let _ = sx_space(mut s)
     let comb: Comb = .Start
     if relative {
-        comb = if s.eat('>') { .Child } else if s.eat('+') { .Next } else if s.eat('~') { .Later } else { .Descendant }
-        let _ = s.space()
+        comb = if sx_eat(mut s, '>') { .Child } else if sx_eat(mut s, '+') { .Next } else if sx_eat(mut s, '~') { .Later } else { .Descendant }
+        let _ = sx_space(mut s)
     }
     loop {
-        parts.push(s.compound(mut sel, comb)?)
-        let spaced = s.space()
-        if s.at >= s.text.len() || s.peek() == ',' || s.peek() == ')' { break }
-        if s.eat('>') {
+        parts.push(sx_compound(mut s, mut sel, comb)?)
+        let spaced = sx_space(mut s)
+        if s.at >= s.text.len() || sx_peek(s) == ',' || sx_peek(s) == ')' { break }
+        if sx_eat(mut s, '>') {
             comb = .Child
-        } else if s.eat('+') {
+        } else if sx_eat(mut s, '+') {
             comb = .Next
-        } else if s.eat('~') {
+        } else if sx_eat(mut s, '~') {
             comb = .Later
         } else if spaced {
             comb = .Descendant
         } else {
             fail SelectorError { at: s.at }
         }
-        let _ = s.space()
+        let _ = sx_space(mut s)
     }
     let from = sel.compounds.len().to_u32()
     for p in parts {
@@ -391,13 +391,13 @@ pub fn Source.complex(mut s: Source, mut sel: Selector, relative: bool) -> Compl
     Complex { from, to: sel.compounds.len().to_u32() }
 }
 
-pub fn Source.list(mut s: Source, mut sel: Selector, relative: bool, mut from: u32, mut to: u32) fails { SelectorError } {
+priv fn sx_list(mut s: Source, mut sel: Selector, relative: bool, mut from: u32, mut to: u32) fails { SelectorError } {
     s.depth += 1
     if s.depth > 32 { fail SelectorError { at: s.at } }
     let parts: Vec<Complex> = []
     loop {
-        parts.push(s.complex(mut sel, relative)?)
-        if !s.eat(',') { break }
+        parts.push(sx_complex(mut s, mut sel, relative)?)
+        if !sx_eat(mut s, ',') { break }
     }
     from = sel.complexes.len().to_u32()
     for p in parts {
@@ -413,7 +413,7 @@ pub fn compile(css: str) -> Selector fails { SelectorError } {
     let sel = Selector {}
     let from: u32 = 0
     let to: u32 = 0
-    source.list(mut sel, false, mut from, mut to)?
+    sx_list(mut source, mut sel, false, mut from, mut to)?
     if source.at < source.text.len() { fail SelectorError { at: source.at } }
     sel.from = from
     sel.to = to

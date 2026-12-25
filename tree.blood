@@ -78,138 +78,138 @@ pub struct Tree {
 // ---- element predicates ----
 
 @inline
-pub fn Tree.is(t: Tree, n: u32, name: u32) -> bool {
-    let x = t.d.node(n)
+priv fn tb_is(t: Tree, n: u32, name: u32) -> bool {
+    let x = dm_node(t.d, n)
     x.name == name && x.ns == .Html
 }
 
 @inline
-pub fn Tree.current(t: Tree) -> u32 {
+priv fn tb_current(t: Tree) -> u32 {
     let n = t.b.open.len()
     if n == 0 { 0 } else { t.b.open[n - 1] }
 }
 
 @inline
-pub fn Tree.current_is(t: Tree, name: u32) -> bool {
-    let c = t.current()
-    c != 0 && t.is(c, name)
+priv fn tb_current_is(t: Tree, name: u32) -> bool {
+    let c = tb_current(t)
+    c != 0 && tb_is(t, c, name)
 }
 
 /// HTML element flags of the current node, 0 for foreign elements.
-pub fn Tree.flags(t: Tree, n: u32) -> u16 {
-    let x = t.d.node(n)
+priv fn tb_flags(t: Tree, n: u32) -> u16 {
+    let x = dm_node(t.d, n)
     if x.ns == .Html { atom_flags(x.name) } else { 0 }
 }
 
-pub fn Tree.adjusted_current(t: Tree) -> u32 {
-    if t.b.context != 0 && t.b.open.len() == 1 { t.b.context } else { t.current() }
+priv fn tb_adjusted_current(t: Tree) -> u32 {
+    if t.b.context != 0 && t.b.open.len() == 1 { t.b.context } else { tb_current(t) }
 }
 
-pub fn Tree.math_text_point(t: Tree, n: u32) -> bool {
-    let x = t.d.node(n)
+priv fn tb_math_text_point(t: Tree, n: u32) -> bool {
+    let x = dm_node(t.d, n)
     x.ns == .MathMl && (x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT)
 }
 
-pub fn Tree.html_point(t: Tree, n: u32) -> bool {
-    let x = t.d.node(n)
+priv fn tb_html_point(t: Tree, n: u32) -> bool {
+    let x = dm_node(t.d, n)
     if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
     if x.ns == .MathMl && x.name == N_ANNOTATION__XML {
-        let k = t.d.find_attr(n, N_ENCODING)
+        let k = dm_find_attr(t.d, n, N_ENCODING)
         if k == NEED { return false }
-        let v = t.d.attr_value(k)
+        let v = dm_attr_value(t.d, k)
         return (v.len == 9 && starts_ci(v, 0, "text/html")) || (v.len == 21 && starts_ci(v, 0, "application/xhtml+xml"))
     }
     false
 }
 
 /// Foreign elements that bound scopes and count as "special".
-pub fn Tree.foreign_boundary(t: Tree, x: Node) -> bool {
+priv fn tb_foreign_boundary(t: Tree, x: Node) -> bool {
     if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
     x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT || x.name == N_ANNOTATION__XML
 }
 
-pub fn Tree.special(t: Tree, n: u32) -> bool {
-    let x = t.d.node(n)
+priv fn tb_special(t: Tree, n: u32) -> bool {
+    let x = dm_node(t.d, n)
     if x.ns == .Html { return (atom_flags(x.name) & F_SPECIAL) != 0 }
-    t.foreign_boundary(x)
+    tb_foreign_boundary(t, x)
 }
 
-pub fn Tree.bounds(t: Tree, x: Node, scope: Scope) -> bool {
+priv fn tb_bounds(t: Tree, x: Node, scope: Scope) -> bool {
     if scope == .Table { return x.ns == .Html && (x.name == N_HTML || x.name == N_TABLE || x.name == N_TEMPLATE) }
-    if x.ns != .Html { return t.foreign_boundary(x) }
+    if x.ns != .Html { return tb_foreign_boundary(t, x) }
     if (atom_flags(x.name) & F_SCOPE) != 0 { return true }
     (scope == .ListItem && (x.name == N_OL || x.name == N_UL)) || (scope == .Button && x.name == N_BUTTON)
 }
 
 /// Is an HTML element named `name` in the given scope?
-pub fn Tree.has_in(t: Tree, name: u32, scope: Scope) -> bool {
+priv fn tb_has_in(t: Tree, name: u32, scope: Scope) -> bool {
     let i = t.b.open.len()
     while i > 0 {
         i -= 1
-        let x = t.d.node(t.b.open[i])
+        let x = dm_node(t.d, t.b.open[i])
         if x.ns == .Html && x.name == name { return true }
-        if t.bounds(x, scope) { break }
+        if tb_bounds(t, x, scope) { break }
     }
     false
 }
 
-pub fn Tree.node_in_scope(t: Tree, n: u32) -> bool {
+priv fn tb_node_in_scope(t: Tree, n: u32) -> bool {
     let i = t.b.open.len()
     while i > 0 {
         i -= 1
         let e = t.b.open[i]
         if e == n { return true }
-        if t.bounds(t.d.node(e), .Default) { break }
+        if tb_bounds(t, dm_node(t.d, e), .Default) { break }
     }
     false
 }
 
-pub fn Tree.has_heading_in_scope(t: Tree) -> bool {
+priv fn tb_has_heading_in_scope(t: Tree) -> bool {
     let i = t.b.open.len()
     while i > 0 {
         i -= 1
-        let x = t.d.node(t.b.open[i])
+        let x = dm_node(t.d, t.b.open[i])
         if x.ns == .Html && (atom_flags(x.name) & F_HEADING) != 0 { return true }
-        if t.bounds(x, .Default) { break }
+        if tb_bounds(t, x, .Default) { break }
     }
     false
 }
 
-pub fn Tree.has_p(t: Tree) -> bool {
-    t.b.open_p != 0 && t.has_in(N_P, .Button)
+priv fn tb_has_p(t: Tree) -> bool {
+    t.b.open_p != 0 && tb_has_in(t, N_P, .Button)
 }
 
 // ---- stack ----
 
-pub fn Tree.push_open(mut t: Tree, n: u32) {
-    if t.is(n, N_P) { t.b.open_p += 1 }
+priv fn tb_push_open(mut t: Tree, n: u32) {
+    if tb_is(t, n, N_P) { t.b.open_p += 1 }
     t.b.open.push(n)
 }
 
-pub fn Tree.pop(mut t: Tree) -> u32 {
+priv fn tb_pop(mut t: Tree) -> u32 {
     let len = t.b.open.len()
     if len == 0 { return 0 }
     let n = t.b.open[len - 1]
     t.b.open.truncate(len - 1)
-    if t.is(n, N_P) { t.b.open_p -= 1 }
+    if tb_is(t, n, N_P) { t.b.open_p -= 1 }
     n
 }
 
-pub fn Tree.pop_until(mut t: Tree, name: u32) {
+priv fn tb_pop_until(mut t: Tree, name: u32) {
     loop {
-        let n = t.pop()
-        if n == 0 || t.is(n, name) { break }
+        let n = tb_pop(mut t)
+        if n == 0 || tb_is(t, n, name) { break }
     }
 }
 
-pub fn Tree.pop_until_node(mut t: Tree, target: u32) {
+priv fn tb_pop_until_node(mut t: Tree, target: u32) {
     loop {
-        let n = t.pop()
+        let n = tb_pop(mut t)
         if n == 0 || n == target { break }
     }
 }
 
-pub fn Tree.stack_index(t: Tree, n: u32) -> u64 {
+priv fn tb_stack_index(t: Tree, n: u32) -> u64 {
     let i = t.b.open.len()
     while i > 0 {
         i -= 1
@@ -218,123 +218,123 @@ pub fn Tree.stack_index(t: Tree, n: u32) -> u64 {
     NEED
 }
 
-pub fn Tree.stack_remove(mut t: Tree, n: u32) {
-    let at = t.stack_index(n)
+priv fn tb_stack_remove(mut t: Tree, n: u32) {
+    let at = tb_stack_index(t, n)
     if at == NEED { return }
-    if t.is(n, N_P) { t.b.open_p -= 1 }
+    if tb_is(t, n, N_P) { t.b.open_p -= 1 }
     for i in at + 1..t.b.open.len() {
         t.b.open[i - 1] = t.b.open[i]
     }
     t.b.open.truncate(t.b.open.len() - 1)
 }
 
-pub fn Tree.has_template(t: Tree) -> bool {
+priv fn tb_has_template(t: Tree) -> bool {
     for i in 0..t.b.open.len() {
-        if t.is(t.b.open[i], N_TEMPLATE) { return true }
+        if tb_is(t, t.b.open[i], N_TEMPLATE) { return true }
     }
     false
 }
 
-pub fn Tree.parsing_template(t: Tree) -> bool {
-    (t.b.context != 0 && t.is(t.b.context, N_TEMPLATE)) || t.has_template()
+priv fn tb_parsing_template(t: Tree) -> bool {
+    (t.b.context != 0 && tb_is(t, t.b.context, N_TEMPLATE)) || tb_has_template(t)
 }
 
-pub fn Tree.implied(mut t: Tree, except: u32) {
+priv fn tb_implied(mut t: Tree, except: u32) {
     loop {
-        let c = t.current()
-        if c == 0 || (t.flags(c) & F_IMPLIED) == 0 || t.d.node(c).name == except { break }
-        let _ = t.pop()
+        let c = tb_current(t)
+        if c == 0 || (tb_flags(t, c) & F_IMPLIED) == 0 || dm_node(t.d, c).name == except { break }
+        let _ = tb_pop(mut t)
     }
 }
 
-pub fn Tree.implied_thoroughly(mut t: Tree) {
+priv fn tb_implied_thoroughly(mut t: Tree) {
     loop {
-        let c = t.current()
-        if c == 0 || (t.flags(c) & F_THOROUGH) == 0 { break }
-        let _ = t.pop()
+        let c = tb_current(t)
+        if c == 0 || (tb_flags(t, c) & F_THOROUGH) == 0 { break }
+        let _ = tb_pop(mut t)
     }
 }
 
 // ---- insertion ----
 
 /// Where the next node goes: `(parent, before)`, `before == 0` meaning append.
-pub fn Tree.place(t: Tree, override: u32) -> (u32, u32) {
-    let target = if override != 0 { override } else { t.current() }
+priv fn tb_place(t: Tree, override: u32) -> (u32, u32) {
+    let target = if override != 0 { override } else { tb_current(t) }
     if target == 0 { return (DOC, 0) }
-    let x = t.d.node(target)
+    let x = dm_node(t.d, target)
     if t.b.foster && x.ns == .Html && (x.name == N_TABLE || x.name == N_TBODY || x.name == N_TFOOT || x.name == N_THEAD || x.name == N_TR) {
         let i = t.b.open.len()
         while i > 0 {
             i -= 1
             let e = t.b.open[i]
-            if t.is(e, N_TEMPLATE) { return (t.d.template_contents(e), 0) }
-            if t.is(e, N_TABLE) {
+            if tb_is(t, e, N_TEMPLATE) { return (t.d.template_contents(e), 0) }
+            if tb_is(t, e, N_TABLE) {
                 let parent = t.d.parent(e)
                 if parent != 0 { return (parent, e) }
-                return (t.inside(t.b.open[i - 1]), 0)
+                return (tb_inside(t, t.b.open[i - 1]), 0)
             }
         }
         return (t.b.open[0], 0)
     }
-    (t.inside(target), 0)
+    (tb_inside(t, target), 0)
 }
 
 /// Template elements take children in their contents fragment.
 @inline
-pub fn Tree.inside(t: Tree, n: u32) -> u32 {
-    let x = t.d.node(n)
+priv fn tb_inside(t: Tree, n: u32) -> u32 {
+    let x = dm_node(t.d, n)
     if x.extra != 0 && x.kind == .Element { x.extra } else { n }
 }
 
-pub fn Tree.attach(mut t: Tree, parent: u32, before: u32, child: u32) {
+priv fn tb_attach(mut t: Tree, parent: u32, before: u32, child: u32) {
     if parent == DOC && t.d.kind(child) == .Element && t.d.document_element() != 0 { return }
-    t.d.link(parent, child, before)
+    dm_link(mut t.d, parent, child, before)
 }
 
-pub fn Tree.insert_node(mut t: Tree, n: u32) {
+priv fn tb_insert_node(mut t: Tree, n: u32) {
     // here rather than at the token sites, so reconstructed and implied elements obey it too
-    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = t.pop() }
-    let (parent, before) = t.place(0)
-    t.attach(parent, before, n)
-    t.push_open(n)
+    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = tb_pop(mut t) }
+    let (parent, before) = tb_place(t, 0)
+    tb_attach(mut t, parent, before, n)
+    tb_push_open(mut t, n)
 }
 
 /// Insert an element for the current start tag token under another name or namespace.
-pub fn Tree.insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
-    let n = t.d.new_element(name, ns, t.tok.attr_at, t.tok.attr_len)
-    t.insert_node(n)
+priv fn tb_insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
+    let n = dm_new_element(mut t.d, name, ns, t.tok.attr_at, t.tok.attr_len)
+    tb_insert_node(mut t, n)
     n
 }
 
-pub fn Tree.insert_token(mut t: Tree) -> u32 {
-    t.insert_as(t.tok.name, .Html)
+priv fn tb_insert_token(mut t: Tree) -> u32 {
+    tb_insert_as(mut t, t.tok.name, .Html)
 }
 
 /// Insert an element the markup did not spell out.
-pub fn Tree.insert_implied(mut t: Tree, name: u32) -> u32 {
-    let n = t.d.new_element(name, .Html, 0, 0)
-    t.insert_node(n)
+priv fn tb_insert_implied(mut t: Tree, name: u32) -> u32 {
+    let n = dm_new_element(mut t.d, name, .Html, 0, 0)
+    tb_insert_node(mut t, n)
     n
 }
 
 /// A void element: inserted and popped at once.
-pub fn Tree.insert_void(mut t: Tree) {
-    let n = t.d.new_element(t.tok.name, .Html, t.tok.attr_at, t.tok.attr_len)
-    let (parent, before) = t.place(0)
-    t.attach(parent, before, n)
+priv fn tb_insert_void(mut t: Tree) {
+    let n = dm_new_element(mut t.d, t.tok.name, .Html, t.tok.attr_at, t.tok.attr_len)
+    let (parent, before) = tb_place(t, 0)
+    tb_attach(mut t, parent, before, n)
 }
 
-pub fn Tree.insert_text(mut t: Tree, s: Str) {
+priv fn tb_insert_text(mut t: Tree, s: Str) {
     if s.len == 0 { return }
-    let (parent, before) = t.place(0)
+    let (parent, before) = tb_place(t, 0)
     if parent == DOC { return }
     let prev = if before != 0 { t.d.prev_sibling(before) } else { t.d.last_child(parent) }
     if prev != 0 && t.d.kind(prev) == .Text {
         t.d.extend_text(prev, s)
         return
     }
-    let n = t.d.new_data(.Text, 0, s)
-    t.d.link(parent, n, before)
+    let n = dm_new_data(mut t.d, .Text, 0, s)
+    dm_link(mut t.d, parent, n, before)
 }
 
 priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
@@ -395,16 +395,16 @@ priv fn Document.append_aux(mut d: Document, s: Str) {
 }
 
 /// Insert the current comment or PI token under `parent` (0: the usual place).
-pub fn Tree.insert_misc(mut t: Tree, k: Kind, parent: u32) {
+priv fn tb_insert_misc(mut t: Tree, k: Kind, parent: u32) {
     let kind: NodeKind = if k == .Pi { .Pi } else { .Comment }
     let name = if k == .Pi { t.tok.name } else { 0 }
-    let n = t.d.new_data(kind, name, t.tok.data)
+    let n = dm_new_data(mut t.d, kind, name, t.tok.data)
     if parent != 0 {
-        t.d.link(parent, n, 0)
+        dm_link(mut t.d, parent, n, 0)
         return
     }
-    let (p, before) = t.place(0)
-    t.d.link(p, n, before)
+    let (p, before) = tb_place(t, 0)
+    dm_link(mut t.d, p, n, before)
 }
 
 // ---- active formatting elements ----
@@ -412,19 +412,19 @@ pub fn Tree.insert_misc(mut t: Tree, k: Kind, parent: u32) {
 /// Ceiling on the whole list, markers included: the lookups that walk it stay constant.
 priv const MAX_LIST: u64 = 512
 
-pub fn Tree.marker(mut t: Tree) {
-    if t.b.max_formatting != 0 && t.b.afe.len() >= MAX_LIST { t.afe_remove_at(0) }
+priv fn tb_marker(mut t: Tree) {
+    if t.b.max_formatting != 0 && t.b.afe.len() >= MAX_LIST { tb_afe_remove_at(mut t, 0) }
     t.b.afe.push(0)
 }
 
-pub fn Tree.afe_remove_at(mut t: Tree, at: u64) {
+priv fn tb_afe_remove_at(mut t: Tree, at: u64) {
     for i in at + 1..t.b.afe.len() {
         t.b.afe[i - 1] = t.b.afe[i]
     }
     t.b.afe.truncate(t.b.afe.len() - 1)
 }
 
-pub fn Tree.afe_insert(mut t: Tree, at: u64, n: u32) {
+priv fn tb_afe_insert(mut t: Tree, at: u64, n: u32) {
     t.b.afe.push(n)
     let i = t.b.afe.len() - 1
     while i > at {
@@ -434,7 +434,7 @@ pub fn Tree.afe_insert(mut t: Tree, at: u64, n: u32) {
     t.b.afe[at] = n
 }
 
-pub fn Tree.afe_index(t: Tree, n: u32) -> u64 {
+priv fn tb_afe_index(t: Tree, n: u32) -> u64 {
     let i = t.b.afe.len()
     while i > 0 {
         i -= 1
@@ -443,17 +443,17 @@ pub fn Tree.afe_index(t: Tree, n: u32) -> u64 {
     NEED
 }
 
-pub fn Tree.same_element(t: Tree, a: u32, b: u32) -> bool {
-    let x = t.d.node(a)
-    let y = t.d.node(b)
+priv fn tb_same_element(t: Tree, a: u32, b: u32) -> bool {
+    let x = dm_node(t.d, a)
+    let y = dm_node(t.d, b)
     if x.name != y.name || x.ns != y.ns || x.b != y.b { return false }
     let at = x.a.to_u64()
     for k in at..at + x.b.to_u64() {
         let name = t.d.st.attrs[k].name
-        let j = t.d.find_attr(b, name)
+        let j = dm_find_attr(t.d, b, name)
         if j == NEED { return false }
-        let u = t.d.attr_value(k)
-        let v = t.d.attr_value(j)
+        let u = dm_attr_value(t.d, k)
+        let v = dm_attr_value(t.d, j)
         if u.len != v.len { return false }
         for i in 0..u.len {
             if u[i] != v[i] { return false }
@@ -463,7 +463,7 @@ pub fn Tree.same_element(t: Tree, a: u32, b: u32) -> bool {
 }
 
 /// Push with the Noah's Ark clause: at most three alike since the last marker.
-pub fn Tree.push_formatting(mut t: Tree, n: u32) {
+priv fn tb_push_formatting(mut t: Tree, n: u32) {
     let alike: u64 = 0
     let earliest: u64 = 0
     let i = t.b.afe.len()
@@ -475,58 +475,58 @@ pub fn Tree.push_formatting(mut t: Tree, n: u32) {
         if e == 0 { break }
         since += 1
         oldest = i
-        if t.same_element(e, n) {
+        if tb_same_element(t, e, n) {
             alike += 1
             earliest = i
         }
     }
     let cap = t.b.max_formatting
     if alike >= 3 {
-        t.afe_remove_at(earliest)
+        tb_afe_remove_at(mut t, earliest)
     } else if cap != 0 && since >= cap {
-        t.afe_remove_at(oldest)
+        tb_afe_remove_at(mut t, oldest)
     } else if cap != 0 && t.b.afe.len() >= MAX_LIST {
-        t.afe_remove_at(0)
+        tb_afe_remove_at(mut t, 0)
     }
     t.b.afe.push(n)
 }
 
 /// A second element for the token that made `n`.
-pub fn Tree.clone_element(mut t: Tree, n: u32) -> u32 {
-    let x = t.d.node(n)
+priv fn tb_clone_element(mut t: Tree, n: u32) -> u32 {
+    let x = dm_node(t.d, n)
     t.d.nodes[n.to_u64()].shared = true
-    let c = t.d.new_element(x.name, x.ns, x.a, x.b)
+    let c = dm_new_element(mut t.d, x.name, x.ns, x.a, x.b)
     t.d.nodes[c.to_u64()].shared = true
     c
 }
 
-pub fn Tree.reconstruct(mut t: Tree) {
+priv fn tb_reconstruct(mut t: Tree) {
     let len = t.b.afe.len()
     if len == 0 { return }
     let last = t.b.afe[len - 1]
-    if last == 0 || t.stack_index(last) != NEED { return }
+    if last == 0 || tb_stack_index(t, last) != NEED { return }
     let i = len - 1
     while i > 0 {
         let e = t.b.afe[i - 1]
-        if e == 0 || t.stack_index(e) != NEED { break }
+        if e == 0 || tb_stack_index(t, e) != NEED { break }
         i -= 1
     }
     // Each rebuild costs a node per open formatting element, so markup that keeps closing
     // over them grows the document quadratically. Past the budget, forget them instead.
     t.b.rebuilt += len - i
     if t.b.max_formatting != 0 && t.b.rebuilt > 4096 + t.d.src.len() / 4 {
-        t.clear_to_marker()
+        tb_clear_to_marker(mut t)
         return
     }
     while i < len {
-        let n = t.clone_element(t.b.afe[i])
-        t.insert_node(n)
+        let n = tb_clone_element(mut t, t.b.afe[i])
+        tb_insert_node(mut t, n)
         t.b.afe[i] = n
         i += 1
     }
 }
 
-pub fn Tree.clear_to_marker(mut t: Tree) {
+priv fn tb_clear_to_marker(mut t: Tree) {
     loop {
         let len = t.b.afe.len()
         if len == 0 { break }
@@ -537,49 +537,49 @@ pub fn Tree.clear_to_marker(mut t: Tree) {
 }
 
 /// The last formatting element named `name` after the last marker, or 0.
-pub fn Tree.formatting(t: Tree, name: u32) -> u32 {
+priv fn tb_formatting(t: Tree, name: u32) -> u32 {
     let i = t.b.afe.len()
     while i > 0 {
         i -= 1
         let e = t.b.afe[i]
         if e == 0 { break }
-        if t.is(e, name) { return e }
+        if tb_is(t, e, name) { return e }
     }
     0
 }
 
 /// The adoption agency algorithm. `false` means "handle as any other end tag".
-pub fn Tree.adopt(mut t: Tree, subject: u32) -> bool {
-    let cur = t.current()
-    if cur != 0 && t.is(cur, subject) && t.afe_index(cur) == NEED {
-        let _ = t.pop()
+priv fn tb_adopt(mut t: Tree, subject: u32) -> bool {
+    let cur = tb_current(t)
+    if cur != 0 && tb_is(t, cur, subject) && tb_afe_index(t, cur) == NEED {
+        let _ = tb_pop(mut t)
         return true
     }
     for _ in 0..8 {
-        let fe = t.formatting(subject)
+        let fe = tb_formatting(t, subject)
         if fe == 0 { return false }
-        let fe_at = t.stack_index(fe)
+        let fe_at = tb_stack_index(t, fe)
         if fe_at == NEED {
-            t.afe_remove_at(t.afe_index(fe))
+            tb_afe_remove_at(mut t, tb_afe_index(t, fe))
             return true
         }
-        if !t.node_in_scope(fe) { return true }
+        if !tb_node_in_scope(t, fe) { return true }
         let furthest: u32 = 0
         let fur_at: u64 = 0
         for i in fe_at + 1..t.b.open.len() {
-            if t.special(t.b.open[i]) {
+            if tb_special(t, t.b.open[i]) {
                 furthest = t.b.open[i]
                 fur_at = i
                 break
             }
         }
         if furthest == 0 {
-            t.pop_until_node(fe)
-            t.afe_remove_at(t.afe_index(fe))
+            tb_pop_until_node(mut t, fe)
+            tb_afe_remove_at(mut t, tb_afe_index(t, fe))
             return true
         }
         let ancestor = t.b.open[fe_at - 1]
-        let bookmark = t.afe_index(fe)
+        let bookmark = tb_afe_index(t, fe)
         let node_at = fur_at
         let last = furthest
         let inner: u64 = 0
@@ -588,41 +588,41 @@ pub fn Tree.adopt(mut t: Tree, subject: u32) -> bool {
             node_at -= 1
             let node = t.b.open[node_at]
             if node == fe { break }
-            let in_list = t.afe_index(node)
+            let in_list = tb_afe_index(t, node)
             if inner > 3 && in_list != NEED {
                 if in_list < bookmark { bookmark -= 1 }
-                t.afe_remove_at(in_list)
+                tb_afe_remove_at(mut t, in_list)
                 in_list = NEED
             }
             if in_list == NEED {
-                t.stack_remove(node)
+                tb_stack_remove(mut t, node)
                 continue
             }
-            let fresh = t.clone_element(node)
+            let fresh = tb_clone_element(mut t, node)
             t.b.afe[in_list] = fresh
             t.b.open[node_at] = fresh
             if last == furthest { bookmark = in_list + 1 }
             t.d.remove(last)
-            t.d.link(t.inside(fresh), last, 0)
+            dm_link(mut t.d, tb_inside(t, fresh), last, 0)
             last = fresh
         }
         t.d.remove(last)
-        let (parent, before) = t.place(ancestor)
-        t.attach(parent, before, last)
-        let fresh = t.clone_element(fe)
+        let (parent, before) = tb_place(t, ancestor)
+        tb_attach(mut t, parent, before, last)
+        let fresh = tb_clone_element(mut t, fe)
         loop {
-            let c = t.d.first_child(t.inside(furthest))
+            let c = t.d.first_child(tb_inside(t, furthest))
             if c == 0 { break }
             t.d.remove(c)
-            t.d.link(fresh, c, 0)
+            dm_link(mut t.d, fresh, c, 0)
         }
-        t.d.link(t.inside(furthest), fresh, 0)
-        let old = t.afe_index(fe)
+        dm_link(mut t.d, tb_inside(t, furthest), fresh, 0)
+        let old = tb_afe_index(t, fe)
         if old < bookmark { bookmark -= 1 }
-        t.afe_remove_at(old)
-        t.afe_insert(bookmark, fresh)
-        t.stack_remove(fe)
-        let below = t.stack_index(furthest) + 1
+        tb_afe_remove_at(mut t, old)
+        tb_afe_insert(mut t, bookmark, fresh)
+        tb_stack_remove(mut t, fe)
+        let below = tb_stack_index(t, furthest) + 1
         t.b.open.push(fresh)
         let i = t.b.open.len() - 1
         while i > below {
@@ -636,25 +636,25 @@ pub fn Tree.adopt(mut t: Tree, subject: u32) -> bool {
 
 // ---- shared steps ----
 
-pub fn Tree.close_p(mut t: Tree) {
-    t.implied(N_P)
-    t.pop_until(N_P)
+priv fn tb_close_p(mut t: Tree) {
+    tb_implied(mut t, N_P)
+    tb_pop_until(mut t, N_P)
 }
 
-pub fn Tree.raw_element(mut t: Tree, state: TextState) {
-    let _ = t.insert_token()
+priv fn tb_raw_element(mut t: Tree, state: TextState) {
+    let _ = tb_insert_token(mut t)
     t.tok.state = state
     t.b.orig = t.b.mode
     t.b.mode = .Text
 }
 
-pub fn Tree.reset_mode(mut t: Tree) {
+priv fn tb_reset_mode(mut t: Tree) {
     let i = t.b.open.len()
     while i > 0 {
         i -= 1
         let last = i == 0
         let n = if last && t.b.context != 0 { t.b.context } else { t.b.open[i] }
-        let x = t.d.node(n)
+        let x = dm_node(t.d, n)
         if x.ns == .Html {
             match x.name {
                 N_TD | N_TH if !last => {
@@ -682,7 +682,7 @@ pub fn Tree.reset_mode(mut t: Tree) {
                     return
                 }
                 N_TEMPLATE => {
-                    t.b.mode = t.template_mode()
+                    t.b.mode = tb_template_mode(t)
                     return
                 }
                 N_HEAD if !last => {
@@ -708,19 +708,19 @@ pub fn Tree.reset_mode(mut t: Tree) {
     t.b.mode = .InBody
 }
 
-pub fn Tree.template_mode(t: Tree) -> Mode {
+priv fn tb_template_mode(t: Tree) -> Mode {
     let n = t.b.templates.len()
     if n == 0 { .InBody } else { t.b.templates[n - 1] }
 }
 
-pub fn Tree.pop_template_mode(mut t: Tree) {
+priv fn tb_pop_template_mode(mut t: Tree) {
     let n = t.b.templates.len()
     if n != 0 { t.b.templates.truncate(n - 1) }
 }
 
 /// Number of leading whitespace bytes in the current text token.
-pub fn Tree.leading_ws(t: Tree) -> u32 {
-    let s = t.d.str_view(t.tok.data)
+priv fn tb_leading_ws(t: Tree) -> u32 {
+    let s = dm_str_view(t.d, t.tok.data)
     let i: u64 = 0
     while i < s.len && is_ws(s[i]) {
         i += 1
@@ -729,8 +729,8 @@ pub fn Tree.leading_ws(t: Tree) -> u32 {
 }
 
 /// Split the current text token into its leading whitespace (returned) and the rest (kept).
-pub fn Tree.take_ws(mut t: Tree) -> Str {
-    let n = t.leading_ws()
+priv fn tb_take_ws(mut t: Tree) -> Str {
+    let n = tb_leading_ws(t)
     let ws = Str { off: t.tok.data.off, len: n }
     t.tok.data = Str { off: t.tok.data.off + n, len: t.tok.data.len - n }
     ws

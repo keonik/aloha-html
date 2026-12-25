@@ -324,18 +324,19 @@ priv fn numeric_ref(src: [u8], at: u64, eof: bool, mut out: Vec<u8>) -> u64 {
 }
 
 /// Produce the next token. Its payload is left in `t`.
-pub fn Tokenizer.next(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+@inline(always)
+priv fn tk_next(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     loop {
         let start = t.pos
         let mark_aux = st.aux.len()
         let mark_attrs = st.attrs.len()
         let k = match t.state {
-            .Data => t.data_token(src, mut st),
-            .Rcdata => t.raw_token(src, mut st, true),
-            .Rawtext => t.raw_token(src, mut st, false),
-            .Script => t.script_token(src, mut st),
-            .Plaintext => t.plaintext_token(src, mut st),
-            .Cdata => t.cdata_token(src, mut st),
+            .Data => tk_data_token(mut t, src, mut st),
+            .Rcdata => tk_raw_token(mut t, src, mut st, true),
+            .Rawtext => tk_raw_token(mut t, src, mut st, false),
+            .Script => tk_script_token(mut t, src, mut st),
+            .Plaintext => tk_plaintext_token(mut t, src, mut st),
+            .Cdata => tk_cdata_token(mut t, src, mut st),
         }
         match k {
             .Skip => {}
@@ -350,14 +351,15 @@ pub fn Tokenizer.next(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     }
 }
 
-pub fn Tokenizer.end_kind(t: Tokenizer) -> Kind {
+priv fn tk_end_kind(t: Tokenizer) -> Kind {
     if t.eof { .Eof } else { .More }
 }
 
-pub fn Tokenizer.data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+@inline(always)
+priv fn tk_data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     let n = src.len
     let start = t.pos
-    if start >= n { return t.end_kind() }
+    if start >= n { return tk_end_kind(t) }
     let c = src[start]
     if c == 0 {
         t.pos = start + 1
@@ -369,32 +371,32 @@ pub fn Tokenizer.data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind 
             if !t.eof { return .More }
         } else {
             let d = src[start + 1]
-            if is_alpha(d) { return t.tag(src, mut st, start + 1, false) }
-            if d == '!' { return t.declaration(src, mut st, start + 2) }
+            if is_alpha(d) { return tk_tag(mut t, src, mut st, start + 1, false) }
+            if d == '!' { return tk_declaration(mut t, src, mut st, start + 2) }
             if d == '?' {
-                return if t.pi { t.instruction(src, mut st, start + 2) } else { t.bogus(src, mut st, start + 1) }
+                return if t.pi { tk_instruction(mut t, src, mut st, start + 2) } else { tk_bogus(mut t, src, mut st, start + 1) }
             }
             if d == '/' {
                 if start + 2 >= n {
                     if !t.eof { return .More }
                 } else {
                     let e = src[start + 2]
-                    if is_alpha(e) { return t.tag(src, mut st, start + 2, true) }
+                    if is_alpha(e) { return tk_tag(mut t, src, mut st, start + 2, true) }
                     if e == '>' {
                         t.pos = start + 3
                         return .Skip
                     }
-                    return t.bogus(src, mut st, start + 2)
+                    return tk_bogus(mut t, src, mut st, start + 2)
                 }
             }
         }
         i = start + 1
     }
-    t.text_run(src, mut st, start, i)
+    tk_text_run(mut t, src, mut st, start, i)
 }
 
 /// Character data from `start`; `i` is where scanning resumes.
-pub fn Tokenizer.text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resume: u64) -> Kind {
+priv fn tk_text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resume: u64) -> Kind {
     let i = resume
     let n = src.len
     let at = st.aux.len()
@@ -457,20 +459,21 @@ pub fn Tokenizer.text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64
 }
 
 /// A tag cut off by the end of input is dropped.
-pub fn Tokenizer.cut_off(mut t: Tokenizer, src: [u8]) -> Kind {
+priv fn tk_cut_off(mut t: Tokenizer, src: [u8]) -> Kind {
     if !t.eof { return .More }
     t.pos = src.len
     .Eof
 }
 
 /// Intern a name that needs lower-casing or NUL replacement first.
-pub fn Tokenizer.intern_folded(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64) -> u32 {
+priv fn tk_intern_folded(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64) -> u32 {
     t.scratch.clear()
     push_clean(mut t.scratch, src, from, to, true)
-    st.names.intern(t.scratch.view_of())
+    nm_intern(mut st.names, t.scratch.view_of())
 }
 
-pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: bool) -> Kind {
+@inline(always)
+priv fn tk_tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: bool) -> Kind {
     let n = src.len
     let i = from
     let plain = true
@@ -485,19 +488,19 @@ pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, clos
         hash = hash_step(hash, c)
         i += 1
     }
-    if i >= n { return t.cut_off(src) }
-    let name = if plain { st.names.intern_hashed(src[from..i], hash) } else { t.intern_folded(src, mut st, from, i) }
+    if i >= n { return tk_cut_off(mut t, src) }
+    let name = if plain { nm_intern_hashed(mut st.names, src[from..i], hash) } else { tk_intern_folded(mut t, src, mut st, from, i) }
     let first = st.attrs.len()
     let self_closing = false
     loop {
         while i < n && is_ws(src[i]) {
             i += 1
         }
-        if i >= n { return t.cut_off(src) }
+        if i >= n { return tk_cut_off(mut t, src) }
         let c = src[i]
         if c == '>' { break }
         if c == '/' {
-            if i + 1 >= n { return t.cut_off(src) }
+            if i + 1 >= n { return tk_cut_off(mut t, src) }
             i += 1
             if src[i] == '>' {
                 self_closing = true
@@ -519,30 +522,30 @@ pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, clos
             h = hash_step(h, c)
             i += 1
         }
-        if i >= n { return t.cut_off(src) }
-        let attr_name = if simple { st.names.intern_hashed(src[a..i], h) } else { t.intern_folded(src, mut st, a, i) }
+        if i >= n { return tk_cut_off(mut t, src) }
+        let attr_name = if simple { nm_intern_hashed(mut st.names, src[a..i], h) } else { tk_intern_folded(mut t, src, mut st, a, i) }
         while i < n && is_ws(src[i]) {
             i += 1
         }
-        if i >= n { return t.cut_off(src) }
+        if i >= n { return tk_cut_off(mut t, src) }
         let value = Str {}
         if src[i] == '=' {
             i += 1
             while i < n && is_ws(src[i]) {
                 i += 1
             }
-            if i >= n { return t.cut_off(src) }
+            if i >= n { return tk_cut_off(mut t, src) }
             let q = src[i]
             if q == '"' || q == '\'' {
                 i += 1
-                i = t.quoted_value(src, mut st, i, q, mut value)
-                if i == NEED { return t.cut_off(src) }
+                i = tk_quoted_value(t, src, mut st, i, q, mut value)
+                if i == NEED { return tk_cut_off(mut t, src) }
             } else if q != '>' {
-                i = t.bare_value(src, mut st, i, mut value)
-                if i == NEED { return t.cut_off(src) }
+                i = tk_bare_value(t, src, mut st, i, mut value)
+                if i == NEED { return tk_cut_off(mut t, src) }
             }
         }
-        if !t.duplicate(st, first, attr_name) {
+        if !tk_duplicate(mut t, st, first, attr_name) {
             st.attrs.push(Attr { name: attr_name, off: value.off, len: value.len })
         }
     }
@@ -562,7 +565,7 @@ pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, clos
 }
 
 /// Is `name` already among this tag's attributes? Switches to a set for very wide tags.
-pub fn Tokenizer.duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool {
+priv fn tk_duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool {
     let count = st.attrs.len() - first
     if count < 32 {
         for k in first..st.attrs.len() {
@@ -582,7 +585,7 @@ pub fn Tokenizer.duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -
 }
 
 /// A quoted attribute value starting at `i`; answers the index after the closing quote.
-pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
+priv fn tk_quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
     let n = src.len
     let j = scan3(src, i, q, '&', 0)
     if j >= n { return NEED }
@@ -618,7 +621,7 @@ pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q:
 }
 
 /// An unquoted value; answers the index of the terminating byte.
-pub fn Tokenizer.bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value: Str) -> u64 {
+priv fn tk_bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value: Str) -> u64 {
     let n = src.len
     let j = i
     while j < n {
@@ -659,43 +662,43 @@ pub fn Tokenizer.bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut 
 }
 
 /// Everything after `<!`.
-pub fn Tokenizer.declaration(mut t: Tokenizer, src: [u8], mut st: Store, i: u64) -> Kind {
-    if starts_ci(src, i, "--") { return t.comment(src, mut st, i + 2) }
-    if starts_ci(src, i, "doctype") { return t.doctype(src, mut st, i + 7) }
+priv fn tk_declaration(mut t: Tokenizer, src: [u8], mut st: Store, i: u64) -> Kind {
+    if starts_ci(src, i, "--") { return tk_comment(mut t, src, mut st, i + 2) }
+    if starts_ci(src, i, "doctype") { return tk_doctype(mut t, src, mut st, i + 7) }
     if starts_ci(src, i, "[cdata[") && src[i + 1] == 'C' && src[i + 2] == 'D' && src[i + 3] == 'A' && src[i + 4] == 'T' && src[i + 5] == 'A' && t.allow_cdata {
         t.pos = i + 7
         t.state = .Cdata
         return .Skip
     }
     if !t.eof && (partial_ci(src, i, "--") || partial_ci(src, i, "doctype") || partial_ci(src, i, "[cdata[")) { return .More }
-    t.bogus(src, mut st, i)
+    tk_bogus(mut t, src, mut st, i)
 }
 
-pub fn Tokenizer.comment_done(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64, next: u64) -> Kind {
+priv fn tk_comment_done(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64, next: u64) -> Kind {
     t.data = clean_str(mut st, src, from, to)
     t.pos = next
     .Comment
 }
 
-pub fn Tokenizer.bogus(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+priv fn tk_bogus(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let j = std.bytes.find_byte(src, from, src.len, '>')
     if j >= src.len {
         if !t.eof { return .More }
-        return t.comment_done(src, mut st, from, src.len, src.len)
+        return tk_comment_done(mut t, src, mut st, from, src.len, src.len)
     }
-    t.comment_done(src, mut st, from, j, j + 1)
+    tk_comment_done(mut t, src, mut st, from, j, j + 1)
 }
 
-pub fn Tokenizer.comment(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+priv fn tk_comment(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let n = src.len
-    if from < n && src[from] == '>' { return t.comment_done(src, mut st, from, from, from + 1) }
-    if from + 1 < n && src[from] == '-' && src[from + 1] == '>' { return t.comment_done(src, mut st, from, from, from + 2) }
+    if from < n && src[from] == '>' { return tk_comment_done(mut t, src, mut st, from, from, from + 1) }
+    if from + 1 < n && src[from] == '-' && src[from + 1] == '>' { return tk_comment_done(mut t, src, mut st, from, from, from + 2) }
     let i = from
     while i < n {
         let j = std.bytes.find_byte(src, i, n, '>')
         if j >= n { break }
-        if j >= from + 2 && src[j - 1] == '-' && src[j - 2] == '-' { return t.comment_done(src, mut st, from, j - 2, j + 1) }
-        if j >= from + 3 && src[j - 1] == '!' && src[j - 2] == '-' && src[j - 3] == '-' { return t.comment_done(src, mut st, from, j - 3, j + 1) }
+        if j >= from + 2 && src[j - 1] == '-' && src[j - 2] == '-' { return tk_comment_done(mut t, src, mut st, from, j - 2, j + 1) }
+        if j >= from + 3 && src[j - 1] == '!' && src[j - 2] == '-' && src[j - 3] == '-' { return tk_comment_done(mut t, src, mut st, from, j - 3, j + 1) }
         i = j + 1
     }
     if !t.eof { return .More }
@@ -707,49 +710,49 @@ pub fn Tokenizer.comment(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) 
     } else if end >= from + 1 && src[end - 1] == '-' {
         end -= 1
     }
-    t.comment_done(src, mut st, from, end, n)
+    tk_comment_done(mut t, src, mut st, from, end, n)
 }
 
 /// Processing instructions: `<?target data?>`.
-pub fn Tokenizer.instruction(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+priv fn tk_instruction(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let n = src.len
-    if from >= n { return t.cut_off(src) }
-    if !is_alpha(src[from]) && src[from] != '_' { return t.bogus(src, mut st, from - 1) }
+    if from >= n { return tk_cut_off(mut t, src) }
+    if !is_alpha(src[from]) && src[from] != '_' { return tk_bogus(mut t, src, mut st, from - 1) }
     let i = from
     while i < n && (is_alnum(src[i]) || src[i] == '-' || src[i] == '_') {
         i += 1
     }
-    if i >= n { return t.cut_off(src) }
+    if i >= n { return tk_cut_off(mut t, src) }
     let c = src[i]
-    if !is_ws(c) && c != '?' && c != '>' { return t.bogus(src, mut st, from - 1) }
+    if !is_ws(c) && c != '?' && c != '>' { return tk_bogus(mut t, src, mut st, from - 1) }
     let len = i - from
     if (len == 3 && starts_ci(src, from, "xml")) || (len == 14 && starts_ci(src, from, "xml-stylesheet")) {
-        return t.bogus(src, mut st, from - 1)
+        return tk_bogus(mut t, src, mut st, from - 1)
     }
-    t.name = st.names.intern(src[from..i])
+    t.name = nm_intern(mut st.names, src[from..i])
     while i < n && is_ws(src[i]) {
         i += 1
     }
     let j = std.bytes.find_byte(src, i, n, '>')
-    if j >= n { return t.cut_off(src) }
+    if j >= n { return tk_cut_off(mut t, src) }
     let end = if j > i && src[j - 1] == '?' { j - 1 } else { j }
     t.data = src_str(i, end)
     t.pos = j + 1
     .Pi
 }
 
-pub fn Tokenizer.plaintext_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+priv fn tk_plaintext_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     let n = src.len
-    if t.pos >= n { return t.end_kind() }
+    if t.pos >= n { return tk_end_kind(t) }
     t.data = clean_str(mut st, src, t.pos, n)
     t.pos = n
     .Text
 }
 
-pub fn Tokenizer.cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+priv fn tk_cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     let n = src.len
     let start = t.pos
-    if start >= n { return t.end_kind() }
+    if start >= n { return tk_end_kind(t) }
     if src[start] == 0 {
         t.pos = start + 1
         return .Null
@@ -775,11 +778,11 @@ pub fn Tokenizer.cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind
 }
 
 /// Is there an end tag for `last_tag` at the `<` at `j`? 1 yes, 0 no, 2 need more input.
-pub fn Tokenizer.end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u8 {
+priv fn tk_end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u8 {
     let n = src.len
     if t.last_tag == 0 { return 0 }
     t.scratch.clear()
-    st.names.push_to(t.last_tag, mut t.scratch)
+    nm_push_to(st.names, t.last_tag, mut t.scratch)
     let len = t.scratch.len()
     let k: u64 = 0
     let want = len + 2
@@ -799,10 +802,10 @@ pub fn Tokenizer.end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u
 }
 
 /// RCDATA (`refs`) and RAWTEXT content.
-pub fn Tokenizer.raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> Kind {
+priv fn tk_raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> Kind {
     let n = src.len
     let start = t.pos
-    if start >= n { return t.end_kind() }
+    if start >= n { return tk_end_kind(t) }
     let at = st.aux.len()
     let copied = false
     let seg = start
@@ -813,14 +816,14 @@ pub fn Tokenizer.raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: boo
         if j >= n { break }
         let c = src[j]
         if c == '<' {
-            let m = t.end_tag_at(src, st, j)
+            let m = tk_end_tag_at(mut t, src, st, j)
             if m == 0 {
                 i = j + 1
                 continue
             }
             if j == start {
                 if m == 2 { return .More }
-                return t.tag(src, mut st, j + 2, true)
+                return tk_tag(mut t, src, mut st, j + 2, true)
             }
             end = j
             break
@@ -867,10 +870,10 @@ priv fn script_word(src: [u8], j: u64, lit: str) -> bool {
 }
 
 /// Script data, including the escaped and double-escaped states.
-pub fn Tokenizer.script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
+priv fn tk_script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     let n = src.len
     let start = t.pos
-    if start >= n { return t.end_kind() }
+    if start >= n { return tk_end_kind(t) }
     let level: u8 = 0
     let floor: u64 = 0
     let i = start
@@ -885,7 +888,7 @@ pub fn Tokenizer.script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kin
             continue
         }
         if level < 2 {
-            let m = t.end_tag_at(src, st, j)
+            let m = tk_end_tag_at(mut t, src, st, j)
             if m == 1 {
                 end = j
                 found = true
@@ -907,7 +910,7 @@ pub fn Tokenizer.script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kin
         }
     }
     if !found && !t.eof { return .More }
-    if end == start { return t.tag(src, mut st, start + 2, true) }
+    if end == start { return tk_tag(mut t, src, mut st, start + 2, true) }
     t.data = clean_str(mut st, src, start, end)
     t.pos = end
     .Text

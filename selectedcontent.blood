@@ -12,7 +12,7 @@ priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
         let c = d.first_child(from)
         while c != 0 {
             let copy = d.copy_node(c)
-            d.link(to, copy, 0)
+            dm_link(mut d, to, copy, 0)
             pending.push((c, copy))
             c = d.next_sibling(c)
         }
@@ -21,10 +21,10 @@ priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
 }
 
 priv fn Document.copy_node(mut d: Document, id: u32) -> u32 {
-    let n = d.node(id)
+    let n = dm_node(d, id)
     let shares = n.kind == .Element
     if shares { d.nodes[id.to_u64()].shared = true }
-    d.alloc(Node {
+    dm_alloc(mut d, Node {
         kind: n.kind,
         ns: n.ns,
         shared: shares,
@@ -36,29 +36,29 @@ priv fn Document.copy_node(mut d: Document, id: u32) -> u32 {
     })
 }
 
-pub fn Document.fill_selectedcontent(mut d: Document) {
+priv fn dm_fill_selectedcontent(mut d: Document) {
     let n = d.first_child(DOC)
     let selects: Vec<u32> = []
     while n != 0 {
-        if d.node(n).kind == .Element && d.node(n).name == N_SELECT { selects.push(n) }
-        n = d.following(n, DOC)
+        if dm_node(d, n).kind == .Element && dm_node(d, n).name == N_SELECT { selects.push(n) }
+        n = dm_following(d, n, DOC)
     }
     for select in selects {
         let chosen: u32 = 0
         let target: u32 = 0
         let c = d.first_child(select)
         while c != 0 {
-            let x = d.node(c)
+            let x = dm_node(d, c)
             if x.kind == .Element && x.name == N_SELECTEDCONTENT && target == 0 { target = c }
-            if x.kind == .Element && x.name == N_OPTION && (chosen == 0 || d.find_attr(c, N_SELECTED) != NEED) { chosen = c }
-            c = d.following(c, select)
+            if x.kind == .Element && x.name == N_OPTION && (chosen == 0 || dm_find_attr(d, c, N_SELECTED) != NEED) { chosen = c }
+            c = dm_following(d, c, select)
         }
         if target == 0 || chosen == 0 || d.is_inclusive_ancestor(target, chosen) { continue }
-        d.detach_children(target)
+        dm_detach_children(mut d, target)
         let child = d.first_child(chosen)
         while child != 0 {
             let copy = d.copy_subtree(child)
-            d.link(target, copy, 0)
+            dm_link(mut d, target, copy, 0)
             child = d.next_sibling(child)
         }
     }

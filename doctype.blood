@@ -1,6 +1,6 @@
 namespace marrow
 
-pub fn Tokenizer.skip_ws(t: Tokenizer, src: [u8], i: u64, end: u64) -> u64 {
+priv fn tk_skip_ws(t: Tokenizer, src: [u8], i: u64, end: u64) -> u64 {
     let k = i
     while k < end && is_ws(src[k]) {
         k += 1
@@ -21,7 +21,7 @@ priv fn doctype_quoted(mut st: Store, src: [u8], i: u64, end: u64, mut out: Str,
 
 /// Everything after `<!DOCTYPE`. Every doctype state ends at the first `>`, so the token is
 /// delimited up front and then picked apart.
-pub fn Tokenizer.doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
+priv fn tk_doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let end = std.bytes.find_byte(src, from, src.len, '>')
     let found = end < src.len
     if !found && !t.eof { return .More }
@@ -31,7 +31,7 @@ pub fn Tokenizer.doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) 
     t.quirks = false
     t.name = 0
     t.pos = if found { end + 1 } else { end }
-    let i = t.skip_ws(src, from, end)
+    let i = tk_skip_ws(t, src, from, end)
     if i >= end {
         t.quirks = true
         return .Doctype
@@ -42,16 +42,16 @@ pub fn Tokenizer.doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) 
     }
     t.scratch.clear()
     push_clean(mut t.scratch, src, a, i, true)
-    t.name = st.names.intern(t.scratch.view_of())
+    t.name = nm_intern(mut st.names, t.scratch.view_of())
     t.has_name = true
-    i = t.skip_ws(src, i, end)
+    i = tk_skip_ws(t, src, i, end)
     if i >= end {
         if !found { t.quirks = true }
         return .Doctype
     }
     let system_only = false
     if starts_ci(src, i, "public") && i + 6 <= end {
-        i = t.skip_ws(src, i + 6, end)
+        i = tk_skip_ws(t, src, i + 6, end)
         if i >= end || (src[i] != '"' && src[i] != '\'') {
             t.quirks = true
             return .Doctype
@@ -65,13 +65,13 @@ pub fn Tokenizer.doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) 
             t.quirks = true
             return .Doctype
         }
-        i = t.skip_ws(src, i, end)
+        i = tk_skip_ws(t, src, i, end)
         if i >= end {
             if !found { t.quirks = true }
             return .Doctype
         }
     } else if starts_ci(src, i, "system") && i + 6 <= end {
-        i = t.skip_ws(src, i + 6, end)
+        i = tk_skip_ws(t, src, i + 6, end)
         system_only = true
     } else {
         t.quirks = true
@@ -91,7 +91,7 @@ pub fn Tokenizer.doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) 
         t.quirks = true
         return .Doctype
     }
-    i = t.skip_ws(src, i, end)
+    i = tk_skip_ws(t, src, i, end)
     if i >= end && !found { t.quirks = true }
     .Doctype
 }

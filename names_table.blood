@@ -73,16 +73,16 @@ priv fn known_atom(s: [u8], h: u64) -> u32 {
 }
 
 /// Only for a table that holds nothing yet.
-pub fn Names.reseed(mut n: Names, seed: u64) {
+priv fn nm_reseed(mut n: Names, seed: u64) {
     n.dynamic = std.SecureMap.with_key(fresh_key(seed))
 }
 
-pub fn Names.find(n: Names, s: [u8]) -> u32 {
-    n.find_hashed(s, name_hash(s))
+priv fn nm_find(n: Names, s: [u8]) -> u32 {
+    nm_find_hashed(n, s, name_hash(s))
 }
 
 /// `h` is `name_hash(s)`, which the tokenizer works out while scanning.
-pub fn Names.find_hashed(n: Names, s: [u8], h: u64) -> u32 {
+priv fn nm_find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     let k = known_atom(s, h)
     if k != 0 { return k }
     let seen = n.recent[h & 63]
@@ -91,26 +91,26 @@ pub fn Names.find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     0
 }
 
-pub fn Names.intern(mut n: Names, s: [u8]) -> u32 {
-    n.intern_hashed(s, name_hash(s))
+priv fn nm_intern(mut n: Names, s: [u8]) -> u32 {
+    nm_intern_hashed(mut n, s, name_hash(s))
 }
 
 @inline
-pub fn Names.intern_hashed(mut n: Names, s: [u8], h: u64) -> u32 {
-    let found = n.find_hashed(s, h)
-    let id = if found != 0 { found } else { n.add(s) }
+priv fn nm_intern_hashed(mut n: Names, s: [u8], h: u64) -> u32 {
+    let found = nm_find_hashed(n, s, h)
+    let id = if found != 0 { found } else { nm_add(mut n, s) }
     if id > KNOWN_COUNT { n.recent[h & 63] = id }
     id
 }
 
-pub fn Names.add(mut n: Names, s: [u8]) -> u32 {
+priv fn nm_add(mut n: Names, s: [u8]) -> u32 {
     let key: Vec<u8> = []
     key.push_bytes(s)
     n.dynamic.put(key, true).to_u32() + 1 + KNOWN_COUNT
 }
 
 /// Append the spelling of atom `id` to `out`.
-pub fn Names.push_to(n: Names, id: u32, mut out: Vec<u8>) {
+priv fn nm_push_to(n: Names, id: u32, mut out: Vec<u8>) {
     if id <= KNOWN_COUNT {
         out.push_str(KNOWN_NAMES[id.to_u64()])
     } else {
@@ -118,7 +118,7 @@ pub fn Names.push_to(n: Names, id: u32, mut out: Vec<u8>) {
     }
 }
 
-pub fn Names.eq_str(n: Names, id: u32, s: str) -> bool {
+priv fn nm_eq_str(n: Names, id: u32, s: str) -> bool {
     if id <= KNOWN_COUNT { return KNOWN_NAMES[id.to_u64()] == s }
     bytes_eq_str(n.dynamic.keys_view()[(id - KNOWN_COUNT - 1).to_u64()], s)
 }

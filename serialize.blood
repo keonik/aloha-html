@@ -33,14 +33,14 @@ priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {
 
 priv fn Document.push_open_tag(d: Document, n: Node, mut out: Vec<u8>) {
     out.push('<')
-    d.st.names.push_to(n.name, mut out)
+    nm_push_to(d.st.names, n.name, mut out)
     let at = n.a.to_u64()
     for k in at..at + n.b.to_u64() {
         let a = d.st.attrs[k]
         out.push(' ')
-        d.st.names.push_to(a.name, mut out)
+        nm_push_to(d.st.names, a.name, mut out)
         out.push_str("=\"")
-        push_escaped(mut out, d.attr_value(k), true)
+        push_escaped(mut out, dm_attr_value(d, k), true)
         out.push('"')
     }
     out.push('>')
@@ -51,25 +51,25 @@ priv fn Document.serializes_void(d: Document, n: Node) -> bool {
 }
 
 priv fn Document.literal_text(d: Document, parent: u32, scripting: bool) -> bool {
-    let p = d.node(parent)
+    let p = dm_node(d, parent)
     if p.kind != .Element || p.ns != .Html { return false }
     (atom_flags(p.name) & F_RAW) != 0 || (scripting && p.name == N_NOSCRIPT)
 }
 
 /// Serialize the descendants of `root` (not `root` itself) into `out`, without recursion.
 priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
-    let scope = d.contents_of(root)
+    let scope = dm_contents_of(d, root)
     let n = d.first_child(scope)
     // templates whose contents we are inside of
     let hosts: Vec<u32> = []
     loop {
         while n != 0 {
-            let x = d.node(n)
+            let x = dm_node(d, n)
             match x.kind {
                 .Element => {
                     d.push_open_tag(x, mut out)
                     if !d.serializes_void(x) {
-                        let inner = d.contents_of(n)
+                        let inner = dm_contents_of(d, n)
                         let c = d.first_child(inner)
                         if c != 0 {
                             if inner != n { hosts.push(n) }
@@ -93,7 +93,7 @@ priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
                 }
                 .Pi => {
                     out.push_str("<?")
-                    d.st.names.push_to(x.name, mut out)
+                    nm_push_to(d.st.names, x.name, mut out)
                     out.push(' ')
                     out.push_bytes(d.data(n))
                     out.push_str("?>")
@@ -128,12 +128,12 @@ priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
 
 priv fn Document.push_close_tag(d: Document, n: u32, mut out: Vec<u8>) {
     out.push_str("</")
-    d.st.names.push_to(d.node(n).name, mut out)
+    nm_push_to(d.st.names, dm_node(d, n).name, mut out)
     out.push('>')
 }
 
 /// The node whose children are `n`'s content: the contents fragment for a template.
-pub fn Document.contents_of(d: Document, n: u32) -> u32 {
+priv fn dm_contents_of(d: Document, n: u32) -> u32 {
     let t = d.template_contents(n)
     if t != 0 { t } else { n }
 }
@@ -147,7 +147,7 @@ pub fn Document.inner_html(d: Document, id: u32) -> str {
 
 /// Append `id` itself and everything under it (`outerHTML`).
 pub fn Document.outer_html_into(d: Document, id: u32, mut out: Vec<u8>) {
-    let x = d.node(id)
+    let x = dm_node(d, id)
     match x.kind {
         .Element => {
             d.push_open_tag(x, mut out)
