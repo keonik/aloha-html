@@ -106,6 +106,8 @@ out.append(arr("KNOWN_NAMES", "str", [f'"{n}"' for n in [""] + names], 8))
 flags = [0] + [sum(1 << b for b, s in enumerate(SETS) if n in s) for n in names]
 out.append(arr("KNOWN_FLAGS", "u16", flags))
 out.append(arr("KNOWN_SLOTS", "u16", table))
+classes = [1 if c in b" \n\t\x0c\r/>" else 2 if c == 0 or 65 <= c <= 90 else 4 if c == 61 else 0 for c in range(256)]
+out.append(arr("BYTE_CLASS", "u8", classes, 32))
 open("names.blood", "w").write("\n".join(out))
 
 ents = json.load(open("tools/data/entities.json"))

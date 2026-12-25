@@ -77,6 +77,10 @@ pub struct Tokenizer {
     priv seen: Map<u32, bool> = Map.new()
 }
 
+/// What a byte means inside a tag or attribute name.
+priv const C_DELIM: u8 = 1
+priv const C_FOLD: u8 = 2
+
 @inline
 priv fn is_ws(c: u8) -> bool {
     c == ' ' || c == '\n' || c == '\t' || c == 12 || c == '\r'
@@ -398,7 +402,7 @@ pub fn Tokenizer.text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64
     let seg = start
     let end = n
     while i < n {
-        let j = std.bytes.find_byte3(src, i, n, '<', '&', 0)
+        let j = scan3(src, i, '<', '&', 0)
         if j >= n { break }
         let c = src[j]
         if c == 0 {
@@ -459,8 +463,8 @@ pub fn Tokenizer.cut_off(mut t: Tokenizer, src: [u8]) -> Kind {
     .Eof
 }
 
-pub fn Tokenizer.intern_name(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64, plain: bool) -> u32 {
-    if plain { return st.names.intern(src[from..to]) }
+/// Intern a name that needs lower-casing or NUL replacement first.
+pub fn Tokenizer.intern_folded(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64) -> u32 {
     t.scratch.clear()
     push_clean(mut t.scratch, src, from, to, true)
     st.names.intern(t.scratch.view_of())
@@ -470,14 +474,19 @@ pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, clos
     let n = src.len
     let i = from
     let plain = true
+    let hash = HASH_SEED
     while i < n {
         let c = src[i]
-        if is_tag_delim(c) { break }
-        if c == 0 || (c >= 'A' && c <= 'Z') { plain = false }
+        let class = BYTE_CLASS[c.to_u64()]
+        if class != 0 {
+            if (class & C_DELIM) != 0 { break }
+            if (class & C_FOLD) != 0 { plain = false }
+        }
+        hash = hash_step(hash, c)
         i += 1
     }
     if i >= n { return t.cut_off(src) }
-    let name = t.intern_name(src, mut st, from, i, plain)
+    let name = if plain { st.names.intern_hashed(src[from..i], hash) } else { t.intern_folded(src, mut st, from, i) }
     let first = st.attrs.len()
     let self_closing = false
     loop {
@@ -499,14 +508,19 @@ pub fn Tokenizer.tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, clos
         // attribute name; a leading '=' is part of it
         let a = i
         let simple = true
+        let h = HASH_SEED
         while i < n {
-            let b = src[i]
-            if is_tag_delim(b) || (b == '=' && i > a) { break }
-            if b == 0 || (b >= 'A' && b <= 'Z') { simple = false }
+            let c = src[i]
+            let class = BYTE_CLASS[c.to_u64()]
+            if class != 0 {
+                if (class & C_DELIM) != 0 || (c == '=' && i > a) { break }
+                if (class & C_FOLD) != 0 { simple = false }
+            }
+            h = hash_step(h, c)
             i += 1
         }
         if i >= n { return t.cut_off(src) }
-        let attr_name = t.intern_name(src, mut st, a, i, simple)
+        let attr_name = if simple { st.names.intern_hashed(src[a..i], h) } else { t.intern_folded(src, mut st, a, i) }
         while i < n && is_ws(src[i]) {
             i += 1
         }
@@ -570,7 +584,7 @@ pub fn Tokenizer.duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -
 /// A quoted attribute value starting at `i`; answers the index after the closing quote.
 pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
     let n = src.len
-    let j = std.bytes.find_byte3(src, i, n, q, '&', 0)
+    let j = scan3(src, i, q, '&', 0)
     if j >= n { return NEED }
     if src[j] == q {
         value = src_str(i, j)
@@ -590,7 +604,7 @@ pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q:
             st.aux.push_bytes(src[seg..j])
             push_cp(mut st.aux, 0xFFFD)
             seg = j + 1
-            j = std.bytes.find_byte3(src, seg, n, q, '&', 0)
+            j = scan3(src, seg, q, '&', 0)
         } else {
             st.aux.push_bytes(src[seg..j])
             seg = j
@@ -598,7 +612,7 @@ pub fn Tokenizer.quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q:
             if used == NEED { break NEED }
             seg = j + used
             let next = if used == 0 { j + 1 } else { seg }
-            j = std.bytes.find_byte3(src, next, n, q, '&', 0)
+            j = scan3(src, next, q, '&', 0)
         }
     }
 }
@@ -795,7 +809,7 @@ pub fn Tokenizer.raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: boo
     let i = start
     let end = n
     while i < n {
-        let j = if refs { std.bytes.find_byte3(src, i, n, '<', '&', 0) } else { std.bytes.find_byte2(src, i, n, '<', 0) }
+        let j = if refs { scan3(src, i, '<', '&', 0) } else { std.bytes.find_byte2(src, i, n, '<', 0) }
         if j >= n { break }
         let c = src[j]
         if c == '<' {

@@ -7,7 +7,7 @@ priv const BOLD: str = "\u{1b}[1m"
 priv const RESET: str = "\u{1b}[0m"
 
 priv fn color() -> bool needs { std.sys.Env } {
-    std.os.env("NO_COLOR") ?? "" == ""
+    (std.os.env("NO_COLOR") ?? "") == ""
 }
 
 priv fn paint(s: str, on: bool) -> str {

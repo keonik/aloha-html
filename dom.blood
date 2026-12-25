@@ -235,9 +235,23 @@ pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
     d.attr_value(n.a.to_u64() + i)
 }
 
-@inline
+@inline(always)
+@overflow(wrap)
+priv fn word_step(h: u32, c: u8) -> u32 {
+    h * 31 + c.to_u32()
+}
+
+@inline(always)
+priv fn word_bit(h: u32) -> u64 {
+    1u64 << ((h ^ (h >> 6) ^ (h >> 12)) & 63).to_u64()
+}
+
 priv fn bloom_bit(s: [u8]) -> u64 {
-    1u64 << (name_hash(s) >> 58)
+    let h: u32 = 0
+    for c in s {
+        h = word_step(h, c)
+    }
+    word_bit(h)
 }
 
 @inline
@@ -258,17 +272,19 @@ pub fn Document.refresh_bloom(mut d: Document, id: u32) {
             bloom |= bloom_bit(v)
             continue
         }
-        let i: u64 = 0
-        while i < v.len {
-            while i < v.len && is_ws(v[i]) {
-                i += 1
+        let h: u32 = 0
+        let empty = true
+        for c in v {
+            if is_ws(c) {
+                if !empty { bloom |= word_bit(h) }
+                h = 0
+                empty = true
+            } else {
+                h = word_step(h, c)
+                empty = false
             }
-            let start = i
-            while i < v.len && !is_ws(v[i]) {
-                i += 1
-            }
-            if i > start { bloom |= bloom_bit(v[start..i]) }
         }
+        if !empty { bloom |= word_bit(h) }
     }
     d.nodes[id.to_u64()].bloom = bloom
 }

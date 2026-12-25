@@ -9,11 +9,19 @@ pub struct Names {
     priv slots: Vec<u32> = []
 }
 
+priv const HASH_SEED: u64 = 0xcbf29ce484222325
+
+/// One byte of FNV-1a, so names can be hashed while they are being scanned.
+@inline(always)
 @overflow(wrap)
+priv fn hash_step(h: u64, c: u8) -> u64 {
+    (h ^ c.to_u64()) * 0x100000001b3
+}
+
 priv fn name_hash(s: [u8]) -> u64 {
-    let h: u64 = 0xcbf29ce484222325
+    let h = HASH_SEED
     for c in s {
-        h = (h ^ c.to_u64()) * 0x100000001b3
+        h = hash_step(h, c)
     }
     h
 }
@@ -40,7 +48,10 @@ priv fn known_atom(s: [u8], h: u64) -> u32 {
 }
 
 pub fn Names.find(n: Names, s: [u8]) -> u32 {
-    let h = name_hash(s)
+    n.find_hashed(s, name_hash(s))
+}
+
+pub fn Names.find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     let k = known_atom(s, h)
     if k != 0 { return k }
     if n.slots.len() == 0 { return 0 }
@@ -65,8 +76,17 @@ pub fn Names.dynamic_eq(n: Names, i: u64, s: [u8]) -> bool {
 }
 
 pub fn Names.intern(mut n: Names, s: [u8]) -> u32 {
-    let found = n.find(s)
+    n.intern_hashed(s, name_hash(s))
+}
+
+@inline
+pub fn Names.intern_hashed(mut n: Names, s: [u8], h: u64) -> u32 {
+    let found = n.find_hashed(s, h)
     if found != 0 { return found }
+    n.add(s)
+}
+
+pub fn Names.add(mut n: Names, s: [u8]) -> u32 {
     if (n.starts.len() + 1) * 2 > n.slots.len() { n.grow() }
     let idx = n.starts.len()
     n.starts.push(n.bytes.len().to_u32())
