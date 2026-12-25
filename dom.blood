@@ -64,7 +64,7 @@ pub struct Document {
     priv quirks_mode: Quirks = .No
     priv has_selectedcontent: bool = false
     /// Aux-buffer text nodes that were given spare room, and where it ends.
-    priv grown: Map<u32, u64> = Map.new()
+    priv grown: std.SecureMap<u32, u64> = std.SecureMap.with_key(fresh_key(0))
 }
 
 priv const DOC: u32 = 1

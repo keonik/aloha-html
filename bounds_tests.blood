@@ -65,3 +65,21 @@ test "the cap bounds what reconstruction rebuilds, and 0 follows the standard" {
     // 40 rebuilt elements against 32
     assert(exact.node_count() - capped.node_count() == 8)
 }
+
+priv fn found(d: Document, css: str) -> bool {
+    try {
+        d.query_selector(css)?.is_some()
+    } catch {
+        SelectorError { .. } => false
+    }
+}
+
+test "names the standard does not know are keyed, and still behave" {
+    let input = numbered("<e data-", "=1></e>", 20000)
+    let d = parse_with(input.view_of(), Options { hash_seed: 7 })
+    assert(found(d, "[data-19999]"))
+    assert(!found(d, "[data-20000]"))
+    // same name many times over, then another in its cache bucket
+    let e = parse(b"<x-a data-k=1></x-a><x-b data-k=2></x-b><x-a></x-a>")
+    assert(e.to_html() == "<html><head></head><body><x-a data-k=\"1\"></x-a><x-b data-k=\"2\"></x-b><x-a></x-a></body></html>")
+}

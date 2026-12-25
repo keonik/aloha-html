@@ -63,7 +63,7 @@ pub struct Builder {
     priv rebuilt: u64 = 0
     /// Attributes a later `<html>` or `<body>` tag added, applied once at the end.
     priv merged: Vec<(u32, Attr)> = []
-    priv merged_names: Map<u64, bool> = Map.new()
+    priv merged_names: std.SecureMap<u64, bool> = std.SecureMap.with_key(fresh_key(0))
 }
 
 pub struct Tree {
@@ -346,7 +346,7 @@ priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
     if (off & AUX) != 0 {
         let start = (off ^ AUX).to_u64()
         // room left over from an earlier move
-        if d.grown.lookup(id) is .Some(end) && start + total.to_u64() <= end {
+        if d.grown.get_cloned(id) is .Some(end) && start + total.to_u64() <= end {
             d.write_aux(start + len.to_u64(), s)
             d.nodes[i].b = total
             return

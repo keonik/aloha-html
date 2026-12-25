@@ -74,7 +74,7 @@ pub struct Tokenizer {
     priv public_id: Str = Str {}
     priv system_id: Str = Str {}
     priv scratch: Vec<u8> = []
-    priv seen: Map<u32, bool> = Map.new()
+    priv seen: std.SecureMap<u32, bool> = std.SecureMap.with_key(fresh_key(0))
 }
 
 /// What a byte means inside a tag or attribute name.
@@ -571,7 +571,7 @@ pub fn Tokenizer.duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -
         return false
     }
     if count == 32 {
-        t.seen = Map.new()
+        t.seen.clear()
         for k in first..st.attrs.len() {
             t.seen.insert(st.attrs[k].name, true)
         }

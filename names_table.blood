@@ -2,11 +2,27 @@
 /// anything else gets a per-document id above `KNOWN_COUNT`.
 namespace marrow
 
+/// Names the standard knows go through a fixed perfect hash, which nothing can collide with.
+/// The rest come from the document's author, so they go in a SipHash table with a key the
+/// author cannot know.
 pub struct Names {
-    priv bytes: Vec<u8> = []
-    priv starts: Vec<u32> = []
-    priv lens: Vec<u32> = []
-    priv slots: Vec<u32> = []
+    priv dynamic: std.SecureMap<Vec<u8>, bool> = std.SecureMap.with_key(fresh_key(0))
+    /// The last atom seen in each bucket of the scan hash, so a repeated `data-` name skips
+    /// SipHash. Crafting collisions only empties it: a miss falls through to the keyed table.
+    priv recent: [u32; 64] = [0; 64]
+}
+
+/// A table key from `seed`, or from the nanosecond clock when `seed` is 0.
+priv fn fresh_key(seed: u64) -> std.crypto.SipKey {
+    let rng = std.rand.seeded(if seed != 0 { seed } else { std.perf.now_ns() })
+    let bytes: [u8; 16] = [0; 16]
+    for half in 0..2 {
+        let v = rng.next()
+        for i in 0..8 {
+            bytes[half * 8 + i] = ((v >> (i * 8)) & 0xFF).to_u8()
+        }
+    }
+    std.crypto.SipKey.from_bytes(bytes)
 }
 
 priv const HASH_SEED: u64 = 0xcbf29ce484222325
@@ -41,38 +57,38 @@ priv fn bytes_eq_str(a: [u8], b: str) -> bool {
     true
 }
 
+@inline
+priv fn same_bytes(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len {
+        if a[i] != b[i] { return false }
+    }
+    true
+}
+
 /// The id of a known name, or 0.
 priv fn known_atom(s: [u8], h: u64) -> u32 {
     let id = KNOWN_SLOTS[known_slot(h)].to_u32()
     if id != 0 && bytes_eq_str(s, KNOWN_NAMES[id.to_u64()]) { id } else { 0 }
 }
 
+/// Only for a table that holds nothing yet.
+pub fn Names.reseed(mut n: Names, seed: u64) {
+    n.dynamic = std.SecureMap.with_key(fresh_key(seed))
+}
+
 pub fn Names.find(n: Names, s: [u8]) -> u32 {
     n.find_hashed(s, name_hash(s))
 }
 
+/// `h` is `name_hash(s)`, which the tokenizer works out while scanning.
 pub fn Names.find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     let k = known_atom(s, h)
     if k != 0 { return k }
-    if n.slots.len() == 0 { return 0 }
-    let mask = n.slots.len() - 1
-    let at = (h ^ (h >> 32)) & mask
-    loop {
-        let e = n.slots[at]
-        if e == 0 { break 0 }
-        if n.dynamic_eq(e.to_u64() - 1, s) { break e + KNOWN_COUNT }
-        at = (at + 1) & mask
-    }
-}
-
-pub fn Names.dynamic_eq(n: Names, i: u64, s: [u8]) -> bool {
-    let len = n.lens[i].to_u64()
-    if len != s.len { return false }
-    let start = n.starts[i].to_u64()
-    for k in 0..len {
-        if n.bytes[start + k] != s[k] { return false }
-    }
-    true
+    let seen = n.recent[h & 63]
+    if seen != 0 && same_bytes(n.dynamic.keys_view()[(seen - KNOWN_COUNT - 1).to_u64()], s) { return seen }
+    if n.dynamic.index_of_slice_opt(s) is .Some(i) { return i.to_u32() + 1 + KNOWN_COUNT }
+    0
 }
 
 pub fn Names.intern(mut n: Names, s: [u8]) -> u32 {
@@ -82,41 +98,15 @@ pub fn Names.intern(mut n: Names, s: [u8]) -> u32 {
 @inline
 pub fn Names.intern_hashed(mut n: Names, s: [u8], h: u64) -> u32 {
     let found = n.find_hashed(s, h)
-    if found != 0 { return found }
-    n.add(s)
+    let id = if found != 0 { found } else { n.add(s) }
+    if id > KNOWN_COUNT { n.recent[h & 63] = id }
+    id
 }
 
 pub fn Names.add(mut n: Names, s: [u8]) -> u32 {
-    if (n.starts.len() + 1) * 2 > n.slots.len() { n.grow() }
-    let idx = n.starts.len()
-    n.starts.push(n.bytes.len().to_u32())
-    n.lens.push(s.len.to_u32())
-    n.bytes.push_bytes(s)
-    n.place(idx)
-    idx.to_u32() + 1 + KNOWN_COUNT
-}
-
-pub fn Names.place(mut n: Names, i: u64) {
-    let start = n.starts[i].to_u64()
-    let end = start + n.lens[i].to_u64()
-    let h = name_hash(n.bytes.view_of()[start..end])
-    let mask = n.slots.len() - 1
-    let at = (h ^ (h >> 32)) & mask
-    while n.slots[at] != 0 {
-        at = (at + 1) & mask
-    }
-    n.slots[at] = i.to_u32() + 1
-}
-
-pub fn Names.grow(mut n: Names) {
-    let size = if n.slots.len() == 0 { 64 } else { n.slots.len() * 2 }
-    n.slots.clear()
-    for _ in 0..size {
-        n.slots.push(0)
-    }
-    for i in 0..n.starts.len() {
-        n.place(i)
-    }
+    let key: Vec<u8> = []
+    key.push_bytes(s)
+    n.dynamic.put(key, true).to_u32() + 1 + KNOWN_COUNT
 }
 
 /// Append the spelling of atom `id` to `out`.
@@ -124,15 +114,13 @@ pub fn Names.push_to(n: Names, id: u32, mut out: Vec<u8>) {
     if id <= KNOWN_COUNT {
         out.push_str(KNOWN_NAMES[id.to_u64()])
     } else {
-        let i = (id - KNOWN_COUNT - 1).to_u64()
-        let start = n.starts[i].to_u64()
-        out.push_bytes(n.bytes.view_of()[start..start + n.lens[i].to_u64()])
+        out.push_bytes(n.dynamic.keys_view()[(id - KNOWN_COUNT - 1).to_u64()])
     }
 }
 
 pub fn Names.eq_str(n: Names, id: u32, s: str) -> bool {
     if id <= KNOWN_COUNT { return KNOWN_NAMES[id.to_u64()] == s }
-    n.dynamic_eq((id - KNOWN_COUNT - 1).to_u64(), s)
+    bytes_eq_str(n.dynamic.keys_view()[(id - KNOWN_COUNT - 1).to_u64()], s)
 }
 
 @inline
