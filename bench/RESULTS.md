@@ -1,7 +1,8 @@
-# Marrow against other HTML parsers, 2026-12-25 (v0.1.0)
+# Marrow against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
 
-Marrow parsed a 22-page, 39.9 MB corpus at **714 MB/s**: 2.3x lexbor, 6x to 7x html5ever and Go's
-`x/net/html`, and 15x to 19x parse5 and cheerio, with the lowest peak memory of the six libraries.
+Marrow parsed a 22-page, 39.9 MB corpus at **777 MB/s** on Blood 0.0.23: 2.5x lexbor, 7x to 8x
+html5ever and Go's `x/net/html`, and 17x to 21x parse5 and cheerio, with the lowest peak memory of
+the six libraries.
 
 The question: is a parser written in Blood fast enough to build a headless browser on? It would not
 be if it lost to the C and Rust parsers one could bind to instead.
@@ -15,10 +16,12 @@ be if it lost to the C and Rust parsers one could bind to instead.
   byte loop, as a rough guide to other CPUs. The standard library and compiler still vectorize.
 - Warm file cache. "Cold" is a new process, not a cold disk.
 - Scripting is off in every parser.
-- 22 pages fetched on one day.
-- PGO is a separate row, trained on 8 of the corpus pages. No rival was built with PGO.
+- 22 pages fetched on 25 December, the same files as the v0.1.0 run.
+- PGO is a separate row, trained on 8 of the corpus pages. No rival was built with PGO. The compiler
+  warned that the profile left many functions uncovered.
+- Marrow and its variants are built with Blood 0.0.23.
 
-## Results
+## Results (Blood 0.0.23)
 
 Warm: in one process, parse and free the document repeatedly; 5 processes per engine per page, engines
 taking turns. The range is the slowest and fastest of the 5. Cold: a new process that reads one file,
@@ -26,72 +29,135 @@ parses once and exits; median of 7. Selectors: 16 of them (`SELECTORS` in
 `bench/engines/marrow/main.blood`), each collecting every match on a parsed document, compiled once
 except in cheerio, whose API compiles on each call.
 
-22 pages, 39.9 MB. Load at start 6.1, at end 6.3.
+22 pages, 39.9 MB. Load at start 6.0, at end 10.8.
 
 | parser | corpus MB/s | range | time vs marrow (geo-mean) | spec (16.1 MB) MB/s | peak RSS on spec | empty-input RSS |
 |---|--:|--:|--:|--:|--:|--:|
-| **marrow** (Blood) | 714 | 659–737 | 1.00x | 621 | 67 MiB | 2 MiB |
-| marrow + PGO | 868 | 839–889 | 0.84x | 767 | 67 MiB | 2 MiB |
-| marrow, scalar scanner | 617 | 583–634 | 1.20x | 535 | 67 MiB | 2 MiB |
-| lexbor 3.0.0 (C) | 317 | 301–340 | 2.46x | 285 | 226 MiB | 2 MiB |
-| html5ever 0.40.1 + rcdom | 103 | 91–113 | 7.63x | 96 | 199 MiB | 2 MiB |
-| scraper 0.29.0 (html5ever) | 115 | 111–126 | 7.08x | 109 | 165 MiB | 2 MiB |
-| x/net/html 0.65.0 (Go) | 110 | 78–118 | 7.76x | 100 | 144 MiB | 5 MiB |
-| parse5 8.1.1 (Node) | 47 | 38–51 | 19.49x | 42 | 471 MiB | 73 MiB |
-| cheerio 1.2.0 (Node) | 37 | 36–40 | 24.58x | 34 | 736 MiB | 74 MiB |
+| **marrow** (Blood) | 777 | 755–798 | 1.00x | 659 | 71 MiB | 2 MiB |
+| marrow + PGO | 926 | 896–955 | 0.83x | 808 | 71 MiB | 2 MiB |
+| marrow, scalar scanner | 654 | 621–674 | 1.24x | 550 | 71 MiB | 2 MiB |
+| lexbor 3.0.0 (C) | 308 | 279–328 | 2.55x | 256 | 226 MiB | 2 MiB |
+| html5ever 0.40.1 + rcdom | 103 | 94–107 | 7.91x | 90 | 199 MiB | 2 MiB |
+| scraper 0.29.0 (html5ever) | 115 | 100–120 | 7.41x | 103 | 165 MiB | 2 MiB |
+| x/net/html 0.65.0 (Go) | 110 | 105–116 | 8.09x | 95 | 144 MiB | 5 MiB |
+| parse5 8.1.1 (Node) | 47 | 38–50 | 20.24x | 40 | 458 MiB | 74 MiB |
+| cheerio 1.2.0 (Node) | 37 | 30–39 | 26.08x | 32 | 723 MiB | 74 MiB |
 
 | parser | cold: one page, process start to exit (geo-mean) | cold: spec | peak RSS (geo-mean) |
 |---|--:|--:|--:|
-| **marrow** (Blood) | 7.3 ms | 42 ms | 5.4 MiB |
-| marrow + PGO | 6.5 ms | 41 ms | 5.2 MiB |
-| marrow, scalar scanner | 7.1 ms | 67 ms | 5.4 MiB |
-| lexbor 3.0.0 (C) | 8.4 ms | 119 ms | 9.4 MiB |
-| html5ever 0.40.1 + rcdom | 13.3 ms | 235 ms | 8.8 MiB |
-| scraper 0.29.0 (html5ever) | 13.0 ms | 182 ms | 8.6 MiB |
-| x/net/html 0.65.0 (Go) | 15.0 ms | 191 ms | 11.9 MiB |
-| parse5 8.1.1 (Node) | 166.6 ms | 565 ms | 104.6 MiB |
-| cheerio 1.2.0 (Node) | 183.0 ms | 695 ms | 127.5 MiB |
+| **marrow** (Blood) | 7.0 ms | 48 ms | 5.4 MiB |
+| marrow + PGO | 5.9 ms | 46 ms | 5.3 MiB |
+| marrow, scalar scanner | 6.4 ms | 48 ms | 5.3 MiB |
+| lexbor 3.0.0 (C) | 7.4 ms | 87 ms | 9.4 MiB |
+| html5ever 0.40.1 + rcdom | 12.4 ms | 201 ms | 8.9 MiB |
+| scraper 0.29.0 (html5ever) | 12.0 ms | 195 ms | 8.6 MiB |
+| x/net/html 0.65.0 (Go) | 13.9 ms | 196 ms | 11.8 MiB |
+| parse5 8.1.1 (Node) | 168.8 ms | 546 ms | 104.5 MiB |
+| cheerio 1.2.0 (Node) | 181.3 ms | 661 ms | 127.8 MiB |
 
 | selector engine | 16 selectors over every page | range | time vs marrow (geo-mean) | spec |
 |---|--:|--:|--:|--:|
-| **marrow** (Blood) | 110.9 ms | 102.2–115.1 | 1.00x | 55.5 ms |
-| marrow + PGO | 104.6 ms | 98.3–107.7 | 0.90x | 52.8 ms |
-| marrow, scalar scanner | 110.7 ms | 101.2–116.3 | 1.00x | 54.5 ms |
-| lexbor 3.0.0 (C) | 652.6 ms | 612.5–719.3 | 2.08x | 514.8 ms |
-| scraper 0.29.0 (html5ever) | 182.8 ms | 167.3–189.4 | 1.01x | 132.0 ms |
-| x/net/html 0.65.0 (Go) | 694.9 ms | 625.7–726.9 | 2.74x | 541.0 ms |
-| cheerio 1.2.0 (Node) | 1935.3 ms | 1787.2–2850.5 | 12.91x | 1135.5 ms |
+| **marrow** (Blood) | 122.0 ms | 116.0–126.4 | 1.00x | 63.2 ms |
+| marrow + PGO | 104.7 ms | 99.5–112.0 | 0.84x | 54.7 ms |
+| marrow, scalar scanner | 121.6 ms | 115.7–126.5 | 0.99x | 63.3 ms |
+| lexbor 3.0.0 (C) | 686.0 ms | 621.6–727.6 | 1.85x | 550.7 ms |
+| scraper 0.29.0 (html5ever) | 189.2 ms | 181.7–195.1 | 0.94x | 139.6 ms |
+| x/net/html 0.65.0 (Go) | 727.4 ms | 682.3–793.0 | 2.49x | 575.9 ms |
+| cheerio 1.2.0 (Node) | 1985.9 ms | 1836.8–2434.7 | 11.56x | 1204.2 ms |
 
-### Per page, warm parse, ms
+Scraper's total is higher than Marrow's and its geometric mean over pages is lower: it is quicker on
+many of the smaller pages and slower on the large ones.
+
+### Per page, warm parse, ms (Blood 0.0.23)
 
 | page | KB | marrow | marrow-pgo | marrow-scalar | lexbor | html5ever | scraper | go | parse5 | cheerio |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| spec | 16101 | 25.93 | 21.00 | 30.12 | 56.50 | 167.02 | 147.09 | 160.53 | 381.25 | 474.90 |
-| ecma262 | 7830 | 14.96 | 12.51 | 16.10 | 33.07 | 101.58 | 87.59 | 80.02 | 179.36 | 220.61 |
-| wiki-us | 3038 | 2.70 | 2.26 | 3.49 | 6.57 | 21.68 | 20.78 | 23.36 | 54.31 | 72.63 |
-| wiki-ja | 2278 | 2.26 | 1.99 | 2.90 | 5.78 | 18.87 | 18.09 | 19.77 | 37.35 | 52.92 |
-| wiki-ww2 | 2091 | 2.06 | 1.65 | 2.63 | 5.10 | 16.97 | 15.46 | 18.64 | 42.92 | 58.57 |
-| guardian | 1494 | 0.77 | 0.67 | 0.89 | 1.75 | 7.24 | 7.24 | 6.62 | 19.93 | 36.41 |
-| wiki-rust | 1086 | 1.00 | 0.86 | 1.23 | 2.55 | 8.50 | 8.01 | 9.07 | 17.93 | 23.93 |
-| rustdoc | 957 | 1.41 | 1.13 | 1.61 | 3.37 | 10.53 | 9.47 | 8.79 | 19.11 | 24.02 |
-| pydocs | 832 | 1.55 | 1.23 | 1.68 | 3.67 | 10.90 | 9.73 | 9.16 | 18.14 | 22.55 |
-| gutenberg | 806 | 0.40 | 0.32 | 0.74 | 0.77 | 2.20 | 1.83 | 3.56 | 19.65 | 22.66 |
-| wiki-countries | 777 | 0.69 | 0.57 | 0.80 | 1.82 | 5.61 | 5.33 | 5.76 | 12.07 | 17.49 |
-| wiki-blood | 506 | 0.51 | 0.42 | 0.64 | 1.30 | 4.08 | 3.86 | 4.46 | 8.48 | 10.13 |
-| github-pr | 443 | 0.31 | 0.27 | 0.37 | 0.74 | 2.72 | 2.70 | 2.90 | 6.84 | 7.97 |
-| bbc | 383 | 0.21 | 0.19 | 0.27 | 0.43 | 1.51 | 1.47 | 1.89 | 5.72 | 6.37 |
-| github-repo | 322 | 0.30 | 0.26 | 0.36 | 0.69 | 2.34 | 2.36 | 2.39 | 5.11 | 5.90 |
-| cnn-lite | 257 | 0.04 | 0.03 | 0.05 | 0.15 | 0.36 | 0.34 | 0.69 | 2.93 | 3.26 |
-| mdn-array | 247 | 0.19 | 0.16 | 0.23 | 0.44 | 1.62 | 1.43 | 1.51 | 3.98 | 4.35 |
-| mdn | 233 | 0.23 | 0.19 | 0.25 | 0.49 | 1.75 | 1.60 | 1.55 | 4.02 | 4.25 |
-| hn | 100 | 0.15 | 0.12 | 0.17 | 0.35 | 1.13 | 1.03 | 0.96 | 2.04 | 2.35 |
-| lobsters | 53 | 0.08 | 0.06 | 0.09 | 0.19 | 0.65 | 0.60 | 0.54 | 0.95 | 1.16 |
-| arxiv | 43 | 0.05 | 0.04 | 0.06 | 0.12 | 0.42 | 0.38 | 0.38 | 0.74 | 0.95 |
+| spec | 16101 | 24.42 | 19.92 | 29.30 | 62.84 | 178.98 | 156.23 | 169.44 | 397.68 | 497.72 |
+| ecma262 | 7830 | 13.39 | 11.84 | 14.53 | 33.16 | 98.12 | 86.14 | 80.41 | 181.86 | 227.54 |
+| wiki-us | 3038 | 2.48 | 2.11 | 3.41 | 6.25 | 20.61 | 19.70 | 22.02 | 52.41 | 70.84 |
+| wiki-ja | 2278 | 2.07 | 1.79 | 2.60 | 5.19 | 17.24 | 16.86 | 17.72 | 33.55 | 47.88 |
+| wiki-ww2 | 2091 | 1.79 | 1.51 | 2.36 | 4.55 | 15.05 | 14.06 | 15.13 | 34.83 | 46.98 |
+| guardian | 1494 | 0.66 | 0.57 | 0.81 | 1.54 | 6.65 | 6.24 | 5.67 | 17.55 | 31.56 |
+| wiki-rust | 1086 | 0.94 | 0.78 | 1.18 | 2.37 | 7.49 | 7.10 | 8.06 | 15.83 | 22.77 |
+| rustdoc | 957 | 1.18 | 0.97 | 1.34 | 2.85 | 9.20 | 8.45 | 8.61 | 17.98 | 22.71 |
+| pydocs | 832 | 1.46 | 1.15 | 1.61 | 3.47 | 11.16 | 9.91 | 9.43 | 18.47 | 23.41 |
+| gutenberg | 806 | 0.37 | 0.30 | 0.72 | 0.78 | 2.29 | 1.93 | 3.64 | 20.48 | 23.51 |
+| wiki-countries | 777 | 0.62 | 0.53 | 0.80 | 1.76 | 5.32 | 5.71 | 5.73 | 11.32 | 17.34 |
+| wiki-blood | 506 | 0.45 | 0.38 | 0.57 | 1.19 | 3.74 | 3.63 | 4.00 | 7.71 | 10.59 |
+| github-pr | 443 | 0.31 | 0.27 | 0.36 | 0.71 | 2.62 | 2.46 | 2.71 | 6.72 | 7.95 |
+| bbc | 383 | 0.19 | 0.17 | 0.26 | 0.42 | 1.35 | 1.28 | 1.69 | 5.36 | 6.15 |
+| github-repo | 322 | 0.28 | 0.23 | 0.32 | 0.59 | 2.08 | 2.06 | 2.13 | 4.77 | 5.61 |
+| cnn-lite | 257 | 0.04 | 0.03 | 0.05 | 0.15 | 0.33 | 0.33 | 0.68 | 2.82 | 3.16 |
+| mdn-array | 247 | 0.18 | 0.15 | 0.25 | 0.48 | 1.71 | 1.55 | 1.56 | 4.15 | 4.59 |
+| mdn | 233 | 0.22 | 0.18 | 0.24 | 0.48 | 1.76 | 1.67 | 1.50 | 3.79 | 4.29 |
+| hn | 100 | 0.14 | 0.10 | 0.16 | 0.35 | 1.10 | 1.02 | 0.99 | 2.05 | 2.36 |
+| lobsters | 53 | 0.07 | 0.06 | 0.08 | 0.18 | 0.64 | 0.59 | 0.55 | 0.93 | 1.12 |
+| arxiv | 43 | 0.05 | 0.04 | 0.06 | 0.11 | 0.37 | 0.34 | 0.36 | 0.66 | 0.88 |
 | example | 1 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.03 | 0.04 |
+
+## Against the other new parsers (Blood 0.0.23)
+
+Several HTML parsers appeared in the same week, most of them in Blood. A separate run, same corpus,
+same rounds and load gate, parsing only. The absolute figures differ a little from the run above;
+compare within a table.
+
+| parser | corpus MB/s | range | spec MB/s | peak RSS on spec | time vs marrow (geo-mean) | same output as marrow |
+|---|--:|--:|--:|--:|--:|--:|
+| marrow | 811 | 783–816 | 700 | 71 MiB | 1.00x |  |
+| lexbor | 330 | 264–335 | 294 | 226 MiB | 2.56x | 22/22 |
+| html5ever | 108 | 107–110 | 100 | 199 MiB | 7.97x |  |
+| parsec | 496 | 477–502 | 410 | 83 MiB | 1.48x | 20/22 |
+| blood-html5 | 365 | 355–369 | 309 | 168 MiB | 2.06x | 22/22 |
+| blood-browser | 328 | 309–331 | 268 | 363 MiB | 2.77x | 18/22 |
+| blood-web | 260 | 260–266 | 224 | 577 MiB | 3.20x | 4/22 |
+| whatwg | 88 | 87–88 | 89 | 291 MiB | 10.14x | 0/22 |
+
+| name | source | commit |
+|---|---|---|
+| parsec | [parsec-web 0.4.0](https://github.com/parsec-html/parsec), Rust | crates.io |
+| blood-html5 | [djgrant/blood-html5](https://github.com/djgrant/blood-html5) | `3902212` |
+| blood-browser | `pkg/html` of [context-dot-dev/blood-browser](https://github.com/context-dot-dev/blood-browser) | `7930f96` |
+| blood-web | `pkg/html` of [adonm/blood-web](https://github.com/adonm/blood-web) | `aed57f6` |
+| whatwg | [jamesward/blood-html](https://github.com/jamesward/blood-html) | `f4854fd` |
+
+- **This measures speed and memory, not correctness.** Their conformance was not run.
+- "Same output" compares serialized HTML with Marrow's. A difference can come from a serializer or an
+  option and not from parsing; none was diagnosed.
+- They do different amounts of work. Parsec and Blood Browser's parser also track things Marrow does
+  not, and Blood Browser's runs scripts in the browser it belongs to.
+- blood-html5, blood-web and whatwg take `str`, so their input is decoded once outside the timed loop.
+  Marrow's time includes encoding sniffing.
+- Blood Browser's parser was given a higher `max_nodes` than its default.
+- Default release flags for all; nobody's was tuned.
+
+```sh
+bench/engines/build.sh && bench/blood-parsers/build.sh
+python3 -I bench/blood-parsers/run.py /tmp/others.json
+```
+
+Raw samples: [`results/2026-12-26-blood-parsers.json`](results/2026-12-26-blood-parsers.json). The
+method is `bench/blood-parsers/`.
+
+## Peak memory: 67 MiB, then 102, now 71
+
+v0.1.0 peaked at 67 MiB on the 16 MB HTML spec on Blood 0.0.22. The same code on 0.0.23 peaked at
+102 MiB ([raw](results/2026-12-26-v0.1.0-first-comparison.json)).
+
+- Marrow reserved one node slot per 24 input bytes. The spec has a node every 21.6 bytes, so the node
+  array grew once, from about 32 MB to 48 MB.
+- Blood 0.0.22 grew it with `realloc`. On macOS, Blood 0.0.23 grows any block over 2 MiB by
+  allocating, copying and freeing (`DARWIN_REALLOC_MAX_BYTES` in `std/rt/buf.blood`), so both copies
+  are resident at once.
+- v0.1.1 reserves one slot per 16 bytes, more than the densest corpus page needs (18.2). Nothing
+  grows, and the unused capacity is never touched.
+
+71 MiB is 4 MiB above the 0.0.22 figure; that remainder was not chased. A page with a node more
+often than every 16 bytes, or a streaming `Parser`, which cannot know the size, still grows and pays
+for the copy.
 
 ## Same work
 
-Checked on every page:
+Checked on every page with v0.1.1:
 
 - Serialized output is byte for byte the same from Marrow, lexbor and parse5. html5ever's differs only
   on the four GitHub and MDN pages, where the rcdom serializer leaves out `<template>` contents.
@@ -101,7 +167,17 @@ Checked on every page:
 - Scripting is off everywhere. `scraper::Html::parse_document` turns it on, so scraper's tree is built
   through `HtmlTreeSink` with it off.
 
-## What v0.1.0's hardening cost
+## What moving to Blood 0.0.23 changed
+
+The v0.1.0 code was built with both toolchains and run alternately.
+
+- Parsing got about 7% faster (732 against 686 MB/s,
+  [raw](results/2026-12-26-v0.1.0-first-comparison.json)).
+- Selectors got about 5% to 10% slower on the three pages checked by hand (no raw file). The table
+  above has 122 ms against 111 ms in the [v0.1.0 run](results/2026-12-25-v0.1.0.json), a different day.
+  Not investigated.
+
+## What v0.1.0's hardening cost (Blood 0.0.22)
 
 Each change was compared with the build before it, engines alternating, before the full run above.
 
@@ -112,29 +188,33 @@ Each change was compared with the build before it, engines alternating, before t
 | legacy encodings | 12% (607 against 711 MB/s), from lost inlining | recovered with `@inline(always)` |
 | hiding the internals | with the above, 9% under the starting build | recovered the same way |
 
-The release measures 714 MB/s; the build before these changes measured 713 MB/s on the same pages in
+v0.1.0 measured 714 MB/s; the build before these changes measured 713 MB/s on the same pages in
 an earlier run. What did not come back is size: the CLI grew from 456 KiB to 828 KiB.
 
-## Decoders
+## Decoders (Blood 0.0.23)
 
-`decode` was compared with `encoding_rs` 0.8.44 for all 40 encodings: every two-byte sequence with a
-high first byte, four-byte gb18030 samples and range edges, the JIS X 0212 and ISO-2022-JP pairs, and
-random bytes, whole and fed in pieces. 6570 comparisons, no differences.
+`decode` was compared with `encoding_rs` 0.8.44 for all 40 encodings: every single byte, every
+two-byte sequence with a high first byte, random bytes, four-byte gb18030 samples, and the JIS X 0212
+and ISO-2022-JP pairs. Each case was also fed to the streaming parser a few bytes at a time. 23590
+cases, no differences.
+
+```sh
+cargo run --release --manifest-path tools/encdiff/Cargo.toml > /tmp/cases.bin
+blood run conform.main -- decoders /tmp/cases.bin
+```
 
 ## Settings
 
 | | |
 |---|---|
-| Machine | Apple M4 Max, macOS 27.3.1, shared with other work |
-| Load | machine shared with other work; each page waited for a 5-minute average of 6 or less before starting |
+| Machine | Apple M4 Max, macOS 27.3, shared with other work |
+| Load | each page waited for a 5-minute average of 6 or less before starting |
 | Input | the same bytes, read into memory before timing |
-| Marrow | blood 0.0.22, default release flags; PGO row trained on 8 pages of the corpus (not spec, ecma262 or the big Wikipedia ones) |
+| Marrow | Blood 0.0.23, default release flags; PGO row trained on 8 pages of the corpus (not spec, ecma262 or the big Wikipedia ones) |
 | lexbor | tag v3.0.0, CMake Release, `-O3`, static, caller built with `-flto` |
 | Rust | rustc 1.100.0, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"` |
 | Go | go 1.27.5, default build and GC settings |
 | Node | v24.24.0, default flags |
-
-Versions were read from crates.io, npm, the Go module proxy and lexbor's GitHub releases the same day.
 
 ## Rerun it
 
@@ -142,13 +222,14 @@ Versions were read from crates.io, npm, the Go module proxy and lexbor's GitHub 
 bench/bench.sh            # fetch the pages, build every engine under /tmp, run, print the tables
 ```
 
-Raw samples of this run: [`results/2026-12-25-v0.1.0.json`](results/2026-12-25-v0.1.0.json).
+Raw samples of this run: [`results/2026-12-26-v0.1.1.json`](results/2026-12-26-v0.1.1.json).
 
 ## What this does not show
 
 - Anything about x86. See the scalar row for the closest thing to a hint.
-- The load gate applies when a page starts, not while it runs. Engines take turns within each page, so
-  noise falls on all of them, but a single page's figure can be off.
+- The load gate applies when a page starts, not while it runs. Load was 10.8 at the end of the main
+  run. Engines take turns within each page, so noise falls on all of them, but a single page's figure
+  can be off.
 - No incremental-feed, mutation, serialization or legacy-encoding benchmarks: the corpus is all UTF-8.
-- Flags tried on an earlier build and dropped: `--opt 3` made no difference; `--lto thin` was up to
-  19% slower.
+- Flags tried on an earlier build (Blood 0.0.22) and dropped: `--opt 3` made no difference;
+  `--lto thin` was up to 19% slower.

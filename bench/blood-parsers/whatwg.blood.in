@@ -1,0 +1,47 @@
+namespace mbench
+
+@inline(never)
+priv fn parse_once(text: str) -> u64 {
+    whatwg.parse(text).len()
+}
+
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let cmd = args[0].clone()
+    let bytes = std.sys.Fs.read(args[1])?
+    let iterations = std.num.parse_u64(args[2])?
+    let text = std.text.from_utf8(bytes.clone())?
+    let out: Vec<u8> = []
+    let check: u64 = 0
+    if cmd == "parse" {
+        for _ in 0..iterations {
+            let start = std.perf.now_ns()
+            check = parse_once(text)
+            out.push_str("${std.perf.now_ns() - start}\n")
+        }
+    } else {
+        let d = whatwg.parse(text)
+        std.sys.Stdio.write_out(std.bytes.of_str(d.inner_html(0u64)).view_of())?
+        return 0
+    }
+    out.push_str("check $check\n")
+    std.sys.Stdio.write_out(out.view_of())?
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try {
+            let args = std.os.args()
+            if args.len() != 3 {
+                std.sys.Stdio.eprintln("usage: mbench parse|dump FILE ITERATIONS")
+                return 2
+            }
+            run(args)?
+        } catch {
+            e => {
+                std.sys.Stdio.eprintln("mbench: failed")
+                1
+            }
+        }
+    }
+}
