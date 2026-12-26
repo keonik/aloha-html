@@ -45,5 +45,5 @@ rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/marrow"
 cp "$repo"/*.blood "$R/scalar/"
 cp "$repo/bench/engines/marrow"/*.blood "$R/scalar/bench/engines/marrow/"
 cp "$repo/bench/scalar/scan.blood.in" "$R/scalar/scan.blood"
-printf 'Workspace { members: [".", "bench/engines/marrow"] }\n' >"$R/scalar/workspace.blood"
+printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/marrow"] }\n' >"$R/scalar/workspace.blood"
 (cd "$R/scalar" && blood build mbench.main -o "$R/bin/marrow-scalar")

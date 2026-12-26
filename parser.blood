@@ -109,9 +109,12 @@ pub fn Parser.finish(move p: Parser) -> Document {
     d
 }
 
+/// Sized so that nothing grows while parsing: the densest page in the corpus has a node every
+/// 18 bytes, and on macOS Blood 0.0.23 grows a block over 2 MiB by copying it, so both are
+/// resident at once. Capacity that is never written costs address space only.
 priv fn tb_reserve(mut t: Tree, bytes: u64) {
     t.d.src.reserve(bytes + 8)
-    t.d.nodes.reserve(bytes / 24 + 8)
+    t.d.nodes.reserve(bytes / 16 + 8)
     t.d.st.attrs.reserve(bytes / 48)
 }
 
