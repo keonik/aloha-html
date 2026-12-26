@@ -1,0 +1,9 @@
+[package]
+name = "encdiff"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+encoding_rs = "=0.8.44"

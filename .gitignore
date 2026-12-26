@@ -2,3 +2,4 @@
 *.o
 bench/corpus/
 bmarrow
+tools/encdiff/target/

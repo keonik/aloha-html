@@ -1,5 +1,5 @@
 /// The conformance runner: `conform tree DIR` over `*.dat`, `conform tokenizer DIR` over
-/// `*.test` (JSON).
+/// `*.test` (JSON), `conform decoders FILE` against `encoding_rs`.
 namespace conform
 
 @derive(Copy)
@@ -515,6 +515,12 @@ priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs
         std.sys.Stdio.write_out(marrow.decode(all, encoding).view_of())?
         return 0
     }
+    if same_in_pieces(all, encoding) { return 0 }
+    1
+}
+
+/// Does feeding the streaming parser a few bytes at a time give the document a single parse does?
+priv fn same_in_pieces(all: [u8], encoding: marrow.Encoding) -> bool {
     let p = marrow.Parser.with_options(marrow.Options { encoding: .Some(encoding) })
     let i: u64 = 0
     while i < all.len {
@@ -523,9 +529,43 @@ priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs
         i = end
     }
     let streamed = p.finish().to_html()
-    let whole = marrow.parse_with(all, marrow.Options { encoding: .Some(encoding) }).to_html()
-    if streamed == whole { return 0 }
-    1
+    // `parse_with` lets a byte order mark overrule `encoding`, as the streaming parser does
+    streamed == marrow.parse_with(all, marrow.Options { encoding: .Some(encoding) }).to_html()
+}
+
+priv fn u32_at(b: [u8], at: u64) -> u64 {
+    b[at].to_u64() | (b[at + 1].to_u64() << 8) | (b[at + 2].to_u64() << 16) | (b[at + 3].to_u64() << 24)
+}
+
+/// `decoders FILE`: the cases `tools/encdiff` wrote, each with what `encoding_rs` makes of it.
+priv fn decoders_command(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let data = std.sys.Fs.read(path)?
+    let all: [u8] = data
+    let at: u64 = 0
+    let run: u64 = 0
+    let differ: u64 = 0
+    let pieces: u64 = 0
+    while at < all.len {
+        let label = std.text.from_utf8_lossy(all[at + 1..at + 1 + all[at].to_u64()])
+        at += 1 + all[at].to_u64()
+        let input = all[at + 4..at + 4 + u32_at(all, at)]
+        at += 4 + input.len
+        let want = all[at + 4..at + 4 + u32_at(all, at)]
+        at += 4 + want.len
+        let .Some(encoding) = marrow.encoding_for_label(label) else { return 2 }
+        run += 1
+        let got = marrow.decode(input, encoding)
+        if std.text.from_utf8_lossy(got.view_of()) != std.text.from_utf8_lossy(want) {
+            differ += 1
+            say("DIFF $label case $run\n")?
+        }
+        if !same_in_pieces(input, encoding) {
+            pieces += 1
+            say("PIECES $label case $run\n")?
+        }
+    }
+    say("decoders: $run cases, $differ differ from encoding_rs, $pieces differ when fed in pieces\n")?
+    if differ + pieces == 0 { 0 } else { 1 }
 }
 
 pub fn main() -> u8 {
@@ -535,11 +575,14 @@ pub fn main() -> u8 {
             if args.len() == 2 && args[0] == "fuzz" {
                 return fuzz(std.num.parse_u64(args[1]) ?? 1000)?
             }
+            if args.len() == 2 && args[0] == "decoders" {
+                return decoders_command(args[1])?
+            }
             if args.len() == 3 && (args[0] == "decode" || args[0] == "decode-chunked") {
                 return decode_command(args[0], args[1], args[2])?
             }
             if args.len() < 2 {
-                std.sys.Stdio.eprintln("usage: conform tree|tokenizer|encoding DIR [-v] | fuzz N | decode LABEL FILE")
+                std.sys.Stdio.eprintln("usage: conform tree|tokenizer|encoding DIR [-v] | fuzz N | decode LABEL FILE | decoders FILE")
                 return 2
             }
             let tree = args[0] == "tree"
