@@ -9,10 +9,10 @@ A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written fr
 don't have to, and recovers from your markup without comment.
 
 ```sh
-blood pkg add github:keonik/marrow@v0.1.0
+blood pkg add github:keonik/marrow@v0.1.1
 ```
 
-Needs Blood 0.0.22.
+Built, tested and measured with Blood 0.0.23.
 
 ## Results
 
@@ -22,24 +22,29 @@ Needs Blood 0.0.22.
   whole source alive until it is dropped. Removed nodes and replaced strings stay in the arena too.
   Great for parse, query, drop. A long-lived document that is edited over and over only grows.
 - **One machine.** Apple M4 Max, scanning 16 bytes at a time with SIMD. Other CPUs will differ. With
-  Marrow's own scanner swapped for a byte loop it parses at 617 MB/s instead of 714.
+  Marrow's own scanner swapped for a byte loop it parses at 654 MB/s instead of 777 (Blood 0.0.23).
 - **Warm file cache.** "Cold" means a new process, not a cold disk.
 - **Scripting is off** in every parser measured.
 - **The corpus is 22 pages**, 39.9 MB, fetched on one day.
+- **Marrow here is v0.1.1 on Blood 0.0.23**, measured 26 December 2026.
 - **PGO is its own row**, trained on 8 of those same pages. The headline does not use it.
 - The machine was shared. Each page waited for a 5-minute load of 6 or less before starting.
 
 | 22 real pages, 39.9 MB | parse MB/s | peak memory, 16 MB HTML spec | 16 selectors, every page |
 |---|--:|--:|--:|
-| **marrow** (Blood) | **714** | **67 MiB** | **111 ms** |
-| lexbor 3.0.0 (C) | 317 | 226 MiB | 653 ms |
-| scraper 0.29.0 (Rust, on html5ever) | 115 | 165 MiB | 183 ms |
-| x/net/html 0.65.0 (Go) | 110 | 144 MiB | 695 ms |
+| **marrow** (Blood 0.0.23) | **777** | **71 MiB** | **122 ms** |
+| lexbor 3.0.0 (C) | 308 | 226 MiB | 686 ms |
+| scraper 0.29.0 (Rust, on html5ever) | 115 | 165 MiB | 189 ms |
+| x/net/html 0.65.0 (Go) | 110 | 144 MiB | 727 ms |
 | html5ever 0.40.1 + rcdom (Rust) | 103 | 199 MiB | |
-| parse5 8.1.1 (Node) | 47 | 471 MiB | |
-| cheerio 1.2.0 (Node) | 37 | 736 MiB | 1935 ms |
-| marrow with PGO | 868 | 67 MiB | 105 ms |
-| marrow, scalar scanner | 617 | 67 MiB | 111 ms |
+| parse5 8.1.1 (Node) | 47 | 458 MiB | |
+| cheerio 1.2.0 (Node) | 37 | 723 MiB | 1986 ms |
+| marrow with PGO (Blood 0.0.23) | 926 | 71 MiB | 105 ms |
+| marrow, scalar scanner (Blood 0.0.23) | 654 | 71 MiB | 122 ms |
+
+Other HTML parsers in Blood, and Parsec, are compared in
+[bench/RESULTS.md](bench/RESULTS.md#against-the-other-new-parsers-blood-0023). Marrow is not the only
+one.
 
 Cold start, spreads, per-page figures and settings: [bench/RESULTS.md](bench/RESULTS.md).
 
@@ -103,16 +108,18 @@ curl -s https://example.com | ./bmarrow text
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
-is 828 KiB, a good part of it Chinese, Japanese and Korean lookup tables.
+is 845 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup tables.
 
 ## Conformance
+
+Run on Blood 0.0.23.
 
 | suite | result |
 |---|---|
 | tree construction (web-platform-tests, `078ddfb`) | **1967 / 1973**, same when fed one byte at a time |
 | tokenizer (html5lib-tests, `c5495c5`) | **7042 / 7042**, 4 skipped |
 | encoding sniffing (html5lib-tests, same commit) | **82 / 82** |
-| decoders against `encoding_rs` 0.8.44 | 6570 comparisons, **0 differences** |
+| decoders against `encoding_rs` 0.8.44 | 23590 cases, **0 differences** |
 
 - The six tree failures all need a JavaScript engine to run a `<script>` that edits the document
   during parsing: `scripted_adoption01` #1, `scripted_ark` #1, `scripted_foster01` #1 and #2,
@@ -127,6 +134,8 @@ blood run conform.main -- tree tests/tree-construction        # -c feeds 1-byte 
 blood run conform.main -- tokenizer tests/tokenizer
 blood run conform.main -- encoding tests/encoding
 blood run conform.main -- fuzz 100000                         # chunked against one-shot
+cargo run --release --manifest-path tools/encdiff/Cargo.toml > /tmp/cases.bin
+blood run conform.main -- decoders /tmp/cases.bin
 ```
 
 ## Encodings
@@ -163,7 +172,7 @@ This is not a security audit. Blood is pre-alpha and so is this.
 
 ## Writing it in Blood
 
-It went well. The first full test run passed, type checking takes seconds, SIMD (`u8x16 == byte`)
+Noted on Blood 0.0.22, where it was written, except where it says otherwise. It went well. The first full test run passed, type checking takes seconds, SIMD (`u8x16 == byte`)
 just works, and default release flags beat lexbor without tuning. The rough edges:
 
 - **The inliner is touchy.** Adding the legacy decoders, which UTF-8 never runs, cost 12% of parse
@@ -175,10 +184,12 @@ just works, and default release flags beat lexbor without tuning. The rough edge
   workspace members.
 - **No borrowed `str` from validated bytes.** Text accessors return `[u8]` or an owned `str`.
 - **`std.json.Value` cannot list an object's keys.** The test runner re-encodes and reads the string.
+- **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. Marrow
+  now reserves enough not to grow.
 - **`??` binds looser than `==`**, so `env("X") ?? "" == ""` does not mean what it looks like.
 - **`test` is a keyword**, so no field or parameter can have that name.
 - **`std.bytes.find_byte3` was not inlined** and showed up at 11% of a profile; `scan.blood` replaces it.
-- **`--lto thin` made an early version slower**, by up to 19%. PGO makes this one about 20% faster.
+- **`--lto thin` made an early version slower**, by up to 19%. PGO makes this one about 20% faster (measured on 0.0.23).
 
 On duplication: Blood's `pkg/html` covers escaping and entity decoding. A draft,
 [anomalyco/blood#1168](https://github.com/anomalyco/blood/pull/1168), proposes a partial parser there.

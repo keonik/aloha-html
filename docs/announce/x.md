@@ -4,7 +4,7 @@
 
 Marrow: an HTML5 parser, DOM and CSS selector engine written from scratch in Blood.
 
-714 MB/s on 22 real pages. 2.3x lexbor. 67 MiB peak on the HTML spec, against lexbor's 226.
+777 MB/s on 22 real pages, 2.5x lexbor. 71 MiB peak on the HTML spec, against lexbor's 226 (Blood 0.0.23).
 
 Zero-copy, one M4 Max. Caveats in the README.
 
@@ -13,10 +13,10 @@ https://github.com/keonik/marrow
 ## Thread (optional)
 
 **1/**
-Parse speed on 39.9 MB of real pages:
+Parse speed on 39.9 MB of real pages, MB/s:
 
-marrow 714 MB/s
-lexbor (C) 317
+marrow (Blood 0.0.23) 777
+lexbor (C) 308
 scraper (Rust) 115
 x/net/html (Go) 110
 html5ever + rcdom (Rust) 103
@@ -24,13 +24,26 @@ parse5 (Node) 47
 cheerio (Node) 37
 
 **2/**
+On Blood 0.0.23:
 Tree construction: 1967/1973. The six misses all need JavaScript.
 Tokenizer: 7042/7042, 4 skipped.
-Every WHATWG encoding, 0 differences from encoding_rs in 6570 comparisons.
+Every WHATWG encoding, 0 differences from encoding_rs in 23590 cases.
 
 **3/**
 The honest part: it's zero-copy, so a document keeps its source alive and a long-lived, much-edited one only grows. One Apple M4 Max, warm file cache, scripting off everywhere, 22 pages.
 
 **4/**
-Scalar scanner: 617 MB/s. With PGO: 868. Neither is the headline.
+Blood 0.0.23, scalar scanner: 654 MB/s. With PGO: 926. Neither is the headline.
 Reproduce it with one command: bench/bench.sh
+
+**5/**
+Other new parsers, same pages, a separate run, MB/s (Blood 0.0.23):
+
+marrow 811
+parsec (Rust) 496
+blood-html5 365
+Blood Browser's 328
+blood-web 260
+whatwg 88
+
+Some do more than parse. I did not check their conformance.
