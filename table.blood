@@ -1,0 +1,179 @@
+/// The whole tree as flat arrays, for a host (JavaScript) that would rather read memory than
+/// call back for every node.
+namespace fibrin
+
+/// Nodes in document order, so a subtree is a contiguous range.
+pub struct Table {
+    /// 7 words per node, then one sentinel row: kind | namespace << 4, parent row, row after the
+    /// subtree, text offset, name index (or comment offset), comment length, first attribute.
+    pub nodes: Vec<u32> = []
+    /// 3 words per attribute: name index, value offset, value length. Offsets are into `other`.
+    pub attrs: Vec<u32> = []
+    /// Text node data only, in document order, so the text under a node is one slice.
+    pub text: Vec<u8> = []
+    /// Comment, processing instruction, doctype and attribute strings.
+    pub other: Vec<u8> = []
+    /// Tag and attribute names, NUL separated.
+    pub names: Vec<u8> = []
+    /// Node id of each row.
+    pub ids: Vec<u32> = []
+    /// Row of each node id; 0 for the document itself and for nodes no longer attached.
+    pub rows: Vec<u32> = []
+}
+
+/// Columns in a `Table.nodes` row.
+pub const TABLE_STRIDE: u64 = 7
+
+/// Length of `s` in UTF-16 code units, which is what a JavaScript string counts.
+priv fn utf16_len(s: [u8]) -> u32 {
+    let n: u32 = 0
+    for c in s {
+        if (c & 0xC0) != 0x80 { n += 1 }
+        if c >= 0xF0 { n += 1 }
+    }
+    n
+}
+
+priv struct Writer {
+    t: Table
+    /// Name index + 1 of each atom already written.
+    seen: Vec<u32> = []
+    count: u32 = 0
+    text_at: u32 = 0
+    other_at: u32 = 0
+}
+
+priv fn Writer.name(mut w: Writer, d: Document, atom: u32) -> u32 {
+    while w.seen.len() <= atom.to_u64() {
+        w.seen.push(0)
+    }
+    let known = w.seen[atom.to_u64()]
+    if known != 0 { return known - 1 }
+    if w.count != 0 { w.t.names.push(0) }
+    nm_push_to(d.st.names, atom, mut w.t.names)
+    w.count += 1
+    w.seen[atom.to_u64()] = w.count
+    w.count - 1
+}
+
+priv fn Writer.keep(mut w: Writer, s: [u8]) -> (u32, u32) {
+    let at = w.other_at
+    let len = utf16_len(s)
+    w.t.other.push_bytes(s)
+    w.other_at += len
+    (at, len)
+}
+
+priv fn Writer.row(mut w: Writer, d: Document, id: u32, parent: u32) -> u32 {
+    let n = dm_node(d, id)
+    let at = w.t.ids.len().to_u32()
+    let kind: u32 = match n.kind {
+        .Document => 0u32,
+        .Element => 1,
+        .Text => 2,
+        .Comment => 3,
+        .Doctype => 4,
+        .Fragment => 5,
+        .Pi => 6,
+    }
+    let ns: u32 = match n.ns {
+        .Html => 0u32,
+        .Svg => 1,
+        .MathMl => 2,
+    }
+    let text_at = w.text_at
+    let attr_at = (w.t.attrs.len() / 3).to_u32()
+    let name: u32 = 0
+    let len: u32 = 0
+    match n.kind {
+        .Element => {
+            name = w.name(d, n.name)
+            let from = n.a.to_u64()
+            for k in from..from + n.b.to_u64() {
+                let a = d.st.attrs[k]
+                let atom = w.name(d, a.name)
+                let (value, size) = w.keep(dm_attr_value(d, k))
+                w.t.attrs.push(atom)
+                w.t.attrs.push(value)
+                w.t.attrs.push(size)
+            }
+        }
+        .Text => {
+            let s = d.data(id)
+            w.t.text.push_bytes(s)
+            w.text_at += utf16_len(s)
+        }
+        .Comment | .Pi => {
+            let (value, size) = w.keep(d.data(id))
+            name = value
+            len = size
+        }
+        .Doctype => {
+            let title: [u8] = d.doctypes[n.extra.to_u64()].name
+            let (value, size) = w.keep(title)
+            name = value
+            len = size
+        }
+        _ => {}
+    }
+    w.t.nodes.push(kind | (ns << 4))
+    w.t.nodes.push(parent)
+    w.t.nodes.push(0)
+    w.t.nodes.push(text_at)
+    w.t.nodes.push(name)
+    w.t.nodes.push(len)
+    w.t.nodes.push(attr_at)
+    w.t.ids.push(id)
+    w.t.rows[id.to_u64()] = at
+    at
+}
+
+/// Flatten `d`. A template's contents fragment is its only child.
+pub fn Document.table(d: Document) -> Table {
+    let w = Writer { t: Table {} }
+    let slots = d.nodes.len()
+    w.t.rows.reserve(slots)
+    for _ in 0..slots {
+        w.t.rows.push(0)
+    }
+    w.t.nodes.reserve(slots * TABLE_STRIDE + TABLE_STRIDE)
+    w.t.ids.reserve(slots)
+    // ancestors of `n`, as (id, row)
+    let open: Vec<(u32, u32)> = []
+    let n: u32 = DOC
+    loop {
+        let parent: u32 = if open.len() == 0 { 0u32 } else {
+            let (_, row) = open[open.len() - 1]
+            row
+        }
+        let row = w.row(d, n, parent)
+        let held = d.template_contents(n)
+        let child = if held != 0 { held } else { d.first_child(n) }
+        if child != 0 {
+            open.push((n, row))
+            n = child
+            continue
+        }
+        let done = n
+        let done_row = row
+        let next: u32 = 0
+        loop {
+            w.t.nodes[done_row.to_u64() * TABLE_STRIDE + 2] = w.t.ids.len().to_u32()
+            next = if done == DOC { 0u32 } else { d.next_sibling(done) }
+            if next != 0 || open.len() == 0 { break }
+            let (up, up_row) = open.pop() ?? (0u32, 0u32)
+            done = up
+            done_row = up_row
+        }
+        if next == 0 { break }
+        n = next
+    }
+    let end = w.t.ids.len().to_u32()
+    let text_end = w.text_at
+    let attr_end = (w.t.attrs.len() / 3).to_u32()
+    for v in [0u32, 0, end, text_end, 0, 0, attr_end] {
+        w.t.nodes.push(v)
+    }
+    let Writer { t, .. } = move w
+    t
+}
