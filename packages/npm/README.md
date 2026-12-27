@@ -24,13 +24,14 @@ out as a browser would (byte order mark, `<meta charset>`, and so on). Nothing n
 TypeScript types are included. It is ESM; on the Node versions supported, `require('fibrin')` works
 too.
 
-## Where it is slower
+## Speed
 
-Visiting every node as an object in Bun is slower than with htmlparser2, and takes more than twice
-its memory on a very large page. For a full tree walk, read the flat table from `$.table()`, which
-makes no object per node, or use htmlparser2.
-
+<!-- NUMBERS: checked figures go here. Do not publish until they do, and delete this comment then. -->
 Measured comparisons will follow.
+
+Where it is slower: visiting every node as an object in Bun is slower than with htmlparser2, and
+takes more than twice its memory on a very large page. For a full tree walk, read the flat table
+from `$.table()`, which makes no object per node, or use htmlparser2.
 
 ## What you can use
 
