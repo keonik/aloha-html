@@ -282,44 +282,64 @@ priv fn Document.related(d: Document, anchor: u32, comb: Comb, n: u32) -> bool {
     }
 }
 
+/// How a match ended, so that a failure is only retried where retrying can change it. Without
+/// this a chain of descendant combinators tries every subset of the ancestors.
+@derive(Copy, Eq)
+priv enum Found {
+    Yes
+    /// Another sibling or ancestor in place of this one might do.
+    Here
+    /// Only a different element further down and to the right might do.
+    Deeper
+    /// Nothing will: the ancestors ran out.
+    Never
+}
+
 /// Match compounds `[from, i]` ending at `n`. A non-zero `anchor` pins the leftmost compound's
 /// leading combinator (for `:has`).
-priv fn Selector.match_from(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32, anchor: u32) -> bool {
-    if !sel.compound_matches(d, mut q, i, n) { return false }
+priv fn Selector.match_from(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32, anchor: u32) -> Found {
+    if !sel.compound_matches(d, mut q, i, n) { return .Here }
     let comb = sel.compounds[i].comb
-    if i == from { return anchor == 0 || d.related(anchor, comb, n) }
+    if i == from {
+        return if anchor == 0 || d.related(anchor, comb, n) { .Yes } else { .Here }
+    }
     match comb {
         .Child => {
             let p = d.parent_element(n)
-            p != 0 && sel.match_from(d, mut q, from, i - 1, p, anchor)
+            if p == 0 { return .Never }
+            let r = sel.match_from(d, mut q, from, i - 1, p, anchor)
+            if r == .Yes || r == .Never { r } else { .Deeper }
         }
         .Descendant => {
             let p = d.parent_element(n)
             while p != 0 {
-                if sel.match_from(d, mut q, from, i - 1, p, anchor) { return true }
+                let r = sel.match_from(d, mut q, from, i - 1, p, anchor)
+                if r == .Yes || r == .Never { return r }
                 p = d.parent_element(p)
             }
-            false
+            .Never
         }
         .Next => {
             let p = d.prev_element(n)
-            p != 0 && sel.match_from(d, mut q, from, i - 1, p, anchor)
+            if p == 0 { return .Deeper }
+            sel.match_from(d, mut q, from, i - 1, p, anchor)
         }
         .Later => {
             let p = d.prev_element(n)
             while p != 0 {
-                if sel.match_from(d, mut q, from, i - 1, p, anchor) { return true }
+                let r = sel.match_from(d, mut q, from, i - 1, p, anchor)
+                if r != .Here { return r }
                 p = d.prev_element(p)
             }
-            false
+            .Deeper
         }
-        .Start => false,
+        .Start => .Never,
     }
 }
 
 priv fn Selector.complex_matches(sel: Selector, d: Document, mut q: Query, c: u64, n: u32, anchor: u32) -> bool {
     let x = sel.complexes[c]
-    sel.match_from(d, mut q, x.from.to_u64(), x.to.to_u64() - 1, n, anchor)
+    sel.match_from(d, mut q, x.from.to_u64(), x.to.to_u64() - 1, n, anchor) == .Yes
 }
 
 priv fn Selector.any_of(sel: Selector, d: Document, mut q: Query, from: u32, to: u32, n: u32) -> bool {

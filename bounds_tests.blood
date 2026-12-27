@@ -83,3 +83,14 @@ test "names the standard does not know are keyed, and still behave" {
     let e = parse(b"<x-a data-k=1></x-a><x-b data-k=2></x-b><x-a></x-a>")
     assert(e.to_html() == "<html><head></head><body><x-a data-k=\"1\"></x-a><x-b data-k=\"2\"></x-b><x-a></x-a></body></html>")
 }
+
+test "long combinator chains over a deep tree stay polynomial" {
+    let input = repeated("", "<div>", 400)
+    input.push_str("<section><div>")
+    let start = std.perf.now_ns()
+    let d = parse(input.view_of())
+    assert(!found(d, "section div div div div div div"))
+    assert(!found(d, "section > div div ~ div div"))
+    assert(found(d, "div div div section div"))
+    assert(std.perf.now_ns() - start < 2_000_000_000)
+}
