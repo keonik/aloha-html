@@ -94,3 +94,19 @@ test "long combinator chains over a deep tree stay polynomial" {
     assert(found(d, "div div div section div"))
     assert(std.perf.now_ns() - start < 2_000_000_000)
 }
+
+test "sibling selectors over very many siblings stay linear" {
+    let input = repeated("", "<p></p>", 40000)
+    for _ in 0..40000 {
+        input.push_str("<b></b>")
+    }
+    let d = parse(input.view_of())
+    let start = std.perf.now_ns()
+    assert(!found(d, "div ~ p"))
+    assert(!found(d, "h1 ~ b"))
+    assert(!found(d, "p:has(~ div)"))
+    assert(!found(d, "b:has(+ p)"))
+    assert(found(d, "p ~ p ~ b"))
+    assert(found(d, "p:has(~ b)"))
+    assert(std.perf.now_ns() - start < 2_000_000_000)
+}

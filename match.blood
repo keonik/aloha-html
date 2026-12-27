@@ -14,7 +14,15 @@ pub struct Query {
     /// Element-child count per parent; 0 = not computed.
     priv children: Vec<u32> = []
     priv scope: u32 = 0
+    /// What a long walk over previous siblings found, by compound and element, so that the next
+    /// element along does not walk it again.
+    priv earlier: std.Map<u64, Found> = Map.new()
+    /// Position of the last child matching a `:has(~ x)`, by selector and parent; 0 = none.
+    priv last_match: std.Map<u64, u32> = Map.new()
 }
+
+/// Sibling walks no longer than this are not worth remembering.
+priv const SHORT_WALK: u64 = 8
 
 priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
     let q = Query { scope }
@@ -324,17 +332,45 @@ priv fn Selector.match_from(sel: Selector, d: Document, mut q: Query, from: u64,
             if p == 0 { return .Deeper }
             sel.match_from(d, mut q, from, i - 1, p, anchor)
         }
-        .Later => {
-            let p = d.prev_element(n)
-            while p != 0 {
-                let r = sel.match_from(d, mut q, from, i - 1, p, anchor)
-                if r != .Here { return r }
-                p = d.prev_element(p)
-            }
-            .Deeper
-        }
+        .Later => sel.match_earlier(d, mut q, from, i, n, anchor),
         .Start => .Never,
     }
+}
+
+/// `match_from` across `~`: the nearest previous sibling of `n` that settles it.
+priv fn Selector.match_earlier(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32, anchor: u32) -> Found {
+    // an answer under `:has` depends on the anchor, so is not kept
+    let keep = anchor == 0
+    let walked: Vec<u32> = []
+    let steps: u64 = 0
+    let result: Found = .Deeper
+    let at = n
+    loop {
+        let p = d.prev_element(at)
+        if p == 0 { break }
+        let r = sel.match_from(d, mut q, from, i - 1, p, anchor)
+        if r != .Here {
+            result = r
+            break
+        }
+        if keep && q.earlier.len() != 0 {
+            if q.earlier.lookup((i << 32) | p.to_u64()) is .Some(known) {
+                result = known
+                steps = SHORT_WALK + 1
+                break
+            }
+        }
+        at = p
+        steps += 1
+        if keep && steps > SHORT_WALK { walked.push(p) }
+    }
+    if keep && steps > SHORT_WALK {
+        walked.push(n)
+        for w in walked {
+            q.earlier.insert((i << 32) | w.to_u64(), result)
+        }
+    }
+    result
 }
 
 priv fn Selector.complex_matches(sel: Selector, d: Document, mut q: Query, c: u64, n: u32, anchor: u32) -> bool {
@@ -353,6 +389,18 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
     for c in from..to {
         let comb = sel.compounds[sel.complexes[c.to_u64()].from.to_u64()].comb
         let sibling = comb == .Next || comb == .Later
+        let x = sel.complexes[c.to_u64()]
+        if sibling && x.to - x.from == 1 {
+            // one compound: only siblings can match, and one answer serves every anchor
+            let found = if comb == .Next {
+                let n = d.next_element(anchor)
+                n != 0 && sel.complex_matches(d, mut q, c.to_u64(), n, anchor)
+            } else {
+                sel.has_later(d, mut q, c.to_u64(), anchor)
+            }
+            if found { return true }
+            continue
+        }
         // candidates: the anchor's descendants, or its following siblings and theirs
         let top = if sibling { d.next_element(anchor) } else { d.first_child(anchor) }
         while top != 0 {
@@ -365,6 +413,27 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
         }
     }
     false
+}
+
+/// `:has(~ x)` for a single compound `x`: is the last sibling matching it after `anchor`?
+priv fn Selector.has_later(sel: Selector, d: Document, mut q: Query, c: u64, anchor: u32) -> bool {
+    let parent = d.parent(anchor)
+    let key = (c << 32) | parent.to_u64()
+    let last: u32 = 0
+    if q.last_match.lookup(key) is .Some(known) {
+        last = known
+    } else {
+        let n = d.last_child(parent)
+        while n != 0 {
+            if d.kind(n) == .Element && sel.complex_matches(d, mut q, c, n, anchor) {
+                last = qy_index_of(mut q, d, n, false)
+                break
+            }
+            n = d.prev_sibling(n)
+        }
+        q.last_match.insert(key, last)
+    }
+    last > qy_index_of(mut q, d, anchor, false)
 }
 
 priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, above: u64) -> bool {
