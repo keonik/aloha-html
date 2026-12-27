@@ -260,6 +260,7 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
         .Is => sel.any_of(d, mut q, s.from, s.to, n),
         .Not => !sel.any_of(d, mut q, s.from, s.to, n),
         .Has => sel.has(d, mut q, s.from, s.to, n),
+        .Contains => dm_contains(d, n, sel.strings[s.value.to_u64()]),
     }
 }
 
@@ -413,6 +414,27 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
         }
     }
     false
+}
+
+/// Is `want` in the text under `n`, template contents included?
+priv fn dm_contains(d: Document, n: u32, want: str) -> bool {
+    let text: Vec<u8> = []
+    let roots: Vec<u32> = [n]
+    let next: u64 = 0
+    while next < roots.len() {
+        let root = roots[next]
+        next += 1
+        let x = root
+        while x != 0 {
+            if d.kind(x) == .Text { text.push_bytes(d.data(x)) }
+            let held = d.template_contents(x)
+            if held != 0 { roots.push(held) }
+            x = dm_following(d, x, root)
+        }
+    }
+    let haystack: [u8] = text.view_of()
+    let needle: [u8] = want
+    std.bytes.find(haystack, 0, haystack.len, needle) < haystack.len || needle.len == 0
 }
 
 /// `:has(~ x)` for a single compound `x`: is the last sibling matching it after `anchor`?

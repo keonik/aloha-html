@@ -163,3 +163,30 @@ test "a page as dense as the corpus gets fits the reservation" {
     // the two nodes of an empty document are there before the reservation
     assert d.nodes.cap() == html.len() / 16 + 10
 }
+
+test ":contains is jQuery's, so only compile_jquery takes it" {
+    let d = parse(b"<p>Price: <b>$5</b></p><p>Name (full)</p><template><p>inside</p></template>")
+    assert(refused(":contains(Price)"))
+    assert(matches(d, "p:contains(Price: $5)") == 1)
+    assert(matches(d, "p:contains('(full)')") == 1)
+    assert(matches(d, "p:contains(Name (full))") == 1)
+    assert(matches(d, "p:contains(price)") == 0)
+    assert(matches(d, "body:contains(5) > p:not(:contains(Name))") == 1)
+}
+
+priv fn refused(css: str) -> bool {
+    try {
+        let _ = compile(css)?
+        false
+    } catch {
+        SelectorError { .. } => true
+    }
+}
+
+priv fn matches(d: Document, css: str) -> u64 {
+    try {
+        compile_jquery(css)?.select_all(d, d.root()).len()
+    } catch {
+        SelectorError { .. } => 999
+    }
+}
