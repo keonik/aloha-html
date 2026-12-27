@@ -56,7 +56,7 @@ links, 100,000 nested elements).
 
 Not repeated on this file; run on earlier builds of the same code:
 
-- Node 20.20.2 and 22.12.0/22.24.0 on glibc arm64 beyond the row above; Deno 2.9.9 smoke run.
+- Node 20.20.2 and 22.24.0 on arm64; Deno 2.9.9 smoke run.
 - The whole test suite on Node 20.19.0 and 22.12.0.
 - The Vite dev server, TypeScript 7.1.2 strict types.
 - The two setups that fail, which the README covers: esbuild's default (the `.wasm` is not copied)
