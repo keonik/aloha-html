@@ -68,10 +68,14 @@ the fetch error message was added between the two Chrome rounds.
 
 ## Branches
 
-- `keonik/selector-backtracking-0.2.1`: the exponential-selector fix, its test, changelog and
-  version, off `main`. All suites pass. Merges cleanly with this branch.
-- This branch also has two library changes that are **not** in 0.2.1: the sibling fix
-  (`d88b759`) and `compile_jquery` for `:contains`. Neither has a changelog entry yet.
+- `keonik/selector-backtracking-0.2.1` (`80ec914`, `3c0d756`): the exponential-selector fix, its
+  test, changelog and version, off `main` at `bd6cb9e`. All suites pass: check, test, lint, tree
+  construction (1967/1973, the six known script cases, also byte by byte), tokenizer, encoding,
+  chunked fuzz and decoders.
+- `keonik/npm-package-prototype` sits on top of that branch, so 0.2.1 goes out first and this
+  follows without conflict. It also has two library changes that are **not** in 0.2.1: the sibling
+  fix (`9fe51b7`) and `compile_jquery` for `:contains` (`c9756c0`, `418c20c`). Neither has a
+  changelog entry yet.
 
 ## Not checked
 
