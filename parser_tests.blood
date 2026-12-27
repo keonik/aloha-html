@@ -171,6 +171,7 @@ test ":contains is jQuery's, so only compile_jquery takes it" {
     assert(matches(d, "p:contains('(full)')") == 1)
     assert(matches(d, "p:contains(Name (full))") == 1)
     assert(matches(d, "p:contains(price)") == 0)
+    assert(matches(d, "body:contains(inside)") == 0)
     assert(matches(d, "body:contains(5) > p:not(:contains(Name))") == 1)
 }
 

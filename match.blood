@@ -416,25 +416,13 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
     false
 }
 
-/// Is `want` in the text under `n`, template contents included?
+/// Is `want` in the text under `n`? Template contents are not under it.
 priv fn dm_contains(d: Document, n: u32, want: str) -> bool {
     let text: Vec<u8> = []
-    let roots: Vec<u32> = [n]
-    let next: u64 = 0
-    while next < roots.len() {
-        let root = roots[next]
-        next += 1
-        let x = root
-        while x != 0 {
-            if d.kind(x) == .Text { text.push_bytes(d.data(x)) }
-            let held = d.template_contents(x)
-            if held != 0 { roots.push(held) }
-            x = dm_following(d, x, root)
-        }
-    }
+    d.text_content_into(n, mut text)
     let haystack: [u8] = text.view_of()
     let needle: [u8] = want
-    std.bytes.find(haystack, 0, haystack.len, needle) < haystack.len || needle.len == 0
+    needle.len == 0 || std.bytes.find(haystack, 0, haystack.len, needle) < haystack.len
 }
 
 /// `:has(~ x)` for a single compound `x`: is the last sibling matching it after `anchor`?

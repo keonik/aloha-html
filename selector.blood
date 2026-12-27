@@ -441,7 +441,7 @@ pub fn compile(css: str) -> Selector fails { SelectorError } {
 }
 
 /// `compile`, also accepting jQuery's `:contains(text)`, which is not CSS. It matches an element
-/// whose text, and that of everything under it, has `text` in it, and costs a walk of the
+/// whose `textContent` has `text` in it, and costs a walk of the
 /// subtree for each element it is tried on.
 pub fn compile_jquery(css: str) -> Selector fails { SelectorError } {
     sx_compile(Source { text: css.clone(), jquery: true })?
