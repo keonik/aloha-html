@@ -36,8 +36,9 @@ def main():
     src, raw = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
     units = {p.name.removesuffix(".json.gz"): json.load(gzip.open(p, "rt")) for p in sorted(src.glob("*.json.gz"))}
     details = json.loads((src / "details.json").read_text())
+    events = [json.loads(s) for s in (src / "events.jsonl").read_text().splitlines()]
     with gzip.open(raw, "wt") as f:
-        json.dump({"details": details, "units": units}, f, separators=(",", ":"))
+        json.dump({"details": details, "events": events, "units": units}, f, separators=(",", ":"))
     manifest = {r["id"]: r for r in map(json.loads, (here / "manifest.jsonl").read_text().splitlines())}
     encodings = {r["id"]: r for r in map(json.loads, (here / "encodings.jsonl").read_text().splitlines())}
     sample = json.loads((here / "sample.json").read_text())
@@ -220,9 +221,21 @@ def main():
         table(["library", "parse only", *WORKLOADS], rows)
 
     loads = [u["load_before"] for u in units.values()]
-    days = sorted({u["started"][:10] for u in units.values()})
-    print(f"## Run\n\n{label}. Run on {', '.join(days)}; 1-minute load before each of {len(units)} units: "
+    starts = [e for e in events if e["event"] == "start"]
+    print(f"## Run\n\n{label}. Started {starts[0]['at']} at load {starts[0]['load']}, ended {events[-1]['at']} (local, ET), "
+          f"in daytime on a shared machine under the rules in `run.py`. 1-minute load before each of {len(units)} units: "
           f"median {med(loads):.1f}, max {max(loads):.1f}.\n")
+    paused, why = collections.Counter(), None
+    for e in events:
+        if e["event"] == "pause":
+            why = e["why"]
+        elif e["event"] == "resume":
+            paused[why] += e["seconds"]
+    discards = [e for e in events if e["event"] == "discard"]
+    print("Waited: " + (", ".join(f"{k} {v / 60:.0f} min" for k, v in paused.most_common()) or "never")
+          + " (a wait with several causes is counted under the last). Timed units discarded and rerun: "
+          + (", ".join(f"{k} {v}" for k, v in collections.Counter(e["why"] for e in discards).items()) or "none")
+          + ". Every event is in the raw results.\n")
     print((here / "CAVEATS.md").read_text())
 
 

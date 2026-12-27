@@ -1,12 +1,21 @@
 """Runs the whole Common Crawl benchmark as a list of short units, resuming where it stopped.
 
-Usage: python3 -I bench/cc/run.py OUT_DIR [--window 00:15-01:50] [--anytime] [--limit N]
+Usage: python3 -I bench/cc/run.py OUT_DIR [--limit N]
 
-Build and prepare first (bench/cc/README.md). Before each unit the 1-minute load must be under 6 and
-the local time inside the window; a unit is saved only when it finishes. Exit status 0 when every unit
-is done, 3 when the window closed first. `--anytime` drops the window, for trying the harness out.
+Build and prepare first (bench/cc/README.md). The rules of the machine it was run on:
+
+- One measured run at a time: a shared lock directory is held while units run.
+- Start only with the 1-minute load under 6. Pause when it passes 8, when macOS memory pressure reaches
+  2, when a CI job is running here, or when the local model servers are answering a real request.
+- No timed unit starts from :53 to :10 (another scheduled job runs on the hour). The tree comparison is
+  not timed and runs through it.
+- Conditions are sampled through every unit. A timed unit that was disturbed is discarded and run
+  again, whatever its numbers were.
+
+A unit is saved only when it finishes, so a stopped run resumes. Every pause and discard is written to
+OUT_DIR/events.jsonl.
 """
-import argparse, datetime, gzip, json, os, pathlib, platform, random, signal, subprocess, sys, tempfile, threading, time
+import argparse, gzip, json, os, pathlib, platform, random, re, signal, subprocess, sys, tempfile, threading, time, urllib.request
 
 here = pathlib.Path(__file__).resolve().parent
 CC = pathlib.Path(os.environ.get("CC", pathlib.Path.home() / ".cache/fibrin-cc"))
@@ -21,7 +30,7 @@ ENGINES = {
     "parse5": [NODE, DRIVER, "parse5"],
     "cheerio": [NODE, DRIVER, "cheerio"],
 }
-MAX_LOAD, ROUNDS, WARM, PASSES, SHARD, SUBSAMPLE, SUBSAMPLE_SEED = 6.0, 3, 1, 3, 250, 500, 20261227
+START_LOAD, MAX_LOAD, ROUNDS, WARM, PASSES, SHARD, SUBSAMPLE, SUBSAMPLE_SEED = 6.0, 8.0, 3, 1, 3, 250, 500, 20261227
 WORKLOADS = ["links", "tables", "select"]
 
 
@@ -159,14 +168,138 @@ def details():
     }
 
 
+LOCK = pathlib.Path.home() / ".cache/glazed-run.lock"
+OWNER = "fibrin Common Crawl benchmark (task_00e2ceca8f45, orca 327b93da)"
+OMLX_LOG = pathlib.Path.home() / ".omlx/logs/server.log"
+
+
+def quiet_output(*cmd):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return p.stdout + p.stderr
+
+
+def live_ai():
+    """A request to the model servers that is not one of the monitor's one-token probes."""
+    since = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - 90))
+    if OMLX_LOG.exists():
+        with OMLX_LOG.open("rb") as f:
+            f.seek(max(0, OMLX_LOG.stat().st_size - 200_000))
+            for line in f.read().decode(errors="replace").splitlines():
+                if line[:19] >= since and re.search(r"(Chat completion|Completion):", line) and not re.search(r"request_max_tokens=1\b", line):
+                    return True
+    # a generation still running has logged nothing yet; it shows as CPU time
+    try:
+        pid = json.load(urllib.request.urlopen("http://127.0.0.1:8002/health", timeout=5))["pid"]
+        if float(quiet_output("ps", "-o", "pcpu=", "-p", str(pid)) or 0) > 25:
+            return True
+    except (OSError, ValueError, KeyError):
+        pass
+    log = quiet_output("docker", "logs", "--since", "90s", "private-ai-stack-gomodel-1")
+    return any('"REQUEST"' in s and '"POST"' in s and "Python-urllib" not in s for s in log.splitlines())
+
+
+def disturbance():
+    """Why nothing should be measured right now, or None."""
+    if os.getloadavg()[0] > MAX_LOAD:
+        return "load over 8"
+    if int(quiet_output("sysctl", "-n", "kern.memorystatus_vm_pressure_level") or 1) >= 2:
+        return "memory pressure"
+    if any(s.endswith("Runner.Worker") for s in quiet_output("ps", "-axo", "comm=").splitlines()):
+        return "CI job"
+    if live_ai():
+        return "live AI request"
+    return None
+
+
+class Watch(threading.Thread):
+    """Samples the conditions while a unit runs."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.done, self.seen = threading.Event(), None
+
+    def run(self):
+        while not self.done.wait(10):
+            self.seen = self.seen or disturbance()
+
+    def stop(self):
+        self.done.set()
+        self.join()
+        return self.seen or disturbance()
+
+
+def held():
+    try:
+        return (LOCK / "owner").read_text().startswith(OWNER)
+    except OSError:
+        return False
+
+
+def release():
+    if held():
+        (LOCK / "owner").unlink()
+        LOCK.rmdir()
+
+
+class Gate:
+    def __init__(self, log):
+        self.log, self.waiting, self.since, self.started = log, None, 0.0, False
+
+    def note(self, event, **more):
+        row = {"at": time.strftime("%F %T"), "event": event, "load": round(os.getloadavg()[0], 2)} | more
+        with self.log.open("a") as f:
+            f.write(json.dumps(row) + "\n")
+        print(json.dumps(row), flush=True)
+
+    def reason(self, timed):
+        if timed and not 11 <= time.localtime().tm_min < 53:
+            return "hourly job"
+        if not self.started or self.waiting not in (None, "hourly job"):
+            if os.getloadavg()[0] >= START_LOAD:
+                return "load not under 6"
+        return disturbance()
+
+    def open(self, timed):
+        """Waits until a unit may start, holding the lock."""
+        while True:
+            why = self.reason(timed)
+            if why is None and not held():
+                try:
+                    LOCK.mkdir(parents=False)
+                except FileExistsError:
+                    if self.waiting != "lock":
+                        self.waiting, self.since = "lock", time.monotonic()
+                        owner = LOCK / "owner"
+                        self.note("pause", why="lock held", by=owner.read_text().strip() if owner.exists() else "")
+                    time.sleep(300)
+                    continue
+                (LOCK / "owner").write_text(f"{OWNER}\nstarted {time.strftime('%F %T %Z')}\n")
+                self.note("lock taken")
+            if why is None:
+                if self.waiting:
+                    self.note("resume", after=self.waiting, seconds=round(time.monotonic() - self.since))
+                self.waiting, self.started = None, True
+                return
+            if why != self.waiting:
+                if self.waiting is None:
+                    self.since = time.monotonic()
+                self.waiting = why
+                self.note("pause", why=why)
+            # a long wait hands the machine to whoever else is queued
+            if held() and time.monotonic() - self.since > 1200:
+                release()
+                self.note("lock released while waiting")
+            time.sleep(30)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out", type=pathlib.Path)
-    ap.add_argument("--window", default="00:15-01:50")
-    ap.add_argument("--anytime", action="store_true")
     ap.add_argument("--limit", type=int, help="only the first N pages, for trying the harness out")
     a = ap.parse_args()
-    opens, closes = a.window.split("-")
     a.out.mkdir(parents=True, exist_ok=True)
     ids = [json.loads(s)["id"] for s in (here / "manifest.jsonl").read_text().splitlines()]
     pages = [CC / "data/utf8" / f"{i}.html" for i in ids][:a.limit]
@@ -175,31 +308,35 @@ def main():
     if not (a.out / "details.json").exists():
         (a.out / "details.json").write_text(json.dumps(details(), indent=1))
 
-    def inside():
-        return a.anytime or opens <= time.strftime("%H:%M") < closes
-
-    while not a.anytime and time.strftime("%H:%M") < opens:
-        time.sleep(20)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, lambda n, _: sys.exit(128 + n))
+    gate = Gate(a.out / "events.jsonl")
     todo = [(n, j) for n, j in units(shards, subsample) if not (a.out / f"{n}.json.gz").exists()]
-    print(f"{len(todo)} units to do", flush=True)
-    for name, job in todo:
-        while inside() and os.getloadavg()[0] >= MAX_LOAD:
-            print(f"{time.strftime('%T')} load {os.getloadavg()[0]:.1f}, paused", flush=True)
-            time.sleep(30)
-        if not inside():
-            print("window closed; run again to resume", flush=True)
-            raise SystemExit(3)
-        began, load, clock = time.strftime("%F %T"), os.getloadavg()[0], time.monotonic()
-        with tempfile.TemporaryDirectory() as scratch:
-            data = perform(job, shards, subsample, a.out, pathlib.Path(scratch))
-        record = {"started": began, "load_before": load, "load_after": os.getloadavg()[0],
-                  "seconds": round(time.monotonic() - clock, 1), "data": data}
-        part = a.out / f"{name}.part"
-        with gzip.open(part, "wt") as f:
-            json.dump(record, f, separators=(",", ":"))
-        part.rename(a.out / f"{name}.json.gz")
-        print(f"{name} {record['seconds']}s load {record['load_after']:.1f}", flush=True)
-    print("complete")
+    gate.note("start", units=len(todo))
+    try:
+        for name, job in todo:
+            timed = job[0] != "diff"
+            while True:
+                gate.open(timed)
+                began, load, clock = time.strftime("%F %T"), os.getloadavg()[0], time.monotonic()
+                watch = Watch()
+                watch.start()
+                with tempfile.TemporaryDirectory() as scratch:
+                    data = perform(job, shards, subsample, a.out, pathlib.Path(scratch))
+                why = watch.stop()
+                if not (timed and why):
+                    break
+                gate.note("discard", unit=name, why=why)
+            record = {"started": began, "load_before": load, "load_after": os.getloadavg()[0],
+                      "seconds": round(time.monotonic() - clock, 1), "data": data}
+            part = a.out / f"{name}.part"
+            with gzip.open(part, "wt") as f:
+                json.dump(record, f, separators=(",", ":"))
+            part.rename(a.out / f"{name}.json.gz")
+            print(f"{name} {record['seconds']}s load {record['load_after']:.1f}", flush=True)
+        gate.note("complete")
+    finally:
+        release()
 
 
 main()

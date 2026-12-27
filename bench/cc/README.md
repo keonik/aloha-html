@@ -11,12 +11,11 @@ people's pages and are not committed.
 python3 -I bench/cc/fetch.py ~/.cache/fibrin-cc/data   # rebuilds the pages from the manifest, checks sha256
 bench/cc/build.sh                                      # drivers, into ~/.cache/fibrin-cc
 python3 -I bench/cc/prepare.py                         # UTF-8 copies
-python3 -I bench/cc/run.py ~/.cache/fibrin-cc/out --anytime
+python3 -I bench/cc/run.py ~/.cache/fibrin-cc/out
 python3 -I bench/cc/report.py ~/.cache/fibrin-cc/out bench/cc/results/DATE.json.gz > bench/cc/RESULTS.md
 ```
 
-Without `--anytime`, `run.py` works only between 00:15 and 01:50 local time with the 1-minute load
-under 6, and resumes where it stopped.
+`run.py` waits for a quiet enough machine and resumes where it stopped; its docstring gives the rules.
 
 `sample.py` is how the pages were drawn; its docstring states the method. `PROTOCOL.md` defines the
 drivers and the workloads.
