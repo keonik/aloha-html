@@ -38,7 +38,7 @@ const BOOLEAN = /^(?:autofocus|autoplay|async|checked|controls|defer|disabled|hi
 /**
  * A string of its own. The table's strings are one per document, and engines make a slice of a
  * long string point into it, so a caller keeping one href would keep the whole page's strings.
- * The round trip through JSON is the cheapest copy that both V8 and JavaScriptCore really make.
+ * A round trip through JSON is a copy that both V8 and JavaScriptCore really make.
  */
 const own = (s) => JSON.parse(JSON.stringify(s));
 

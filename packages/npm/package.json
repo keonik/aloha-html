@@ -2,7 +2,7 @@
   "name": "fibrin",
   "version": "0.1.0",
   "private": true,
-  "description": "A fast, read-only, cheerio-style HTML parser for scraping: the WHATWG HTML standard and CSS selectors, in one WebAssembly file with no dependencies.",
+  "description": "A read-only, cheerio-style HTML parser for scraping: the WHATWG HTML standard and CSS selectors, in one WebAssembly file with no dependencies.",
   "keywords": [
     "html",
     "parser",
