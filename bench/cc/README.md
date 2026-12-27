@@ -1,0 +1,22 @@
+# The Common Crawl benchmark
+
+4,000 pages drawn at random from CC-MAIN-2026-51 (seed 20261227). Are Fibrin's trees the same as
+html5ever's and parse5's, how fast is it and how much memory does it take against six other parsers,
+and what do real scraping jobs cost? Results: `RESULTS.md`; raw samples: `results/`.
+
+`manifest.jsonl` names every page: URL, WARC file, offset, length and sha256. The bodies are other
+people's pages and are not committed.
+
+```sh
+python3 -I bench/cc/fetch.py ~/.cache/fibrin-cc/data   # rebuilds the pages from the manifest, checks sha256
+bench/cc/build.sh                                      # drivers, into ~/.cache/fibrin-cc
+python3 -I bench/cc/prepare.py                         # UTF-8 copies
+python3 -I bench/cc/run.py ~/.cache/fibrin-cc/out --anytime
+python3 -I bench/cc/report.py ~/.cache/fibrin-cc/out bench/cc/results/DATE.json.gz > bench/cc/RESULTS.md
+```
+
+Without `--anytime`, `run.py` works only between 00:15 and 01:50 local time with the 1-minute load
+under 6, and resumes where it stopped.
+
+`sample.py` is how the pages were drawn; its docstring states the method. `PROTOCOL.md` defines the
+drivers and the workloads.

@@ -44,7 +44,7 @@ def main():
     size = {i: r["bytes"] for i, r in encodings.items()}
     versions = details["versions"]
     label = f"Fibrin {details['fibrin'].lstrip('v')} (`{details['fibrin_commit'][:7]}`), harness `{details['harness_commit'][:7]}`"
-    raw_name = raw.resolve().relative_to(here)
+    raw_name = f"bench/cc/results/{raw.name}"
 
     print(f"# Fibrin on a random Common Crawl sample\n\n{label}. Raw results: `{raw_name}`.\n")
     truncated = sum(bool(r["truncated"]) for r in manifest.values())
@@ -124,13 +124,29 @@ def main():
         total = sum(size[p] for p in pages)
         per = {e: {p: med(parse[e][p]) for p in pages} for e in parse}
         engines = [e for e in NAMES if e in per]
+
+        def round_speed(e, r):
+            """Corpus MB/s from one process round alone."""
+            times = {}
+            for name, u in units.items():
+                if name.startswith(f"parse-r{r}-") and name.endswith(f"-{e}"):
+                    times.update({p: med(row["t"]) for p, row in u["data"]["pages"].items()})
+            got = [p for p in pages if p in times]
+            return sum(size[p] for p in got) / sum(times[p] for p in got) * 1e3 if len(got) == len(pages) else None
+
+        def spread(e):
+            xs = [x for x in (round_speed(e, r) for r in range(rounds)) if x]
+            return f"{min(xs):.0f} to {max(xs):.0f}" if xs else ""
+
         rounds = 1 + max(int(n.split("-")[1][1:]) for n in units if n.startswith("parse-"))
         print(f"## Parse speed\n\n{label}. {len(pages):,} pages that every parser got through ({total / 1e6:.1f} MB); "
               f"{rounds} process rounds, {details['settings']['timed_passes']} timed passes each after "
               f"{details['settings']['warm_passes']} warm-up pass. A page's time is the median of its samples; "
-              "throughput is the corpus bytes over the sum of those times. Parse and free, in one process.\n")
-        table(["parser", "corpus MB/s", "median ms/page", "p90 ms/page", "median page MB/s", "time vs Fibrin (geo-mean)"],
-              [[NAMES[e], f"{total / sum(per[e].values()) * 1e3:.0f}", f"{med(per[e].values()) / 1e6:.3f}",
+              "throughput is the corpus bytes over the sum of those times. Parse and free. The warm-up pass is what warms Node's "
+              "JIT (a process parses one shard of " f"{details['settings']['shard']} pages before it is timed); garbage "
+              "collection during timed passes is counted. A cold first parse is in the next section.\n")
+        table(["parser", "corpus MB/s", "range over rounds", "median ms/page", "p90 ms/page", "median page MB/s", "time vs Fibrin (geo-mean)"],
+              [[NAMES[e], f"{total / sum(per[e].values()) * 1e3:.0f}", spread(e), f"{med(per[e].values()) / 1e6:.3f}",
                 f"{p90(per[e].values()) / 1e6:.3f}", f"{med([size[p] / per[e][p] * 1e3 for p in pages]):.0f}",
                 f"{geo([per[e][p] / per['fibrin'][p] for p in pages]):.2f}x"] for e in engines])
         for e in engines:
@@ -142,7 +158,7 @@ def main():
     if cold:
         ok = [p for p, row in cold.items() if all(isinstance(v, list) for v in row.values())]
         print(f"## Memory and cold start\n\n{label}. One new process per page and parser, {len(ok):,} pages every "
-              "parser got through. Peak RSS is the whole process, runtime included.\n")
+              f"parser got through ({len(cold) - len(ok)} left out because one failed). Peak RSS is the whole process, runtime included.\n")
         table(["parser", "median peak RSS MiB", "p90 peak RSS MiB", "max MiB", "cold first parse ms, median", "p90",
                "process start to exit ms, median", "p90"],
               [[NAMES[e]] + [f"{f([cold[p][e][3] for p in ok]) / 2**20:.1f}" for f in (med, p90, max)]
@@ -154,6 +170,9 @@ def main():
     if work:
         pages = common(work)
         engines = [e for e in NAMES if e in work]
+        for e in engines:
+            if failed[e]:
+                print(f"{e} failed on {len(failed[e])} pages in the workloads.\n")
         print(f"## Workloads\n\n{label}. {len(pages):,} pages. A new parse for every sample; freeing the document is "
               "not timed. \"Alone\" is the workload on a parsed document, \"with parse\" adds that sample's parse. "
               "`PROTOCOL.md` defines the three.\n")

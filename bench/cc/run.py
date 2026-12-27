@@ -1,6 +1,6 @@
 """Runs the whole Common Crawl benchmark as a list of short units, resuming where it stopped.
 
-Usage: python3 -I bench/cc/run.py OUT_DIR [--window 00:15-01:50] [--anytime]
+Usage: python3 -I bench/cc/run.py OUT_DIR [--window 00:15-01:50] [--anytime] [--limit N]
 
 Build and prepare first (bench/cc/README.md). Before each unit the 1-minute load must be under 6 and
 the local time inside the window; a unit is saved only when it finishes. Exit status 0 when every unit
@@ -139,14 +139,14 @@ def details():
         "harness_commit": sh("git", "rev-parse", "HEAD"),
         "uncommitted": sh("git", "status", "--porcelain"),
         "fibrin": sh("git", "describe", "--tags", "--abbrev=0"),
-        "fibrin_commit": sh("git", "rev-list", "-n1", "v0.2.0"),
-        "library_sources_changed_since_tag": sh("git", "diff", "--name-only", "v0.2.0", "--", ":/*.blood", ":(exclude,top)bench"),
+        "fibrin_commit": sh("git", "rev-list", "-n1", sh("git", "describe", "--tags", "--abbrev=0")),
+        "library_sources_changed_since_tag": sh("git", "diff", "--name-only", sh("git", "describe", "--tags", "--abbrev=0"), "--", ":/*.blood", ":(exclude,top)bench", ":(exclude,top)workspace.blood"),
         "versions": {
-            "blood": sh("blood", "--version"),
+            "blood": sh("blood", "--version").removeprefix("blood "),
             "lexbor": "3.0.1",
-            "rustc": sh("rustc", "+1.100.1", "--version"),
+            "rustc": sh("rustc", "+1.100.1", "--version").removeprefix("rustc "),
             "html5ever": "0.40.1", "markup5ever_rcdom": "0.40.1", "scraper": "0.29.0",
-            "go": sh("go", "version"), "golang.org/x/net": "0.65.0", "cascadia": "1.3.5",
+            "go": sh("go", "env", "GOVERSION").removeprefix("go"), "golang.org/x/net": "0.65.0", "cascadia": "1.3.5",
             "node": sh(NODE, "--version"),
             "parse5": lock["node_modules/parse5"]["version"], "cheerio": lock["node_modules/cheerio"]["version"],
             "clang": sh("clang", "--version").splitlines()[0],
@@ -164,11 +164,12 @@ def main():
     ap.add_argument("out", type=pathlib.Path)
     ap.add_argument("--window", default="00:15-01:50")
     ap.add_argument("--anytime", action="store_true")
+    ap.add_argument("--limit", type=int, help="only the first N pages, for trying the harness out")
     a = ap.parse_args()
     opens, closes = a.window.split("-")
     a.out.mkdir(parents=True, exist_ok=True)
     ids = [json.loads(s)["id"] for s in (here / "manifest.jsonl").read_text().splitlines()]
-    pages = [CC / "data/utf8" / f"{i}.html" for i in ids]
+    pages = [CC / "data/utf8" / f"{i}.html" for i in ids][:a.limit]
     shards = [pages[i:i + SHARD] for i in range(0, len(pages), SHARD)]
     subsample = sorted(random.Random(SUBSAMPLE_SEED).sample(pages, min(SUBSAMPLE, len(pages))))
     if not (a.out / "details.json").exists():
@@ -177,6 +178,8 @@ def main():
     def inside():
         return a.anytime or opens <= time.strftime("%H:%M") < closes
 
+    while not a.anytime and time.strftime("%H:%M") < opens:
+        time.sleep(20)
     todo = [(n, j) for n, j in units(shards, subsample) if not (a.out / f"{n}.json.gz").exists()]
     print(f"{len(todo)} units to do", flush=True)
     for name, job in todo:
