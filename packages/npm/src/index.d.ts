@@ -41,7 +41,7 @@ export interface Selection extends Iterable<Node> {
   hasClass(name: string): boolean;
 
   find(selector: string): Selection;
-  filter(selector: string): Selection;
+  filter(match: string | Node | Selection): Selection;
   filter(test: (this: Node, index: number, node: Node) => boolean): Selection;
   is(selector: string): boolean;
   closest(selector: string): Selection;
@@ -52,6 +52,26 @@ export interface Selection extends Iterable<Node> {
   eq(index: number): Selection;
   first(): Selection;
   last(): Selection;
+
+  siblings(selector?: string): Selection;
+  parents(selector?: string): Selection;
+  parentsUntil(until?: string | Node | Selection | ((this: Node, index: number, node: Node) => boolean), filter?: string): Selection;
+  nextAll(selector?: string): Selection;
+  prevAll(selector?: string): Selection;
+  contents(): Selection;
+  not(match: string | Node | Selection | ((this: Node, index: number, node: Node) => boolean)): Selection;
+  has(selectorOrNode: string | Node | Selection): Selection;
+  slice(start?: number, end?: number): Selection;
+  add(what: string | Node | Selection | Node[], context?: string | Node | Selection): Selection;
+  /** The selection this one was made from. */
+  end(): Selection;
+  /** Position among element siblings, or of a node or selector match; -1 if absent. */
+  index(what?: string | Node | Selection): number;
+  /** `data-*` attributes, with numbers, booleans and JSON read as such. */
+  data(): Record<string, unknown> | undefined;
+  data(name: string): unknown;
+  /** The value of a form control. */
+  val(): string | string[] | undefined;
 
   each(fn: (this: Node, index: number, node: Node) => unknown): this;
   map<T>(fn: (this: Node, index: number, node: Node) => T | T[] | null | undefined): Mapped<T>;
@@ -87,5 +107,7 @@ export function load(input: string | Uint8Array | ArrayBuffer, options?: null, i
 
 /** The parser itself failed; it has already been replaced and later calls work. */
 export class ParserError extends Error {}
+/** A call that would change the document, which is read-only. */
+export class ReadOnlyError extends Error {}
 /** The selector is invalid or uses something this engine does not have. */
 export class SelectorError extends Error {}

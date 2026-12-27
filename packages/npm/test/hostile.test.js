@@ -2,7 +2,7 @@
 // is generous: it is there to trip if something turns quadratic again.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { load, ParserError, SelectorError } from '../src/node.js';
+import { load, SelectorError } from '../src/node.js';
 
 const numbered = (before, after, n) => Array.from({ length: n }, (_, i) => before + i + after).join('');
 
@@ -49,11 +49,15 @@ test('deeply nested selectors are refused', () => {
   assert.throws(() => $(':not('.repeat(100000) + 'p' + ')'.repeat(100000)), SelectorError);
 });
 
-test('a parser failure is an exception, and the next call works', () => {
-  const survivor = load('<p>before</p>');
-  // a later-sibling chain this long overflows the parser's stack
-  const $ = load('<p></p>'.repeat(20000));
-  assert.throws(() => $(Array(20000).fill('p').join('~')), ParserError);
-  assert.equal(load('<p>after</p>')('p').text(), 'after');
-  assert.equal(survivor('p').text(), 'before');
+test('a selector longer than anyone writes is refused', () => {
+  assert.throws(() => load('<p>')('p~'.repeat(3000) + 'p'), SelectorError);
+  assert.equal(load('<p>'.repeat(20000))('p~'.repeat(2000) + 'p').length, 18000);
+});
+
+test('sibling selectors over very many siblings stay linear', { timeout: 30000 }, () => {
+  const $ = load('<p></p>'.repeat(40000) + '<span></span>'.repeat(40000));
+  const start = performance.now();
+  assert.equal($('h1 ~ span, div ~ p, p:has(~ div), span:has(+ p)').length, 0);
+  assert.equal($('p ~ p ~ span').length, 40000);
+  assert.ok(performance.now() - start < 5000);
 });

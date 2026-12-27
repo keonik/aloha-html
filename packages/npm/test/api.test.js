@@ -66,5 +66,5 @@ test('many documents stay independent without being freed', () => {
 
 test('a selector it cannot read is an error, not a wrong answer', () => {
   const $ = load(page);
-  for (const css of ['a[', 'li:contains(A)', 'li:eq(0)', '::before']) assert.throws(() => $(css), SelectorError, css);
+  for (const css of ['a[', 'li:even', ':not(:first)', 'li:first + li', '::before']) assert.throws(() => $(css), SelectorError, css);
 });

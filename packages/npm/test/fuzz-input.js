@@ -23,7 +23,11 @@ for (let i = 0; i < cases; i++) {
   try {
     const $ = load(input, null, !fragment);
     $('*').each((_, node) => [node.name, node.attribs, node.next, node.prev, node.parent, $(node).text()]);
-    $('p a, li + li, :not(b):has(i)');
+    $('p a, li + li, :not(b):has(i), li ~ p, a:contains(a)');
+    $('p:first, li:eq(1) a, b:last');
+    const s = $('*').slice(0, 20);
+    s.siblings().add(s.parents()).not(':first').has('a').index();
+    [s.nextAll(), s.prevAll(), s.parentsUntil('body'), s.contents().contents(), s.end(), s.data(), s.val(), s.index()];
     $.html();
     $.root().find('template *').text();
   } catch (error) {

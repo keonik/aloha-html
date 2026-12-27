@@ -21,6 +21,14 @@ export class ParserError extends Error {
 export class SelectorError extends Error {
   name = 'SelectorError';
 }
+export class ReadOnlyError extends Error {
+  name = 'ReadOnlyError';
+  constructor(what) {
+    super(`this document is read-only: ${what} would change it`);
+  }
+}
+/** Longer than anything written by hand; matching costs grow with length times elements. */
+const MAX_SELECTOR = 4096;
 
 let module_;
 let wasm;
@@ -174,6 +182,9 @@ export function readTable(source) {
 
 /** Table rows matching `css` under row `scope`, in document order. */
 export function select(source, css, scope = 0) {
+  if (css.length > MAX_SELECTOR) {
+    throw new SelectorError(`selector is ${css.length} characters long; the limit is ${MAX_SELECTOR}`);
+  }
   return guarded(() =>
     scratch((alloc) => {
       const handle = handleOf(source);
