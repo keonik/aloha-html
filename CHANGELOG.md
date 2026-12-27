@@ -2,11 +2,14 @@
 
 ## 0.2.1 (not yet tagged)
 
+Two ways a selector could hang a program on a large or hostile page. Matches are the same as before.
+
 - **Fixed: some selectors took exponential time.** A chain of descendant or `~` combinators tried
   every subset of the ancestors or siblings when it failed. `section div div div div div` over 120
-  nested `<div>`s took 1.2 s, and it grew combinatorially with depth, so a deeply nested page could
-  hang a program that ran such a selector. Matches are the same as before; a chain of sibling
-  combinators over very many siblings is still quadratic.
+  nested `<div>`s took 1.2 s, and it grew combinatorially with depth.
+- **Fixed: sibling selectors took quadratic time on long rows of siblings.** `div ~ p` and
+  `p:has(~ div)` took 12 s over 80,000 siblings. `:has()` with two or more parts, such as
+  `:has(~ a b)`, can still be quadratic.
 
 ## 0.2.0 (2026-12-27)
 
