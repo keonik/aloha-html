@@ -1,5 +1,5 @@
 /// One function per insertion mode. Each answers `true` when the token must be reprocessed.
-namespace marrow
+namespace fibrin
 
 @inline(always)
 priv fn tb_process(mut t: Tree, k: Kind) {

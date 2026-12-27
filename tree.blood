@@ -1,6 +1,6 @@
 /// Tree construction: the insertion modes, the stack of open elements, the list of active
 /// formatting elements, foster parenting and the adoption agency algorithm.
-namespace marrow
+namespace fibrin
 
 @derive(Copy, Eq)
 pub enum Mode {

@@ -1,5 +1,5 @@
 /// Foreign content (SVG and MathML) and the doctype's effect on quirks mode.
-namespace marrow
+namespace fibrin
 
 priv fn svg_tag_name(name: u32) -> u32 {
     match name {

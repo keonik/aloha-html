@@ -1,6 +1,6 @@
-![marrow: HTML goes in, the good stuff comes out](docs/marrow.svg)
+![fibrin: HTML goes in, the good stuff comes out](docs/fibrin.svg)
 
-# marrow
+# fibrin
 
 **HTML goes in, the good stuff comes out. A stupidly fast HTML parser. In Blood, obviously.**
 
@@ -8,8 +8,12 @@ A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written fr
 [Blood](https://github.com/anomalyco/blood). Nothing but `std`. No C. It reads the standard so you
 don't have to, and recovers from your markup without comment.
 
+**Fibrin was called Marrow until now.** To move: depend on `fibrin` instead of `marrow`, write
+`fibrin.` where you wrote `marrow.`, and build the CLI as `fibrin` (was `bmarrow`). Details in the
+[changelog](CHANGELOG.md). Fibrin is the protein that weaves threads into a mesh.
+
 ```sh
-blood pkg add github:keonik/marrow@v0.1.1
+blood pkg add github:keonik/fibrin@<commit SHA>   # 40 hex digits; no release is tagged under this name yet
 ```
 
 Built, tested and measured with Blood 0.0.23.
@@ -22,28 +26,28 @@ Built, tested and measured with Blood 0.0.23.
   whole source alive until it is dropped. Removed nodes and replaced strings stay in the arena too.
   Great for parse, query, drop. A long-lived document that is edited over and over only grows.
 - **One machine.** Apple M4 Max, scanning 16 bytes at a time with SIMD. Other CPUs will differ. With
-  Marrow's own scanner swapped for a byte loop it parses at 654 MB/s instead of 777 (Blood 0.0.23).
+  Fibrin's own scanner swapped for a byte loop it parses at 654 MB/s instead of 777 (Blood 0.0.23).
 - **Warm file cache.** "Cold" means a new process, not a cold disk.
 - **Scripting is off** in every parser measured.
 - **The corpus is 22 pages**, 39.9 MB, fetched on one day.
-- **Marrow here is v0.1.1 on Blood 0.0.23**, measured 26 December 2026.
+- **Fibrin here is v0.1.1 on Blood 0.0.23**, measured 26 December 2026, under the name Marrow.
 - **PGO is its own row**, trained on 8 of those same pages. The headline does not use it.
 - The machine was shared. Each page waited for a 5-minute load of 6 or less before starting.
 
 | 22 real pages, 39.9 MB | parse MB/s | peak memory, 16 MB HTML spec | 16 selectors, every page |
 |---|--:|--:|--:|
-| **marrow** (Blood 0.0.23) | **777** | **71 MiB** | **122 ms** |
+| **fibrin** (Blood 0.0.23) | **777** | **71 MiB** | **122 ms** |
 | lexbor 3.0.0 (C) | 308 | 226 MiB | 686 ms |
 | scraper 0.29.0 (Rust, on html5ever) | 115 | 165 MiB | 189 ms |
 | x/net/html 0.65.0 (Go) | 110 | 144 MiB | 727 ms |
 | html5ever 0.40.1 + rcdom (Rust) | 103 | 199 MiB | |
 | parse5 8.1.1 (Node) | 47 | 458 MiB | |
 | cheerio 1.2.0 (Node) | 37 | 723 MiB | 1986 ms |
-| marrow with PGO (Blood 0.0.23) | 926 | 71 MiB | 105 ms |
-| marrow, scalar scanner (Blood 0.0.23) | 654 | 71 MiB | 122 ms |
+| fibrin with PGO (Blood 0.0.23) | 926 | 71 MiB | 105 ms |
+| fibrin, scalar scanner (Blood 0.0.23) | 654 | 71 MiB | 122 ms |
 
 Other HTML parsers in Blood, and Parsec, are compared in
-[bench/RESULTS.md](bench/RESULTS.md#against-the-other-new-parsers-blood-0023). Marrow is not the only
+[bench/RESULTS.md](bench/RESULTS.md#against-the-other-new-parsers-blood-0023). Fibrin is not the only
 one.
 
 Cold start, spreads, per-page figures and settings: [bench/RESULTS.md](bench/RESULTS.md).
@@ -58,13 +62,13 @@ bench/bench.sh
 ## API in one screen
 
 ```blood
-let d = marrow.parse(bytes)                       // sniffs the encoding; never fails
-let d = marrow.parse_with(bytes, marrow.Options { encoding: marrow.encoding_for_label("sjis") })
-let p = marrow.Parser.new()                       // or stream it
+let d = fibrin.parse(bytes)                       // sniffs the encoding; never fails
+let d = fibrin.parse_with(bytes, fibrin.Options { encoding: fibrin.encoding_for_label("sjis") })
+let p = fibrin.Parser.new()                       // or stream it
 p.feed(chunk)
 let d = p.finish()
 
-let links = marrow.compile("ul.nav > li a[href]")?  // compile once, reuse
+let links = fibrin.compile("ul.nav > li a[href]")?  // compile once, reuse
 for a in links.select_all(d, d.root()) {
     let href = d.attribute(a, "href")             // Option<str>
     let label = d.text_content(a)
@@ -84,8 +88,8 @@ d.append_child(ul, li)                            // insert_before, remove
 d.set_inner_html(li, "<b>bold</b>")
 d.inner_html(n)  d.outer_html(n)  d.to_html()
 
-marrow.parse_fragment("<td>cell", "tr")
-marrow.decode(bytes, .EucKr)                      // just the decoder
+fibrin.parse_fragment("<td>cell", "tr")
+fibrin.decode(bytes, .EucKr)                      // just the decoder
 ```
 
 `Options`: `encoding` (from your HTTP header), `scripting`, `processing_instructions`, `max_depth`
@@ -97,14 +101,14 @@ types. They have no public fields or functions; ignore them.
 ## The CLI
 
 ```sh
-git clone https://github.com/keonik/marrow && cd marrow
-blood build bmarrow.main -o bmarrow
+git clone https://github.com/keonik/fibrin && cd fibrin
+blood build fibrin.cli.main -o fibrin
 
-./bmarrow select 'a[href]' page.html     # outerHTML of every match
-./bmarrow count 'img[alt]' page.html
-curl -s https://example.com | ./bmarrow text
-./bmarrow pretty page.html
-./bmarrow html page.html                 # parse and serialize, as a browser would
+./fibrin select 'a[href]' page.html      # outerHTML of every match
+./fibrin count 'img[alt]' page.html
+curl -s https://example.com | ./fibrin text
+./fibrin pretty page.html
+./fibrin html page.html                  # parse and serialize, as a browser would
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
@@ -125,8 +129,8 @@ Run on Blood 0.0.23.
   during parsing: `scripted_adoption01` #1, `scripted_ark` #1, `scripted_foster01` #1 and #2,
   `scripted_webkit01` #1 and #2.
 - The 4 skipped tokenizer cases contain lone surrogates, which UTF-8 input cannot hold.
-  `xmlViolation.test` tests an optional XML coercion Marrow does not do.
-- Where a sniffing test expects the windows-1252 default for a pure ASCII file, Marrow's UTF-8 counts
+  `xmlViolation.test` tests an optional XML coercion Fibrin does not do.
+- Where a sniffing test expects the windows-1252 default for a pure ASCII file, Fibrin's UTF-8 counts
   as a pass: the text is identical.
 
 ```sh
@@ -148,7 +152,7 @@ keeps its first guess.
 
 ## Hostile input
 
-Somebody will send you 80,000 unclosed `<b>` tags. Marrow parses them and moves on.
+Somebody will send you 80,000 unclosed `<b>` tags. Fibrin parses them and moves on.
 
 - Open elements are capped at 512, as in browsers.
 - **A deliberate departure from the standard:** at most 32 formatting elements stay open since the
@@ -184,7 +188,7 @@ just works, and default release flags beat lexbor without tuning. The rough edge
   workspace members.
 - **No borrowed `str` from validated bytes.** Text accessors return `[u8]` or an owned `str`.
 - **`std.json.Value` cannot list an object's keys.** The test runner re-encodes and reads the string.
-- **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. Marrow
+- **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. Fibrin
   now reserves enough not to grow.
 - **`??` binds looser than `==`**, so `env("X") ?? "" == ""` does not mean what it looks like.
 - **`test` is a keyword**, so no field or parameter can have that name.
@@ -196,7 +200,7 @@ On duplication: Blood's `pkg/html` covers escaping and entity decoding. A draft,
 
 ## What comes next
 
-Marrow is the parsing layer for Bloodwork, a headless browser driver being written in Blood. Things it
+Fibrin is the parsing layer for Bloodwork, a headless browser driver being written in Blood. Things it
 still needs from here:
 
 - **To answer a DevTools-style protocol:** change notifications, the source position of a node, and

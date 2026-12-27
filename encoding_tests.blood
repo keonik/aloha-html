@@ -1,6 +1,6 @@
 /// Spot checks for the legacy decoders. The full comparison against another implementation is
 /// described in bench/RESULTS.md.
-namespace marrow
+namespace fibrin
 
 priv fn reads_as(e: Encoding, input: [u8], want: str) -> bool {
     let out = decode(input, e)

@@ -1,5 +1,5 @@
 /// The public parsing API.
-namespace marrow
+namespace fibrin
 
 /// Parsing knobs.
 @derive(Copy)

@@ -14,15 +14,15 @@ ROUNDS, COLD_RUNS, RSS_RUNS = 5, 7, 3
 
 def cmd(engine, mode, page, n):
     tail = [str(page), str(n)]
-    if engine in ("marrow", "marrow-pgo", "marrow-scalar", "lexbor", "go"):
+    if engine in ("fibrin", "fibrin-pgo", "fibrin-scalar", "lexbor", "go"):
         return [str(B / engine), mode, *tail]
     if engine in ("html5ever", "scraper"):
         return [str(B / "rust"), engine, mode, *tail]
     return [*NODE, engine, mode, *tail]
 
 
-PARSERS = ["marrow", "marrow-pgo", "marrow-scalar", "lexbor", "html5ever", "scraper", "go", "parse5", "cheerio"]
-QUERIERS = ["marrow", "marrow-pgo", "marrow-scalar", "lexbor", "scraper", "go", "cheerio"]
+PARSERS = ["fibrin", "fibrin-pgo", "fibrin-scalar", "lexbor", "html5ever", "scraper", "go", "parse5", "cheerio"]
+QUERIERS = ["fibrin", "fibrin-pgo", "fibrin-scalar", "lexbor", "scraper", "go", "cheerio"]
 
 
 def wait_for_quiet():

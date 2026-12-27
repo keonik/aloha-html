@@ -1,6 +1,6 @@
 /// CSS selectors: compile once, run against any document. Matching runs right to left, with
 /// per-node and per-ancestor-chain bloom filters to reject most candidates without walking.
-namespace marrow
+namespace fibrin
 
 /// The selector text is not valid; `at` is a byte offset into it.
 @derive(Copy, Eq, Show)

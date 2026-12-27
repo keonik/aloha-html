@@ -1,6 +1,6 @@
 /// Interned element and attribute names. Known names have fixed ids (`names.blood`);
 /// anything else gets a per-document id above `KNOWN_COUNT`.
-namespace marrow
+namespace fibrin
 
 /// Names the standard knows go through a fixed perfect hash, which nothing can collide with.
 /// The rest come from the document's author, so they go in a SipHash table with a key the

@@ -1,5 +1,5 @@
 /// The HTML fragment serialization algorithm.
-namespace marrow
+namespace fibrin
 
 /// Append `s`, replacing the characters that need escaping in text or attribute values.
 priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {

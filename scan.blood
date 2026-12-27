@@ -1,6 +1,6 @@
 /// The hot byte scanners. Inline, because most runs are only a few bytes long and a call
 /// costs more than the search.
-namespace marrow
+namespace fibrin
 
 /// First index at or after `from` holding `a`, `b` or `c`, else `src.len`.
 @inline(always)

@@ -1,5 +1,8 @@
 # Marrow against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
 
+The project is now called Fibrin. These were measured when it was called Marrow, and the report and the
+raw files in `results/` keep that name.
+
 Marrow parsed a 22-page, 39.9 MB corpus at **777 MB/s** on Blood 0.0.23: 2.5x lexbor, 7x to 8x
 html5ever and Go's `x/net/html`, and 17x to 21x parse5 and cheerio, with the lowest peak memory of
 the six libraries.
@@ -26,7 +29,7 @@ be if it lost to the C and Rust parsers one could bind to instead.
 Warm: in one process, parse and free the document repeatedly; 5 processes per engine per page, engines
 taking turns. The range is the slowest and fastest of the 5. Cold: a new process that reads one file,
 parses once and exits; median of 7. Selectors: 16 of them (`SELECTORS` in
-`bench/engines/marrow/main.blood`), each collecting every match on a parsed document, compiled once
+`bench/engines/fibrin/main.blood`), each collecting every match on a parsed document, compiled once
 except in cheerio, whose API compiles on each call.
 
 22 pages, 39.9 MB. Load at start 6.0, at end 10.8.

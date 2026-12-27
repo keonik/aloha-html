@@ -5,7 +5,7 @@ dir="$(dirname "$0")/corpus"
 mkdir -p "$dir"
 while read -r name url; do
     [ -s "$dir/$name.html" ] && continue
-    curl -fsSL --compressed --max-time 90 -A 'marrow-bench/0.1' -o "$dir/$name.html" "$url" || echo "failed: $name" >&2
+    curl -fsSL --compressed --max-time 90 -A 'fibrin-bench/0.1' -o "$dir/$name.html" "$url" || echo "failed: $name" >&2
 done <<'URLS'
 spec https://html.spec.whatwg.org/
 ecma262 https://tc39.es/ecma262/

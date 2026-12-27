@@ -1,5 +1,5 @@
 /// Running a compiled selector against a document.
-namespace marrow
+namespace fibrin
 
 /// Per-run state: names resolved to this document's atoms, filters and position caches.
 pub struct Query {

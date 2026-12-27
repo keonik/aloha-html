@@ -1,4 +1,4 @@
-namespace marrow
+namespace fibrin
 
 priv fn body_of(html: str) -> str {
     let d = parse_str(html)

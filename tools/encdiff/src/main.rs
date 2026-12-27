@@ -18,7 +18,7 @@ fn emit(out: &mut impl Write, label: &str, input: &[u8]) {
     let encoding = encoding_rs::Encoding::for_label_no_replacement(label.as_bytes())
         .unwrap_or(encoding_rs::REPLACEMENT);
     let (text, _) = encoding.decode_without_bom_handling(input);
-    // Marrow's `decode` answers text as the parser reads it: CR and CRLF become LF.
+    // Fibrin's `decode` answers text as the parser reads it: CR and CRLF become LF.
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     out.write_all(&[label.len() as u8]).unwrap();
     out.write_all(label.as_bytes()).unwrap();

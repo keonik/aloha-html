@@ -1,5 +1,5 @@
 /// Bytes in: encoding sniffing, decoding to UTF-8 and newline normalization.
-namespace marrow
+namespace fibrin
 
 priv const PRESCAN: u64 = 1024
 

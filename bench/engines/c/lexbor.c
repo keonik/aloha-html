@@ -1,4 +1,4 @@
-/* Same protocol as bench/engines/marrow/main.blood, for lexbor. */
+/* Same protocol as bench/engines/fibrin/main.blood, for lexbor. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

@@ -1,6 +1,6 @@
 /// Markup built to make a tree builder go quadratic. Each case takes a few milliseconds; the
 /// bound is generous so that only a return of the quadratic behaviour trips it.
-namespace marrow
+namespace fibrin
 
 priv fn repeated(head: str, unit: str, n: u64) -> Vec<u8> {
     let out: Vec<u8> = []

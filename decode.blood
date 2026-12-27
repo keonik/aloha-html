@@ -1,6 +1,6 @@
 /// The legacy decoders of the WHATWG Encoding Standard: bytes to newline-normalized UTF-8. Each
 /// follows the standard's handler step for step; "restore" is its word for reading a byte again.
-namespace marrow
+namespace fibrin
 
 /// What the multi-byte decoders remember between bytes, and so between chunks.
 pub struct DecodeState {

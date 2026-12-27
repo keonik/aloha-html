@@ -1,6 +1,6 @@
 Package {
-    name: "bmarrow"
-    version: "0.1.1"
-    entry: "bmarrow.main"
-    deps: [Dep { name: "marrow" }]
+    name: "fibrin.cli"
+    version: "0.2.0"
+    entry: "fibrin.cli.main"
+    deps: [Dep { name: "fibrin" }]
 }

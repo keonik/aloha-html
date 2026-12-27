@@ -2,7 +2,7 @@
 /// (text run, tag, comment, doctype...) is scanned in one pass over the source buffer.
 /// When a construct is cut off by the end of the buffered input and more may come, the
 /// tokenizer rewinds to its start and answers `.More`.
-namespace marrow
+namespace fibrin
 
 /// The content model the tokenizer is in; the tree builder switches it.
 @derive(Copy, Eq, Show)

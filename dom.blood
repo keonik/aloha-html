@@ -1,6 +1,6 @@
 /// The DOM: one arena of nodes addressed by `u32` ids, with all text held as offsets into the
 /// document's source (or a side buffer for decoded text). Id 0 means "no node".
-namespace marrow
+namespace fibrin
 
 @derive(Copy, Eq, Show)
 pub enum NodeKind {

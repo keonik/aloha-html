@@ -5,9 +5,9 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/bench/engines"
 R="${RIVALS:-/tmp/bh-rivals}"
 mkdir -p "$R/rust/src" "$R/go" "$R/node" "$R/c" "$R/bin" "$R/gen"
-python3 -I "$here/gen_selectors.py" "$repo/bench/engines/marrow/main.blood" "$R/gen"
+python3 -I "$here/gen_selectors.py" "$repo/bench/engines/fibrin/main.blood" "$R/gen"
 
-(cd "$repo" && blood build mbench.main -o "$R/bin/marrow")
+(cd "$repo" && blood build mbench.main -o "$R/bin/fibrin")
 
 cp "$here/rust/Cargo.toml" "$R/rust/"
 cp "$here/rust/src/main.rs" "$R/gen/selectors.rs" "$R/rust/src/"
@@ -27,23 +27,23 @@ clang -O3 -flto -I "$R/lexbor-src/source" "$R/c/lexbor.c" "$R/lexbor-build/lible
 cp "$here/node/package.json" "$here/node/bench.mjs" "$R/gen/selectors.mjs" "$R/node/"
 (cd "$R/node" && npm install --silent --cache "$R/npm" --ignore-scripts)
 
-# A second Marrow build with PGO, trained on 8 corpus pages (not the largest ones)
+# A second Fibrin build with PGO, trained on 8 corpus pages (not the largest ones)
 # and reported as its own row.
 rm -rf "$R/pgo" && mkdir -p "$R/pgo"
-(cd "$repo" && blood build mbench.main --pgo generate="$R/pgo" -o "$R/bin/marrow-train")
+(cd "$repo" && blood build mbench.main --pgo generate="$R/pgo" -o "$R/bin/fibrin-train")
 for page in wiki-rust pydocs hn lobsters github-repo mdn arxiv bbc; do
-    "$R/bin/marrow-train" parse "$repo/bench/corpus/$page.html" 20 >/dev/null
-    "$R/bin/marrow-train" query "$repo/bench/corpus/$page.html" 5 >/dev/null
+    "$R/bin/fibrin-train" parse "$repo/bench/corpus/$page.html" 20 >/dev/null
+    "$R/bin/fibrin-train" query "$repo/bench/corpus/$page.html" 5 >/dev/null
 done
 xcrun llvm-profdata merge -o "$R/pgo/merged.profdata" "$R"/pgo/*.profraw
-(cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/marrow-pgo")
-rm "$R/bin/marrow-train"
+(cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/fibrin-pgo")
+rm "$R/bin/fibrin-train"
 
-# Marrow with its own SIMD scanner swapped for a byte loop: a rough guide to CPUs where it helps
+# Fibrin with its own SIMD scanner swapped for a byte loop: a rough guide to CPUs where it helps
 # less. The standard library and the compiler still vectorize what they like.
-rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/marrow"
+rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/fibrin"
 cp "$repo"/*.blood "$R/scalar/"
-cp "$repo/bench/engines/marrow"/*.blood "$R/scalar/bench/engines/marrow/"
+cp "$repo/bench/engines/fibrin"/*.blood "$R/scalar/bench/engines/fibrin/"
 cp "$repo/bench/scalar/scan.blood.in" "$R/scalar/scan.blood"
-printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/marrow"] }\n' >"$R/scalar/workspace.blood"
-(cd "$R/scalar" && blood build mbench.main -o "$R/bin/marrow-scalar")
+printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/fibrin"] }\n' >"$R/scalar/workspace.blood"
+(cd "$R/scalar" && blood build mbench.main -o "$R/bin/fibrin-scalar")

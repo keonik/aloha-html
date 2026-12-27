@@ -1,6 +1,6 @@
 /// Debug views of the parser, used by the html5lib conformance runner: a token stream and the
 /// html5lib tree dump format.
-namespace marrow
+namespace fibrin
 
 /// Separators in `dump_tokens` output: bytes that UTF-8 never uses.
 priv const FIELD: u8 = 0xFF

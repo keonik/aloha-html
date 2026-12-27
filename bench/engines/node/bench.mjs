@@ -1,4 +1,4 @@
-// Same protocol as bench/engines/marrow/main.blood. ENGINE is `parse5` (parse, dump) or `cheerio`.
+// Same protocol as bench/engines/fibrin/main.blood. ENGINE is `parse5` (parse, dump) or `cheerio`.
 import { readFileSync, writeSync } from 'node:fs';
 import * as cheerio from 'cheerio';
 import * as parse5 from 'parse5';

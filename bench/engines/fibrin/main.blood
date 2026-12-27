@@ -12,10 +12,10 @@ priv const SELECTORS: [str; 16] = [
 /// Parse and free, so the timing includes tearing the document down.
 @inline(never)
 priv fn parse_once(bytes: [u8]) -> u64 {
-    marrow.parse(bytes).node_count()
+    fibrin.parse(bytes).node_count()
 }
 
-priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, marrow.SelectorError, std.Malformed, std.Overflow } {
+priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, fibrin.SelectorError, std.Malformed, std.Overflow } {
     let cmd = args[0].clone()
     let bytes = std.sys.Fs.read(args[1])?
     let iterations = std.num.parse_u64(args[2])?
@@ -28,14 +28,14 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { st
             out.push_str("${std.perf.now_ns() - start}\n")
         }
     } else if cmd == "dump" {
-        let d = marrow.parse(bytes.view_of())
+        let d = fibrin.parse(bytes.view_of())
         std.sys.Stdio.write_out(std.bytes.of_str(d.to_html()).view_of())?
         return 0
     } else {
-        let d = marrow.parse(bytes.view_of())
-        let compiled: Vec<marrow.Selector> = []
+        let d = fibrin.parse(bytes.view_of())
+        let compiled: Vec<fibrin.Selector> = []
         for i in 0..16 {
-            compiled.push(marrow.compile(SELECTORS[i])?)
+            compiled.push(fibrin.compile(SELECTORS[i])?)
         }
         if cmd == "counts" {
             for i in 0..16 {
