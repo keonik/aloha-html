@@ -1,19 +1,56 @@
 {
   "name": "fibrin",
-  "version": "0.2.0-prototype.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "A WHATWG HTML parser with CSS selectors and a cheerio-style API, compiled to WebAssembly.",
-  "type": "module",
+  "description": "A fast, read-only, cheerio-style HTML parser for scraping: the WHATWG HTML standard and CSS selectors, in one WebAssembly file with no dependencies.",
+  "keywords": [
+    "html",
+    "parser",
+    "html5",
+    "whatwg",
+    "css-selectors",
+    "cheerio",
+    "scraper",
+    "scraping",
+    "web-scraping",
+    "wasm",
+    "webassembly"
+  ],
   "license": "MIT",
-  "engines": { "node": ">=20.19" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keonik/fibrin.git",
+    "directory": "packages/npm"
+  },
+  "homepage": "https://github.com/keonik/fibrin/tree/main/packages/npm#readme",
+  "bugs": {
+    "url": "https://github.com/keonik/fibrin/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || ^24.0.0 || ^26.0.0",
+    "bun": ">=1.5.0"
+  },
   "types": "./src/index.d.ts",
   "exports": {
-    ".": { "types": "./src/index.d.ts", "default": "./src/node.js" },
-    "./web": { "types": "./src/web.d.ts", "default": "./src/web.js" },
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/node.js"
+    },
+    "./web": {
+      "types": "./src/web.d.ts",
+      "default": "./src/web.js"
+    },
     "./parser.wasm": "./parser.wasm",
     "./package.json": "./package.json"
   },
-  "files": ["src", "parser.wasm", "README.md", "LICENSE", "NOTICE"],
+  "files": [
+    "src",
+    "parser.wasm",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
   "scripts": {
     "build": "sh scripts/build.sh",
     "test": "node --test test/*.test.js"
