@@ -112,7 +112,7 @@ pub fn mjs_select(h: u64, css: [u8], scope: u32) -> u32 {
     x.found.clear()
     let bad = false
     try {
-        let selector = fibrin.compile(text)?
+        let selector = fibrin.compile_jquery(text)?
         match_all(mut x, selector, scope)
     } catch {
         fibrin.SelectorError { .. } => bad = true

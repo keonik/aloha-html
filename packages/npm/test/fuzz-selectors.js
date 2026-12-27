@@ -14,8 +14,9 @@ const random = (n) => {
 const pick = (list) => list[random(list.length)];
 // no formatting elements: their tree building is the parser's business, not the matcher's
 const TAGS = ['div', 'span', 'section', 'nav'];
+// now and then a long row of siblings, past where the matcher starts remembering walks
 const tree = (depth) =>
-  Array.from({ length: random(depth > 5 ? 2 : 4) }, () => {
+  Array.from({ length: depth > 0 && depth < 3 && random(12) === 0 ? 10 + random(30) : random(depth > 3 ? 2 : 4) }, () => {
     const tag = pick(TAGS);
     const cls = random(3) === 0 ? ` class=${pick(['x', 'y'])}` : '';
     return `<${tag}${cls}>${tree(depth + 1)}</${tag}>`;
@@ -36,7 +37,8 @@ for (let i = 0; i < cases; i++) {
   const theirs = cheerio.load(html);
   for (let j = 0; j < 8; j++) {
     // a bare `:has(a b)` is left out: css-select lets `a` be the element itself, browsers do not
-    const selector = j === 7 ? `${pick(TAGS)}:has(${random(2) ? compound() : pick(['> ', '+ ', '~ ']) + chain()})` : chain();
+    const has = () => pick([compound(), pick(['> ', '+ ', '~ ']) + compound(), pick(['> ', '+ ', '~ ']) + chain()]);
+    const selector = j >= 6 ? `${pick(TAGS)}:has(${has()})` : chain();
     const x = ours(selector).toArray().map((n) => ours.html(n));
     const y = theirs(selector).toArray().map((n) => theirs.html(n));
     if (JSON.stringify(x) !== JSON.stringify(y)) {
