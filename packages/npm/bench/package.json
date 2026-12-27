@@ -1,0 +1,13 @@
+{
+  "name": "parser-compare",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "cheerio": "1.2.0",
+    "htmlparser2": "12.0.0",
+    "css-select": "7.0.0",
+    "domutils": "4.1.2",
+    "node-html-parser": "9.0.23",
+    "parse5": "8.1.1"
+  }
+}

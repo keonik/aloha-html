@@ -3,3 +3,12 @@
 bench/corpus/
 /fibrin
 tools/encdiff/target/
+packages/npm/bench/node_modules/
+packages/npm/bench/bun.lock
+packages/npm/parser.wasm
+packages/npm/LICENSE
+packages/npm/NOTICE
+*.tgz
+packages/npm/native-experiment/*.a
+packages/npm/native-experiment/*.node
+packages/npm/native-experiment/mjs.h

@@ -1,0 +1,59 @@
+// The cases of ../../../bounds_tests.blood, and more, through the JavaScript side. The time limit
+// is generous: it is there to trip if something turns quadratic again.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { load, ParserError, SelectorError } from '../src/node.js';
+
+const numbered = (before, after, n) => Array.from({ length: n }, (_, i) => before + i + after).join('');
+
+const cases = {
+  'unclosed formatting elements': () => load(numbered('<b id=', '>', 80000))('b').length,
+  'formatting rebuilt again and again': () => load(numbered('<i id=', '>', 8000) + '<p>x</p>'.repeat(40000))('p').length,
+  'repeated body attributes': () => load(numbered('<body a', '=1>', 40000))('body').length,
+  'repeated html attributes': () => load(numbered('<html a', '="&amp;">', 40000))('html').length,
+  'text moved out of a table': () => load('<table>' + 'x<tr a="&amp;">'.repeat(40000))('tr').length,
+  'many unknown names': () => load(numbered('<e data-', '=1></e>', 20000))('[data-19999]').length,
+  'deeply nested elements': () => {
+    const $ = load('<div>'.repeat(200000));
+    return $.html().length + $.text().length + $('div div div').length;
+  },
+  'deeply nested templates': () => load('<template>'.repeat(20000) + 'x').html().length,
+  'deeply nested svg': () => load('<svg>' + '<g>'.repeat(100000))('g').length,
+  'a long descendant chain': () => load('<div>'.repeat(400) + '<section><div>')('section div div div div div').length + 1,
+  'walking back over many siblings': () => {
+    let node = load('<p></p>'.repeat(100000))('p')[99999];
+    let n = 0;
+    while (node) [node, n] = [node.prev, n + 1];
+    return n;
+  },
+};
+
+for (const [name, run] of Object.entries(cases)) {
+  test(name, { timeout: 30000 }, () => {
+    const start = performance.now();
+    assert.ok(run() > 0);
+    assert.ok(performance.now() - start < 5000);
+  });
+}
+
+test('broken bytes and odd characters', () => {
+  assert.equal(load(Buffer.from([0x3c, 0x70, 0x3e, 0xff, 0x80, 0xc3]))('p').text(), 'ÿ€Ã');
+  assert.equal(load('<p a="\0\uD800">')('p').attr('a'), '��');
+  assert.equal(load('').html(), '<html><head></head><body></body></html>');
+  assert.equal(load(new Uint8Array(0)).html(), '<html><head></head><body></body></html>');
+  assert.throws(() => load(42), TypeError);
+});
+
+test('deeply nested selectors are refused', () => {
+  const $ = load('<p>');
+  assert.throws(() => $(':not('.repeat(100000) + 'p' + ')'.repeat(100000)), SelectorError);
+});
+
+test('a parser failure is an exception, and the next call works', () => {
+  const survivor = load('<p>before</p>');
+  // a later-sibling chain this long overflows the parser's stack
+  const $ = load('<p></p>'.repeat(20000));
+  assert.throws(() => $(Array(20000).fill('p').join('~')), ParserError);
+  assert.equal(load('<p>after</p>')('p').text(), 'after');
+  assert.equal(survivor('p').text(), 'before');
+});

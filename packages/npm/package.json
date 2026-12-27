@@ -1,0 +1,21 @@
+{
+  "name": "fibrin",
+  "version": "0.2.0-prototype.0",
+  "private": true,
+  "description": "A WHATWG HTML parser with CSS selectors and a cheerio-style API, compiled to WebAssembly.",
+  "type": "module",
+  "license": "MIT",
+  "engines": { "node": ">=20.19" },
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": { "types": "./src/index.d.ts", "default": "./src/node.js" },
+    "./web": { "types": "./src/web.d.ts", "default": "./src/web.js" },
+    "./parser.wasm": "./parser.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": ["src", "parser.wasm", "README.md", "LICENSE", "NOTICE"],
+  "scripts": {
+    "build": "sh scripts/build.sh",
+    "test": "node --test test/*.test.js"
+  }
+}
