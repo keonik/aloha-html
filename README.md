@@ -13,7 +13,7 @@ don't have to, and recovers from your markup without comment.
 [changelog](CHANGELOG.md). Fibrin is the protein that weaves threads into a mesh.
 
 ```sh
-blood pkg add github:keonik/fibrin@<commit SHA>   # 40 hex digits; no release is tagged under this name yet
+blood pkg add github:keonik/fibrin@v0.2.0
 ```
 
 Built, tested and measured with Blood 0.0.23.
