@@ -13,7 +13,7 @@ don't have to, and recovers from your markup without comment.
 [changelog](CHANGELOG.md). Fibrin is the protein that weaves threads into a mesh.
 
 ```sh
-blood pkg add github:keonik/fibrin@v0.2.0
+blood pkg add github:keonik/fibrin@v0.2.1
 ```
 
 Built, tested and measured with Blood 0.0.23.
@@ -112,7 +112,7 @@ curl -s https://example.com | ./fibrin text
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
-is 845 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup tables.
+is 826 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup tables.
 
 ## Conformance
 

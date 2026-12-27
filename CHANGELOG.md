@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (not yet tagged)
+## 0.2.1 (2026-12-27)
 
 Two ways a selector could hang a program on a large or hostile page. Matches are the same as before.
 

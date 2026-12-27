@@ -4,7 +4,7 @@
 Only `std`, no C. A parser and nothing else: no browser, no network. HTML goes in, the good stuff comes out.
 
 ```
-blood pkg add github:keonik/fibrin@v0.2.0
+blood pkg add github:keonik/fibrin@v0.2.1
 ```
 
 On 22 real pages (39.9 MB), Apple M4 Max, Blood 0.0.23:
