@@ -84,6 +84,18 @@ test "names the standard does not know are keyed, and still behave" {
     assert(e.to_html() == "<html><head></head><body><x-a data-k=\"1\"></x-a><x-b data-k=\"2\"></x-b><x-a></x-a></body></html>")
 }
 
+test "building a chain downwards stays linear" {
+    let d = Document.new()
+    let at = d.root()
+    let start = std.perf.now_ns()
+    for _ in 0..200000 {
+        let e = d.create_element("div")
+        assert(d.append_child(at, e))
+        at = e
+    }
+    assert(std.perf.now_ns() - start < 2_000_000_000)
+}
+
 test "long combinator chains over a deep tree stay polynomial" {
     let input = repeated("", "<div>", 400)
     input.push_str("<section><div>")

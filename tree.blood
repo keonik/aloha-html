@@ -112,7 +112,7 @@ priv fn tb_math_text_point(t: Tree, n: u32) -> bool {
 
 priv fn tb_html_point(t: Tree, n: u32) -> bool {
     let x = dm_node(t.d, n)
-    if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
+    if x.ns == .Svg { return tb_foreign_boundary(x) }
     if x.ns == .MathMl && x.name == N_ANNOTATION__XML {
         let k = dm_find_attr(t.d, n, N_ENCODING)
         if k == NEED { return false }
@@ -123,7 +123,7 @@ priv fn tb_html_point(t: Tree, n: u32) -> bool {
 }
 
 /// Foreign elements that bound scopes and count as "special".
-priv fn tb_foreign_boundary(t: Tree, x: Node) -> bool {
+priv fn tb_foreign_boundary(x: Node) -> bool {
     if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
     x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT || x.name == N_ANNOTATION__XML
 }
@@ -131,12 +131,12 @@ priv fn tb_foreign_boundary(t: Tree, x: Node) -> bool {
 priv fn tb_special(t: Tree, n: u32) -> bool {
     let x = dm_node(t.d, n)
     if x.ns == .Html { return (atom_flags(x.name) & F_SPECIAL) != 0 }
-    tb_foreign_boundary(t, x)
+    tb_foreign_boundary(x)
 }
 
-priv fn tb_bounds(t: Tree, x: Node, scope: Scope) -> bool {
+priv fn tb_bounds(x: Node, scope: Scope) -> bool {
     if scope == .Table { return x.ns == .Html && (x.name == N_HTML || x.name == N_TABLE || x.name == N_TEMPLATE) }
-    if x.ns != .Html { return tb_foreign_boundary(t, x) }
+    if x.ns != .Html { return tb_foreign_boundary(x) }
     if (atom_flags(x.name) & F_SCOPE) != 0 { return true }
     (scope == .ListItem && (x.name == N_OL || x.name == N_UL)) || (scope == .Button && x.name == N_BUTTON)
 }
@@ -149,7 +149,7 @@ priv fn tb_has_in(t: Tree, name: u32, scope: Scope) -> bool {
         i -= 1
         let x = dm_node(t.d, t.b.open[i])
         if x.ns == .Html && x.name == name { return true }
-        if tb_bounds(t, x, scope) { break }
+        if tb_bounds(x, scope) { break }
     }
     false
 }
@@ -160,7 +160,7 @@ priv fn tb_node_in_scope(t: Tree, n: u32) -> bool {
         i -= 1
         let e = t.b.open[i]
         if e == n { return true }
-        if tb_bounds(t, dm_node(t.d, e), .Default) { break }
+        if tb_bounds(dm_node(t.d, e), .Default) { break }
     }
     false
 }
@@ -171,7 +171,7 @@ priv fn tb_has_heading_in_scope(t: Tree) -> bool {
         i -= 1
         let x = dm_node(t.d, t.b.open[i])
         if x.ns == .Html && (atom_flags(x.name) & F_HEADING) != 0 { return true }
-        if tb_bounds(t, x, .Default) { break }
+        if tb_bounds(x, .Default) { break }
     }
     false
 }
@@ -299,7 +299,7 @@ priv fn tb_attach(mut t: Tree, parent: u32, before: u32, child: u32) {
 @inline(always)
 priv fn tb_insert_node(mut t: Tree, n: u32) {
     // here rather than at the token sites, so reconstructed and implied elements obey it too
-    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth { let _ = tb_pop(mut t) }
+    if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth && t.b.open.len() > 1 { let _ = tb_pop(mut t) }
     let (parent, before) = tb_place(t, 0)
     tb_attach(mut t, parent, before, n)
     tb_push_open(mut t, n)
@@ -534,6 +534,7 @@ priv fn tb_reconstruct(mut t: Tree) {
         t.b.afe[i] = n
         i += 1
     }
+    t.tok.allow_cdata = false
 }
 
 priv fn tb_clear_to_marker(mut t: Tree) {
@@ -736,6 +737,10 @@ priv fn tb_leading_ws(t: Tree) -> u32 {
         i += 1
     }
     i.to_u32()
+}
+
+priv fn tb_all_ws(t: Tree) -> bool {
+    tb_leading_ws(t) == t.tok.data.len
 }
 
 /// Split the current text token into its leading whitespace (returned) and the rest (kept).

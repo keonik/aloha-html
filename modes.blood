@@ -14,14 +14,16 @@ priv fn tb_process(mut t: Tree, k: Kind) {
         }
     }
     loop {
-        let again = if tb_in_foreign(t, k) { tb_foreign(mut t, k) } else {
+        let again = if t.tok.allow_cdata && tb_in_foreign(t, k) { tb_foreign(mut t, k) } else {
             let mode = t.b.mode
             tb_step(mut t, mode, k)
         }
+        if k == .Start || k == .End {
+            let n = tb_adjusted_current(t)
+            t.tok.allow_cdata = n != 0 && t.d.namespace_of(n) != .Html
+        }
         if !again { break }
     }
-    let n = tb_adjusted_current(t)
-    t.tok.allow_cdata = n != 0 && t.d.namespace_of(n) != .Html
 }
 
 priv fn tb_in_foreign(t: Tree, k: Kind) -> bool {
@@ -170,6 +172,7 @@ priv fn tb_in_head(mut t: Tree, k: Kind) -> bool {
                 }
                 N_NOSCRIPT => {
                     if t.b.scripting {
+                        t.d.raw_noscript = true
                         tb_raw_element(mut t, .Rawtext)
                     } else {
                         let _ = tb_insert_token(mut t)
@@ -390,15 +393,7 @@ priv fn tb_other_end(mut t: Tree) {
 @inline(always)
 priv fn tb_body_text(mut t: Tree) {
     tb_reconstruct(mut t)
-    if t.b.frameset_ok {
-        let s = dm_str_view(t.d, t.tok.data)
-        for i in 0..s.len {
-            if !is_ws(s[i]) {
-                t.b.frameset_ok = false
-                break
-            }
-        }
-    }
+    if t.b.frameset_ok { t.b.frameset_ok = tb_all_ws(t) }
     tb_insert_text(mut t, t.tok.data)
 }
 
@@ -565,7 +560,10 @@ priv fn tb_body_start(mut t: Tree) -> bool {
             tb_raw_element(mut t, .Rawtext)
         }
         N_NOEMBED => tb_raw_element(mut t, .Rawtext),
-        N_NOSCRIPT if t.b.scripting => tb_raw_element(mut t, .Rawtext),
+        N_NOSCRIPT if t.b.scripting => {
+            t.d.raw_noscript = true
+            tb_raw_element(mut t, .Rawtext)
+        }
         N_SELECT => {
             if t.b.context != 0 && tb_is(t, t.b.context, N_SELECT) { return false }
             if tb_has_in(t, N_SELECT, .Default) {
@@ -842,13 +840,7 @@ priv fn tb_in_table_text(mut t: Tree, k: Kind) -> bool {
     match k {
         .Null => return false,
         .Text => {
-            let s = dm_str_view(t.d, t.tok.data)
-            for i in 0..s.len {
-                if !is_ws(s[i]) {
-                    t.b.pending_text = true
-                    break
-                }
-            }
+            if !tb_all_ws(t) { t.b.pending_text = true }
             t.b.pending.push(t.tok.data)
             return false
         }
@@ -1143,18 +1135,20 @@ priv fn tb_in_template(mut t: Tree, k: Kind) -> bool {
 
 // ---- after body, framesets ----
 
+priv fn tb_ws_to_body(mut t: Tree) {
+    let ws = tb_take_ws(mut t)
+    if ws.len == 0 { return }
+    let rest = t.tok.data
+    t.tok.data = ws
+    let _ = tb_in_body(mut t, .Text)
+    t.tok.data = rest
+}
+
 priv fn tb_after_body(mut t: Tree, k: Kind) -> bool {
     match k {
         .Text => {
-            let n = tb_leading_ws(t)
-            if n != 0 {
-                let ws = tb_take_ws(mut t)
-                let rest = t.tok.data
-                t.tok.data = ws
-                let _ = tb_in_body(mut t, .Text)
-                t.tok.data = rest
-                if rest.len == 0 { return false }
-            }
+            tb_ws_to_body(mut t)
+            if t.tok.data.len == 0 { return false }
         }
         .Comment | .Pi => {
             tb_insert_misc(mut t, k, t.b.open[0])
@@ -1242,15 +1236,8 @@ priv fn tb_after_after_body(mut t: Tree, k: Kind) -> bool {
         }
         .Doctype => return tb_in_body(mut t, k),
         .Text => {
-            let n = tb_leading_ws(t)
-            if n != 0 {
-                let ws = tb_take_ws(mut t)
-                let rest = t.tok.data
-                t.tok.data = ws
-                let _ = tb_in_body(mut t, .Text)
-                t.tok.data = rest
-                if rest.len == 0 { return false }
-            }
+            tb_ws_to_body(mut t)
+            if t.tok.data.len == 0 { return false }
         }
         .Start if t.tok.name == N_HTML => return tb_in_body(mut t, k),
         .Eof => return false,

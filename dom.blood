@@ -63,6 +63,7 @@ pub struct Document {
     priv doctypes: Vec<DoctypeInfo> = []
     priv quirks_mode: Quirks = .No
     priv has_selectedcontent: bool = false
+    priv raw_noscript: bool = false
     priv used: Encoding = .Utf8
     /// Aux-buffer text nodes that were given spare room, and where it ends.
     priv grown: std.SecureMap<u32, u64> = std.SecureMap.with_key(fresh_key(0))
@@ -216,11 +217,11 @@ priv fn dm_attr_value(d: Document, k: u64) -> [u8] {
 }
 
 pub fn Document.has_attribute(d: Document, id: u32, name: str) -> bool {
-    dm_find_attr(d, id, nm_find(d.st.names, name)) != NEED
+    dm_named_attr(d, id, name) != NEED
 }
 
 pub fn Document.attribute(d: Document, id: u32, name: str) -> Option<str> {
-    let k = dm_find_attr(d, id, nm_find(d.st.names, name))
+    let k = dm_named_attr(d, id, name)
     if k == NEED { return .None }
     .Some(owned(dm_attr_value(d, k)))
 }
@@ -233,6 +234,7 @@ pub fn Document.attribute_count(d: Document, id: u32) -> u64 {
 
 /// The qualified name of the `i`th attribute.
 pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
+    if i >= d.attribute_count(id) { return "" }
     let out: Vec<u8> = []
     let n = dm_node(d, id)
     nm_push_to(d.st.names, d.st.attrs[n.a.to_u64() + i].name, mut out)
@@ -241,19 +243,20 @@ pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
 
 /// The value bytes of the `i`th attribute, borrowed from the document.
 pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
+    if i >= d.attribute_count(id) { return d.src.view_of()[0..0] }
     let n = dm_node(d, id)
     dm_attr_value(d, n.a.to_u64() + i)
 }
 
 @inline(always)
-@overflow(wrap)
 priv fn word_step(h: u32, c: u8) -> u32 {
-    h * 31 + c.to_u32()
+    h.rotate_left(5) ^ c.to_u32()
 }
 
 @inline(always)
+@overflow(wrap)
 priv fn word_bit(h: u32) -> u64 {
-    1u64 << ((h ^ (h >> 6) ^ (h >> 12)) & 63).to_u64()
+    1u64 << ((h * 0x9E3779B1) >> 26).to_u64()
 }
 
 priv fn bloom_bit(s: [u8]) -> u64 {
@@ -313,7 +316,7 @@ priv fn dm_new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_le
     if attr_len != 0 { dm_refresh_bloom(mut d, id) }
     if name == N_SELECTEDCONTENT { d.has_selectedcontent = true }
     if name == N_TEMPLATE && ns == .Html {
-        let contents = dm_alloc(mut d, Node { kind: .Fragment })
+        let contents = dm_alloc(mut d, Node { kind: .Fragment, extra: id })
         d.nodes[id.to_u64()].extra = contents
     }
     id
@@ -384,13 +387,26 @@ pub fn Document.is_inclusive_ancestor(d: Document, a: u32, n: u32) -> bool {
     false
 }
 
+priv fn dm_would_cycle(d: Document, child: u32, parent: u32) -> bool {
+    let c = dm_node(d, child)
+    if child != parent && c.first == 0 && c.extra == 0 { return false }
+    let x = parent
+    while x != 0 {
+        if x == child { return true }
+        let n = dm_node(d, x)
+        x = if n.kind == .Fragment { n.extra } else { n.parent }
+    }
+    false
+}
+
 /// Insert `child` (moving it if attached) under `parent` before `before` (0: append). Returns
 /// `false`, changing nothing, when that would break the tree.
 pub fn Document.insert_before(mut d: Document, parent: u32, child: u32, before: u32) -> bool {
+    if parent == 0 { return false }
     let pk = d.kind(parent)
     let ck = d.kind(child)
     if pk != .Element && pk != .Document && pk != .Fragment { return false }
-    if ck == .Document || d.is_inclusive_ancestor(child, parent) { return false }
+    if ck == .Document || dm_would_cycle(d, child, parent) { return false }
     if before != 0 && d.parent(before) != parent { return false }
     let target = if before == child { d.next_sibling(child) } else { before }
     if ck == .Fragment {
@@ -436,6 +452,16 @@ pub fn Document.create_comment(mut d: Document, text: str) -> u32 {
     dm_new_data(mut d, .Comment, 0, s)
 }
 
+priv fn dm_named_attr(d: Document, id: u32, name: str) -> u64 {
+    let name_bytes: [u8] = name
+    if d.namespace_of(id) == .Html {
+        for c in name_bytes {
+            if c >= 'A' && c <= 'Z' { return dm_find_attr(d, id, nm_find(d.st.names, lowered(name))) }
+        }
+    }
+    dm_find_attr(d, id, nm_find(d.st.names, name))
+}
+
 /// Make the element's attribute range private and at the end of the arena.
 priv fn dm_own_attrs(mut d: Document, id: u32) {
     let n = dm_node(d, id)
@@ -457,13 +483,17 @@ pub fn Document.set_attribute(mut d: Document, id: u32, name: str, value: str) {
     let nb: [u8] = name
     push_clean(mut lowered, nb, 0, nb.len, d.namespace_of(id) == .Html)
     let atom = nm_intern(mut d.st.names, lowered.view_of())
-    dm_own_attrs(mut d, id)
     let v = dm_keep(mut d, value)
     let k = dm_find_attr(d, id, atom)
     if k == NEED {
+        dm_own_attrs(mut d, id)
         d.st.attrs.push(Attr { name: atom, off: v.off, len: v.len })
         d.nodes[id.to_u64()].b += 1
     } else {
+        if dm_node(d, id).shared {
+            dm_own_attrs(mut d, id)
+            k = dm_find_attr(d, id, atom)
+        }
         d.st.attrs[k].off = v.off
         d.st.attrs[k].len = v.len
     }
@@ -471,9 +501,9 @@ pub fn Document.set_attribute(mut d: Document, id: u32, name: str, value: str) {
 }
 
 pub fn Document.remove_attribute(mut d: Document, id: u32, name: str) {
-    if dm_find_attr(d, id, nm_find(d.st.names, name)) == NEED { return }
+    if dm_named_attr(d, id, name) == NEED { return }
     dm_own_attrs(mut d, id)
-    let k = dm_find_attr(d, id, nm_find(d.st.names, name))
+    let k = dm_named_attr(d, id, name)
     let n = dm_node(d, id)
     let end = n.a.to_u64() + n.b.to_u64()
     for i in k + 1..end {
@@ -535,6 +565,7 @@ pub fn Document.set_text_content(mut d: Document, id: u32, text: str) {
         d.nodes[id.to_u64()].b = s.len
         return
     }
+    if k == .Document || k == .Doctype { return }
     dm_detach_children(mut d, id)
     if !text.is_empty() {
         let t = d.create_text(text)

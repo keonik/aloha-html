@@ -171,15 +171,7 @@ priv fn tb_foreign(mut t: Tree, k: Kind) -> bool {
             tb_insert_text(mut t, s)
         }
         .Text => {
-            if t.b.frameset_ok {
-                let s = dm_str_view(t.d, t.tok.data)
-                for i in 0..s.len {
-                    if !is_ws(s[i]) {
-                        t.b.frameset_ok = false
-                        break
-                    }
-                }
-            }
+            if t.b.frameset_ok { t.b.frameset_ok = tb_all_ws(t) }
             tb_insert_text(mut t, t.tok.data)
         }
         .Comment | .Pi => tb_insert_misc(mut t, k, 0)
@@ -202,23 +194,18 @@ priv fn tb_foreign(mut t: Tree, k: Kind) -> bool {
 priv fn tb_foreign_end(mut t: Tree, k: Kind) -> bool {
     let name = t.tok.name
     if name == N_BR || name == N_P { return tb_break_out(mut t, k) }
-    let want: Vec<u8> = []
-    nm_push_to(t.d.st.names, name, mut want)
+    let cased = svg_tag_name(name)
     let i = t.b.open.len()
-    if i == 0 { return false }
-    i -= 1
-    let have: Vec<u8> = []
-    loop {
-        if i == 0 { return false }
-        let x = dm_node(t.d, t.b.open[i])
-        have.clear()
-        nm_push_to(t.d.st.names, x.name, mut have)
-        if have.len() == want.len() && starts_ci(have.view_of(), 0, lowered(want.view_of())) {
-            tb_pop_until_node(mut t, t.b.open[i])
+    if i <= 1 { return false }
+    while i > 0 {
+        i -= 1
+        let n = t.b.open[i]
+        let x = dm_node(t.d, n)
+        if x.ns == .Html { break }
+        if x.name == name || x.name == cased {
+            tb_pop_until_node(mut t, n)
             return false
         }
-        i -= 1
-        if t.d.namespace_of(t.b.open[i]) == .Html { break }
     }
     {
         let mode = t.b.mode
