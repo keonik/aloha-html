@@ -108,3 +108,77 @@ test "positions over very many siblings stay linear" {
     assert number(d, "p:nth-of-type(0) ~ x39999") == 0
     assert std.perf.now_ns() - start < 2_000_000_000
 }
+
+test "relative selectors with several compounds" {
+    let html = "<i id=a><u></u></i><i id=b></i><b id=c><u id=d></u><s id=e></s></b><i id=f></i>"
+    assert hits(html, "i:has(~ b u)") == "ab"
+    assert hits(html, "i:has(+ b > s)") == "b"
+    assert hits(html, "i:has(~ i ~ i)") == "a"
+    assert hits(html, "i:has(+ i ~ i)") == "a"
+    assert hits(html, "i:has(~ b u + s)") == "ab"
+    assert hits(html, "i:has(~ i ~ i u)") == ""
+    assert hits(html, "body:has(b u ~ s) > i:not(:has(u))") == "bf"
+}
+
+priv fn row_after(open: str, unit: str, count: u64, tail: str) -> Document {
+    let html: Vec<u8> = []
+    html.push_str(open)
+    for _ in 0..count {
+        html.push_str(unit)
+    }
+    for _ in 0..count {
+        html.push_str(tail)
+    }
+    parse(html.view_of())
+}
+
+test "relative selectors over very many siblings stay linear" {
+    let d = row_after("", "<i><u></u></i>", 40000, "")
+    let start = std.perf.now_ns()
+    assert number(d, "i:has(~ i b)") == 0
+    assert number(d, "i:has(+ i b)") == 0
+    assert number(d, "i:has(~ b ~ i)") == 0
+    assert number(d, "i:has(~ i ~ i u)") == 39998
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "an expensive ancestor is not tested again for every descendant" {
+    let start = std.perf.now_ns()
+    let d = row_after("", "", 40000, "<p><a></a></p>")
+    assert number(d, "body:has(x) a") == 0
+    assert number(d, "body:not(:has(x)) a") == 40000
+    let gap = row_after("<b></b>", "<!---->", 40000, "")
+    let body = gap.document_element()
+    let div = gap.create_element("div")
+    let _ = gap.append_child(gap.last_child(body), div)
+    for _ in 0..40000 {
+        let a = gap.create_element("a")
+        let _ = gap.append_child(div, a)
+    }
+    assert number(gap, "div:first-child a") == 0
+    assert number(gap, "i + div a") == 0
+    let html: Vec<u8> = []
+    html.push_str("<div class='")
+    for i in 0..20000 {
+        html.push_str("w$i ")
+    }
+    html.push_str("'>")
+    for _ in 0..40000 {
+        html.push_str("<a></a>")
+    }
+    assert number(parse(html.view_of()), ".zz a") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "nested lists over a deep tree stay polynomial" {
+    let html = std.bytes.Bytes.new()
+    for _ in 0..400 {
+        html.push_str("<div>")
+    }
+    html.push_str("<a id=a>")
+    let start = std.perf.now_ns()
+    let d = parse(html.view_of())
+    assert number(d, "a:not(:is(:is(:is(:is(x div) div) div) div) div a)") == 1
+    assert number(d, "div:has(x div div a)") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
