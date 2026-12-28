@@ -1,0 +1,35 @@
+namespace fibrin
+
+priv fn pick(d: Document, css: str) -> u32 {
+    let found = d.query_selector(css) catch { SelectorError { .. } => .None }
+    found ?? 0
+}
+
+test "inserting a selectedcontent leaves the ones already there alone" {
+    let picker = "<select><button><selectedcontent></selectedcontent></button><option>one</select>"
+    let d = parse_str("$picker<p>")
+    let mirror = pick(d, "selectedcontent")
+    assert(d.inner_html(mirror) == "one")
+    d.set_text_content(mirror, "mine")
+    d.set_inner_html(pick(d, "p"), picker)
+    assert(d.inner_html(mirror) == "mine")
+}
+
+test "set_inner_html parses with the document's own options" {
+    let opts = Options { scripting: true, processing_instructions: false, max_depth: 5, hash_seed: 7 }
+    let html = "<noscript><i></i></noscript><?a b?><b><b><b><b><b>"
+    let whole = parse_with(b"<p data-k=1>", opts)
+    let p = pick(whole, "p")
+    for _ in 0..2 {
+        whole.set_inner_html(p, html)
+        assert(pick(whole, "noscript > i") == 0)
+        assert(whole.kind(whole.next_sibling(whole.first_child(p))) == .Comment)
+        assert(pick(whole, "b > b > b > b > b") == 0)
+    }
+    assert(whole.st.names.key.hash13(b"x") == fresh_key(7).hash13(b"x"))
+    assert(pick(whole, "[data-k]") == p)
+    let plain = parse(b"<p>")
+    plain.set_inner_html(pick(plain, "p"), html)
+    assert(pick(plain, "noscript > i") != 0)
+    assert(pick(plain, "b > b > b > b > b") != 0)
+}

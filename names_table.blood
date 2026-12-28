@@ -6,7 +6,8 @@ namespace fibrin
 /// The rest come from the document's author, so they go in a SipHash table with a key the
 /// author cannot know.
 pub struct Names {
-    priv dynamic: std.SecureMap<Vec<u8>, bool> = std.SecureMap.with_key(fresh_key(0))
+    priv key: std.crypto.SipKey
+    priv dynamic: std.SecureMap<Vec<u8>, bool>
     /// The last atom seen in each bucket of the scan hash, so a repeated `data-` name skips
     /// SipHash. Crafting collisions only empties it: a miss falls through to the keyed table.
     priv recent: [u32; 64] = [0; 64]
@@ -72,9 +73,10 @@ priv fn known_atom(s: [u8], h: u64) -> u32 {
     if id != 0 && bytes_eq_str(s, KNOWN_NAMES[id.to_u64()]) { id } else { 0 }
 }
 
-/// Only for a table that holds nothing yet.
-priv fn nm_reseed(mut n: Names, seed: u64) {
-    n.dynamic = std.SecureMap.with_key(fresh_key(seed))
+/// An empty table keyed from `seed`, as `fresh_key` takes it.
+priv fn nm_new(seed: u64) -> Names {
+    let key = fresh_key(seed)
+    Names { key, dynamic: std.SecureMap.with_key(key) }
 }
 
 priv fn nm_find(n: Names, s: [u8]) -> u32 {
