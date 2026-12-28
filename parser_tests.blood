@@ -208,6 +208,18 @@ test "clones share attributes until written" {
     assert (d.attribute(found[1], "class") ?? "") == "k"
 }
 
+test "rewriting an attribute adds no attribute storage" {
+    let d = parse_str("<p a=1 b=2></p><i c=3></i>")
+    let p = first(d, "p")
+    let size = d.st.attrs.len()
+    for i in 0..10 {
+        d.set_attribute(p, "a", "$i")
+    }
+    assert d.st.attrs.len() == size
+    assert d.outer_html(p) == "<p a=\"9\" b=\"2\"></p>"
+    assert d.outer_html(first(d, "i")) == "<i c=\"3\"></i>"
+}
+
 test "selectors" {
     let d = parse_str("<ul id=nav class='a b'><li class=x>1</li><li lang=en-US>2<a href='http://e.com/a.pdf' rel='me next'>l</a></li><li></li></ul><div><p>p1</p><span></span><p>p2</p></div>")
     assert count(d, "li") == 3

@@ -483,13 +483,17 @@ pub fn Document.set_attribute(mut d: Document, id: u32, name: str, value: str) {
     let nb: [u8] = name
     push_clean(mut lowered, nb, 0, nb.len, d.namespace_of(id) == .Html)
     let atom = nm_intern(mut d.st.names, lowered.view_of())
-    dm_own_attrs(mut d, id)
     let v = dm_keep(mut d, value)
     let k = dm_find_attr(d, id, atom)
     if k == NEED {
+        dm_own_attrs(mut d, id)
         d.st.attrs.push(Attr { name: atom, off: v.off, len: v.len })
         d.nodes[id.to_u64()].b += 1
     } else {
+        if dm_node(d, id).shared {
+            dm_own_attrs(mut d, id)
+            k = dm_find_attr(d, id, atom)
+        }
         d.st.attrs[k].off = v.off
         d.st.attrs[k].len = v.len
     }
