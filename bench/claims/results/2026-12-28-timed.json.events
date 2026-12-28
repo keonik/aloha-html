@@ -1,0 +1,24 @@
+{"at": "2026-12-28 06:50:05", "event": "pause", "load": 2.93, "why": "lock held"}
+{"at": "2026-12-28 06:55:05", "event": "pause", "load": 3.74, "why": "hourly job"}
+{"at": "2026-12-28 07:11:05", "event": "pause", "load": 13.71, "why": "load not under 6"}
+{"at": "2026-12-28 07:52:05", "event": "pause", "load": 5.47, "why": "lock held"}
+{"at": "2026-12-28 07:57:05", "event": "pause", "load": 4.27, "why": "hourly job"}
+{"at": "2026-12-28 08:11:06", "event": "lock taken", "load": 4.31}
+{"at": "2026-12-28 08:11:06", "event": "resume", "load": 4.31, "after": "hourly job", "seconds": 1140}
+{"at": "2026-12-28 08:12:05", "event": "discard", "load": 4.54, "unit": "work/cc/r1/fibrin-base", "why": "live AI request"}
+{"at": "2026-12-28 14:13:09", "event": "pause", "load": 6.62, "why": "load not under 6"}
+{"at": "2026-12-28 14:14:39", "event": "pause", "load": 5.68, "why": "lock held"}
+{"at": "2026-12-28 14:19:39", "event": "pause", "load": 5.59, "why": "live AI request"}
+{"at": "2026-12-28 14:20:09", "event": "pause", "load": 6.63, "why": "load not under 6"}
+{"at": "2026-12-28 14:21:39", "event": "pause", "load": 5.85, "why": "lock held"}
+{"at": "2026-12-28 14:26:39", "event": "pause", "load": 6.29, "why": "load not under 6"}
+{"at": "2026-12-28 14:27:09", "event": "pause", "load": 5.76, "why": "lock held"}
+{"at": "2026-12-28 14:37:09", "event": "pause", "load": 5.83, "why": "live AI request"}
+{"at": "2026-12-28 14:38:09", "event": "pause", "load": 7.02, "why": "load not under 6"}
+{"at": "2026-12-28 14:39:40", "event": "pause", "load": 5.72, "why": "lock held"}
+{"at": "2026-12-28 14:44:40", "event": "lock taken", "load": 5.01}
+{"at": "2026-12-28 14:44:40", "event": "resume", "load": 5.01, "after": "lock", "seconds": 300}
+{"at": "2026-12-28 14:47:01", "event": "discard", "load": 6.79, "unit": "parse/whatwg-spec/r2/scraper", "why": "live AI request"}
+{"at": "2026-12-28 14:47:01", "event": "pause", "load": 6.79, "why": "live AI request"}
+{"at": "2026-12-28 14:47:31", "event": "pause", "load": 6.09, "why": "load not under 6"}
+{"at": "2026-12-28 14:52:32", "event": "resume", "load": 5.3, "after": "load not under 6", "seconds": 330}

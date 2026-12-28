@@ -11,9 +11,10 @@ cluster.idx.
 
 Writes DATA_DIR/draw.jsonl: the first N accepted captures in draw order.
 """
-import concurrent.futures, gzip, json, pathlib, random, sys, time, urllib.request
+import concurrent.futures, gzip, json, os, pathlib, random, sys, time, urllib.request
 
-CRAWL, SEED, N, BLOCK_LINES = "CC-MAIN-2026-51", 20261227, 4000, 3000
+CRAWL, SEED, N = os.environ.get("CRAWL", "CC-MAIN-2026-51"), int(os.environ.get("SEED", 20261227)), int(os.environ.get("N", 4000))
+BLOCK_LINES = 3000
 BASE = "https://data.commoncrawl.org/"
 INDEX = f"{BASE}cc-index/collections/{CRAWL}/indexes/"
 

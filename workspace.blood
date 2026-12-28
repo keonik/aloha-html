@@ -1,1 +1,1 @@
-Workspace { toolchain: "0.0.23", members: [".", "cli", "conform", "bench/engines/fibrin", "bench/cc/engines/fibrin", "packages/npm/blood"] }
+Workspace { toolchain: "0.0.23", members: [".", "cli", "conform", "bench/engines/fibrin", "bench/claims/threads", "bench/cc/engines/fibrin", "packages/npm/blood"] }

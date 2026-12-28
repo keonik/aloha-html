@@ -1,0 +1,365 @@
+[
+ {
+  "page": "0223",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><i>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "0265",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "0265",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "0436",
+  "ref": "parse5",
+  "signature": "element name or position",
+  "input": "<svg><feDropShadow>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg feDropShadow>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg feDropShadow>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg fedropshadow>\n"
+  }
+ },
+ {
+  "page": "0529",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><r>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <r>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <r>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "0734",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><a>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <a>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <a>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "0818",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><r>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <r>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <r>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "1109",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><v>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <v>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <v>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "1510",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "1510",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "1523",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "1523",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "1818",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><e>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <e>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <e>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "1830",
+  "ref": "parse5",
+  "signature": "text differs",
+  "input": "﻿﻿",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     \"﻿\"\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     \"﻿\"\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     \"﻿﻿\"\n"
+  }
+ },
+ {
+  "page": "2108",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "2108",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "2159",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><d>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2253",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><b>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <b>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <b>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2401",
+  "ref": "parse5",
+  "signature": "tree structure (doctype / element)",
+  "input": "﻿<!DOCTYPE",
+  "trees": {
+   "fibrin": "| <!DOCTYPE >\n| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!DOCTYPE >\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     \"﻿\"\n"
+  }
+ },
+ {
+  "page": "2419",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><i>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2673",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><i>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2730",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><i>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2780",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><i>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <i>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "2907",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><n>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <n>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <n>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3117",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "3117",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "3138",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><n>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <n>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <n>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3192",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><v>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <v>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <v>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3214",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><m>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <m>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <m>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3585",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><d>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3803",
+  "ref": "parse5",
+  "signature": "inside <select>",
+  "input": "<select><d>",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "html5ever": "| <html>\n|   <head>\n|   <body>\n|     <select>\n|       <d>\n",
+   "parse5": "| <html>\n|   <head>\n|   <body>\n|     <select>\n"
+  }
+ },
+ {
+  "page": "3991",
+  "ref": "html5ever",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ },
+ {
+  "page": "3991",
+  "ref": "parse5",
+  "signature": "processing instruction",
+  "input": "<?",
+  "trees": {
+   "fibrin": "| <html>\n|   <head>\n|   <body>\n",
+   "html5ever": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n",
+   "parse5": "| <!-- ? -->\n| <html>\n|   <head>\n|   <body>\n"
+  }
+ }
+]
