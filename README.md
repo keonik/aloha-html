@@ -52,8 +52,9 @@ one.
 
 Cold start, spreads, per-page figures and settings: [bench/RESULTS.md](bench/RESULTS.md).
 
-Reproduce it, all of it, in about an hour (needs cargo, go, node, cmake and clang; everything is built
-under `/tmp`):
+Reproduce the tables above in about an hour. It needs macOS with the Xcode command line tools, and
+blood, cargo, go, node, npm, cmake and python3. Everything is built under `/tmp`. The comparison with
+the other new parsers has [its own commands](bench/RESULTS.md#against-the-other-new-parsers-blood-0023).
 
 ```sh
 bench/bench.sh
@@ -109,6 +110,7 @@ blood build fibrin.cli.main -o fibrin
 curl -s https://example.com | ./fibrin text
 ./fibrin pretty page.html
 ./fibrin html page.html                  # parse and serialize, as a browser would
+./fibrin text 'p' page.html              # text of every match; from stdin, `text 'p' -`
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
@@ -134,7 +136,7 @@ Run on Blood 0.0.23.
   as a pass: the text is identical.
 
 ```sh
-blood run conform.main -- tree tests/tree-construction        # -c feeds 1-byte chunks
+blood run conform.main -- tree tests/tree-construction        # -c feeds 1-byte chunks; exits 1 for the six
 blood run conform.main -- tokenizer tests/tokenizer
 blood run conform.main -- encoding tests/encoding
 blood run conform.main -- fuzz 100000                         # chunked against one-shot
@@ -180,8 +182,8 @@ Noted on Blood 0.0.22, where it was written, except where it says otherwise. It 
 just works, and default release flags beat lexbor without tuning. The rough edges:
 
 - **The inliner is touchy.** Adding the legacy decoders, which UTF-8 never runs, cost 12% of parse
-  speed, because the hot loop stopped being inlined. `@inline(always)` on two dozen functions bought
-  it back.
+  speed, because the hot loop stopped being inlined. `@inline(always)` on the hot functions bought it
+  back.
 - **Privacy is per file for methods and types, per package only for free functions.** So the internals
   are free functions, and their types are public but hollow.
 - **A dependency may only declare its own namespace**, so the CLI and test tools are separate
