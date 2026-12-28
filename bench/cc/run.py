@@ -56,7 +56,6 @@ def passes(mode, engine, pages, scratch):
         lines = [s.split(" ", 2) for s in out.read_text().splitlines()]
         if status == 0:
             break
-        # the page after the last one reported is the one that did it
         last = int(lines[-1][1]) if lines else -1
         bad = pages.pop((last + 1) % len(pages))
         failed[bad.stem] = f"{status}: {(scratch / 'err').read_text(errors='replace').strip()[:200]}"
@@ -190,7 +189,6 @@ def live_ai():
             for line in f.read().decode(errors="replace").splitlines():
                 if line[:19] >= since and re.search(r"(Chat completion|Completion):", line) and not re.search(r"request_max_tokens=1\b", line):
                     return True
-    # a generation still running has logged nothing yet; it shows as CPU time
     try:
         pid = json.load(urllib.request.urlopen("http://127.0.0.1:8002/health", timeout=5))["pid"]
         if float(quiet_output("ps", "-o", "pcpu=", "-p", str(pid)) or 0) > 25:
@@ -287,7 +285,6 @@ class Gate:
                     self.since = time.monotonic()
                 self.waiting = why
                 self.note("pause", why=why)
-            # a long wait hands the machine to whoever else is queued
             if held() and time.monotonic() - self.since > 1200:
                 release()
                 self.note("lock released while waiting")

@@ -60,7 +60,6 @@ def main():
     print(f"Machine: {details['machine']}, {details['os']}. Versions: "
           + "; ".join(f"{k} {v}" for k, v in versions.items()) + ".\n")
 
-    # ---- same tree ----
     trees = [r for n, u in units.items() if n.startswith("diff-") for r in u["data"]]
     if trees:
         n = len(trees)
@@ -100,7 +99,6 @@ def main():
 
     print((here / "ANALYSIS.md").read_text())
 
-    # ---- speed ----
     def collect(mode):
         """engine -> page -> samples; engine -> pages it failed on."""
         samples = collections.defaultdict(lambda: collections.defaultdict(list))
@@ -169,7 +167,6 @@ def main():
                + [f"{f([cold[p][e][k] for p in ok]) / 1e6:.2f}" for k in (0, 2) for f in (med, p90)]
                for e in NAMES if e in cold[ok[0]]])
 
-    # ---- workloads ----
     work, failed, checks = collect("work")
     if work:
         pages = common(work)
@@ -229,7 +226,6 @@ def main():
     print(f"## Run\n\n{label}. Started {starts[0]['at']} at load {starts[0]['load']}, ended {events[-1]['at']} (local, ET), "
           f"in daytime on a shared machine under the rules in `run.py`. 1-minute load before each of {len(units)} units: "
           f"median {med(loads):.1f}, max {max(loads):.1f}.\n")
-    # a wait runs from its event to the next one, and counts under the reason it gave
     paused, why, since = collections.Counter(), None, None
     for e in events:
         at = datetime.datetime.strptime(e["at"], "%Y-%m-%d %H:%M:%S")

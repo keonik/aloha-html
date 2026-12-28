@@ -1,6 +1,3 @@
-//! Transcodes each corpus page to UTF-8 once, so every parser is given the same text. The encoding
-//! is chosen as a browser chooses it, using none of the parsers under test: byte order mark, HTTP
-//! charset, `<meta>` prescan of the first 1024 bytes, then UTF-8 if valid, else `chardetng`.
 use encoding_rs::{Encoding, UTF_16BE, UTF_16LE, UTF_8, WINDOWS_1252, X_USER_DEFINED};
 use std::io::{BufRead, Write};
 
@@ -8,7 +5,6 @@ fn space(c: u8) -> bool {
     matches!(c, b'\t' | b'\n' | 0x0C | b'\r' | b' ')
 }
 
-/// The "get an attribute" step of the HTML standard's prescan.
 fn attribute(b: &[u8], at: &mut usize) -> Option<(Vec<u8>, Vec<u8>)> {
     let get = |i: usize| b.get(i).copied();
     while get(*at).is_some_and(|c| space(c) || c == b'/') {
@@ -156,7 +152,6 @@ fn choose(bytes: &[u8], content_type: &str) -> (&'static Encoding, &'static str)
     }
 }
 
-/// `prep MANIFEST RAW_DIR OUT_DIR ENCODINGS_OUT`
 pub fn run(args: &[String]) {
     let manifest = std::io::BufReader::new(std::fs::File::open(&args[0]).unwrap());
     std::fs::create_dir_all(&args[2]).unwrap();
@@ -166,7 +161,6 @@ pub fn run(args: &[String]) {
         let id = row["id"].as_str().unwrap();
         let bytes = std::fs::read(format!("{}/{id}.html", args[1])).unwrap();
         let (encoding, source) = choose(&bytes, row["content_type"].as_str().unwrap());
-        // `decode` removes the byte order mark, whichever encoding it names
         let (text, used, errors) = encoding.decode(&bytes);
         std::fs::write(format!("{}/{id}.html", args[2]), text.as_bytes()).unwrap();
         let out = serde_json::json!({"id": id, "encoding": used.name(), "source": source, "bytes": text.len(), "replacements": errors});

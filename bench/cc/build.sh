@@ -1,5 +1,4 @@
 #!/bin/sh
-# Builds every driver under $FIBRIN_BENCH_DIR/bin (it defaults to ~/.cache/fibrin-cc).
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"

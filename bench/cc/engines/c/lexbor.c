@@ -1,4 +1,3 @@
-/* lexbor's driver for bench/cc; see bench/cc/PROTOCOL.md. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

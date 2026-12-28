@@ -1,4 +1,3 @@
-// golang.org/x/net/html (with cascadia for selectors) driver for bench/cc; see bench/cc/PROTOCOL.md.
 package main
 
 import (
@@ -32,7 +31,6 @@ var (
 	sink *html.Node
 )
 
-// parse returns an error for a page nested past x/net's limit of 512 open elements.
 func parse(b []byte) (*html.Node, error) {
 	return html.ParseWithOptions(bytes.NewReader(b), html.ParseOptionEnableScripting(false))
 }

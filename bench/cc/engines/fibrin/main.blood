@@ -1,5 +1,3 @@
-/// Fibrin's driver for `bench/cc`; see `bench/cc/PROTOCOL.md`. `dump` also takes a variant used
-/// only to explain mismatches: `nolimits`, `nopi`, `nolimits-nopi` or `raw:CHARSET`.
 namespace ccbench
 
 priv struct Queries {
@@ -23,8 +21,6 @@ priv fn queries() -> Queries fails { fibrin.SelectorError } {
     Queries { links: fibrin.compile("a[href]")?, rows: fibrin.compile("table tr")?, five }
 }
 
-/// The input is already UTF-8, so no sniffing: a `<meta charset>` left over from the original
-/// bytes must not re-decode it.
 priv fn utf8() -> fibrin.Options {
     fibrin.Options { encoding: .Some(.Utf8) }
 }

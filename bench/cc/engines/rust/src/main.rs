@@ -1,4 +1,3 @@
-//! html5ever and scraper drivers for `bench/cc`; see `bench/cc/PROTOCOL.md`.
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
@@ -11,7 +10,6 @@ use scraper::{ElementRef, Html, HtmlTreeSink, Selector};
 
 mod prep;
 
-/// Scripting off, as every other engine here is run.
 fn opts() -> ParseOpts {
     ParseOpts {
         tree_builder: TreeBuilderOpts { scripting_enabled: false, ..Default::default() },
@@ -23,7 +21,6 @@ fn rcdom(bytes: &[u8]) -> RcDom {
     parse_document(RcDom::default(), opts()).from_utf8().read_from(&mut &bytes[..]).unwrap()
 }
 
-/// `Html::parse_document` turns scripting on, so scraper's tree is built through its sink.
 fn scraped(bytes: &[u8]) -> Html {
     let sink = HtmlTreeSink::new(Html::new_document());
     parse_document(sink, opts()).from_utf8().read_from(&mut &bytes[..]).unwrap()
@@ -46,7 +43,6 @@ fn name_of(node: &Handle) -> Option<&str> {
     }
 }
 
-/// Every node under `root` in document order; template contents are not part of the tree.
 fn walk(root: &Handle, mut visit: impl FnMut(&Handle)) {
     let mut stack = vec![root.clone()];
     while let Some(node) = stack.pop() {
@@ -71,7 +67,6 @@ fn dom_links(doc: &RcDom) -> Tally {
 
 fn dom_tables(doc: &RcDom) -> Tally {
     let mut rows: Vec<Vec<String>> = Vec::new();
-    // each entry carries whether a table is among its ancestors
     let mut stack = vec![(doc.document.clone(), false)];
     while let Some((node, in_table)) = stack.pop() {
         let name = name_of(&node);
@@ -154,7 +149,6 @@ fn push_line(out: &mut String, depth: usize, text: &str) {
     out.push('\n');
 }
 
-/// The html5lib tree-construction format, iteratively: nesting depth is the page's choice.
 fn dump(doc: &RcDom) -> String {
     enum Item {
         Node(Handle, usize),
@@ -207,7 +201,6 @@ fn dump(doc: &RcDom) -> String {
                 for line in lines {
                     push_line(&mut out, depth + 1, &line);
                 }
-                // pushed first, so visited after the contents
                 children(&mut stack, &node, depth + 1);
                 if let Some(contents) = template_contents.borrow().as_ref() {
                     children(&mut stack, contents, depth + 2);

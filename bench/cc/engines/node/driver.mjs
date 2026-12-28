@@ -1,4 +1,3 @@
-// parse5 and cheerio drivers for bench/cc; see bench/cc/PROTOCOL.md.
 import { readFileSync, writeSync } from 'node:fs';
 import * as cheerio from 'cheerio';
 import * as parse5 from 'parse5';
@@ -18,7 +17,6 @@ function print(s) {
 const tally = (found) => ({ count: found.length, bytes: found.reduce((n, s) => n + Buffer.byteLength(s), 0) });
 const rowsTally = (rows) => tally(rows.flat());
 
-/** Every node under `root` in document order; template contents are not part of the tree. */
 function walk(root, visit) {
   const stack = [[root, false]];
   while (stack.length) {
@@ -69,7 +67,6 @@ const work = isCheerio ? {
 const none = () => ({ count: 0, bytes: 0 });
 const now = () => process.hrtime.bigint();
 
-/** The html5lib tree-construction format, iteratively: nesting depth is the page's choice. */
 function dump(doc) {
   const NS = { 'http://www.w3.org/2000/svg': 'svg ', 'http://www.w3.org/1998/Math/MathML': 'math ' };
   const ATTR_NS = { 'http://www.w3.org/1999/xlink': 'xlink ', 'http://www.w3.org/XML/1998/namespace': 'xml ', 'http://www.w3.org/2000/xmlns/': 'xmlns ' };
@@ -93,7 +90,6 @@ function dump(doc) {
         .map((s) => Buffer.from(s))
         .sort(Buffer.compare)
         .forEach((s) => line(depth + 1, s.toString()));
-      // pushed first, so visited after the contents
       children(node, depth + 1);
       if (node.content) {
         children(node.content, depth + 2);

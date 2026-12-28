@@ -34,7 +34,6 @@ def first_difference(a, b):
     """(kind, excerpt) at the first line where the dumps differ."""
     x, y = a.decode(errors="replace").split("\n"), b.decode(errors="replace").split("\n")
     i = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
-    # a text or comment may span lines: find the line that opens the node
     at = min(i, len(x) - 1)
     while at > 0 and not x[at].startswith("| "):
         at -= 1
@@ -108,10 +107,8 @@ def main():
                     row["against"][name] = {"match": False, "kind": why}
                     break
             else:
-                # with the known causes removed, so the kind names what is left
                 kind, example = first_difference(variants["nolimits-nopi"] or ours, tree)
                 row["against"][name] = {"match": False, "kind": kind, "example": example}
-        # Fibrin given the original bytes and the HTTP charset, as a caller would have them
         raw, err = dump([*FIBRIN, str(CC / "data/raw" / page.name), "raw:" + charsets[page.stem]])
         row["raw_bytes_same_tree"] = raw is not None and raw == ours
         rows.append(row)

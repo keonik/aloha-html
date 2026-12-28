@@ -46,3 +46,17 @@ punctuation, so these are term co-occurrences and not counts of exact selectors)
 | `application/ld+json` | 11,501 | 123 |
 | `$("title")` / `title` | 8,224 | 2,240 |
 | `h1, h2, h3` | 7,904 | 116 |
+
+## Notes on the drivers
+
+- Fibrin is told the input is UTF-8: a `<meta charset>` left from the original bytes must not decode it
+  again.
+- `dump` in Fibrin's driver also takes a variant used only to explain mismatches: `nolimits`, `nopi`,
+  `nolimits-nopi` or `raw:CHARSET`.
+- scraper's `Html::parse_document` turns scripting on, so its tree is built through its sink instead.
+- The dumps and walks are iterative, because nesting depth is the page's choice. Template contents are
+  not part of the walked tree.
+- x/net/html returns an error for a page nested past its limit of 512 open elements.
+- `prep` (in the Rust driver: `prep MANIFEST RAW_DIR OUT_DIR ENCODINGS_OUT`) writes the UTF-8 copies.
+  It chooses the encoding as a browser does, using none of the parsers under test: byte order mark,
+  HTTP charset, `<meta>` prescan of the first 1024 bytes, then UTF-8 if valid, else `chardetng`.
