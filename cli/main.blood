@@ -6,8 +6,8 @@ priv const RED: str = "\u{1b}[38;2;220;31;58m"
 priv const BOLD: str = "\u{1b}[1m"
 priv const RESET: str = "\u{1b}[0m"
 
-priv fn color() -> bool needs { std.sys.Env } {
-    (std.os.env("NO_COLOR") ?? "") == ""
+priv fn color(fd: i32) -> bool needs { std.sys.Env, std.sys.Stdio } {
+    (std.os.env("NO_COLOR") ?? "") == "" && std.sys.Stdio.is_tty(fd)
 }
 
 priv fn paint(s: str, on: bool) -> str {
@@ -28,7 +28,7 @@ priv fn usage(on: bool) -> str {
       fibrin html [FILE]             parse and serialize, as a browser would
       fibrin count 'CSS' [FILE]      just the number of matches
 
-    FILE defaults to stdin ('-' also works). Exit status: 0 found, 1 nothing matched, 2 you broke it.
+    FILE defaults to stdin ('-' also works, and `text 'CSS'` needs it). Exit status: 0 found, 1 nothing matched, 2 you broke it.
     """
 }
 
@@ -155,30 +155,30 @@ priv fn pretty(d: fibrin.Document, id: u32, depth: u64, mut out: Vec<u8>) {
 }
 
 priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, fibrin.SelectorError } {
-    let on = color()
-    if args.len() == 0 || args[0] == "-h" || args[0] == "--help" {
-        std.sys.Stdio.write_out(usage(on))?
-        return if args.len() == 0 { 2 } else { 0 }
+    if args.len() > 0 && (args[0] == "-h" || args[0] == "--help") {
+        std.sys.Stdio.write_out(usage(color(1)))?
+        return 0
     }
-    let cmd = args[0].clone()
+    let cmd = if args.len() > 0 { args[0].clone() } else { "" }
     let needs_css = cmd == "select" || cmd == "count"
     // `text` takes an optional selector: with one argument it is a file
     let has_css = needs_css || (cmd == "text" && args.len() > 2)
-    if (needs_css && args.len() < 2) || (!needs_css && cmd != "text" && cmd != "pretty" && cmd != "html") {
-        std.sys.Stdio.eprintln(usage(on))
+    let file_at: u64 = if has_css { 2 } else { 1 }
+    let known = needs_css || cmd == "text" || cmd == "pretty" || cmd == "html"
+    if !known || (needs_css && args.len() < 2) || args.len() > file_at + 1 {
+        std.sys.Stdio.eprintln(usage(color(2)))
         return 2
     }
-    let file_at: u64 = if has_css { 2 } else { 1 }
     let path = if args.len() > file_at { args[file_at].clone() } else { "-" }
-    let d = load(path)?
     let out: Vec<u8> = []
     let status: u8 = 0
     if has_css {
         let selector = fibrin.compile(args[1])?
+        let d = load(path)?
         let found = selector.select_all(d, d.root())
         if found.len() == 0 { status = 1 }
         if cmd == "count" {
-            out.push_u64_line(found.len())
+            out.push_str("${found.len()}\n")
         } else {
             for id in found {
                 if cmd == "select" {
@@ -189,28 +189,27 @@ priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys
                 out.push('\n')
             }
         }
-    } else if cmd == "text" {
-        readable(d, d.root(), mut out)
-    } else if cmd == "html" {
-        d.outer_html_into(d.root(), mut out)
-        out.push('\n')
     } else {
-        let c = d.first_child(d.root())
-        while c != 0 {
-            pretty(d, c, 0, mut out)
-            c = d.next_sibling(c)
+        let d = load(path)?
+        if cmd == "text" {
+            readable(d, d.root(), mut out)
+        } else if cmd == "html" {
+            d.outer_html_into(d.root(), mut out)
+            out.push('\n')
+        } else {
+            let c = d.first_child(d.root())
+            while c != 0 {
+                pretty(d, c, 0, mut out)
+                c = d.next_sibling(c)
+            }
         }
     }
     std.sys.Stdio.write_out(out.view_of())?
     status
 }
 
-priv fn std.Vec.push_u64_line(mut out: Vec<u8>, n: u64) {
-    out.push_str("$n\n")
-}
-
 priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } {
-    let on = color()
+    let on = color(2)
     try {
         execute(args)?
     } catch {
@@ -218,8 +217,8 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
             std.sys.Stdio.eprintln("${paint("fibrin", on)}: that selector is not CSS (byte $at)")
             2
         }
-        std.sys.IoError { path, .. } => {
-            std.sys.Stdio.eprintln("${paint("fibrin", on)}: cannot read or write $path")
+        e => {
+            std.sys.Stdio.eprintln("${paint("fibrin", on)}: $e")
             2
         }
     }

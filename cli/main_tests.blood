@@ -21,3 +21,50 @@ test "pretty leaves raw text elements as they are" {
     }
     assert fibrin_with(["pretty"], "<plaintext><b>&amp;")?.out.contains("<plaintext><b>&amp;</plaintext>")
 }
+
+test "a wrong command line prints the usage to stderr" {
+    let wrong: Vec<Vec<str>> = [
+        [], ["bogus"], ["select"], ["count"],
+        ["pretty", "a.html", "b.html"], ["html", "a.html", "b.html"],
+        ["count", "p", "a.html", "b.html"], ["text", "p", "a.html", "b.html"],
+    ]
+    for args in wrong {
+        let ran = fibrin_with(args, "<p>")?
+        assert ran.status == 2
+        assert ran.out == ""
+        assert ran.err.contains("usage")
+    }
+    assert fibrin_with(["--help"], "")?.out.contains("usage")
+}
+
+test "a wrong selector is reported before the input is read" {
+    let ran = fibrin_with(["count", "a[", "missing.html"], "")?
+    assert ran.status == 2
+    assert ran.err == "fibrin: that selector is not CSS (byte 2)\n"
+}
+
+test "a file that cannot be read says why" {
+    let ran = fibrin_with(["text", "missing.html"], "")?
+    assert ran.status == 2
+    assert ran.err == "fibrin: missing.html: No such file or directory\n"
+}
+
+test "exit status tells found from not found" {
+    assert fibrin_with(["count", "p"], "<p>a<p>b")?.out == "2\n"
+    assert fibrin_with(["count", "p"], "<p>")?.status == 0
+    assert fibrin_with(["count", "i"], "<p>")?.status == 1
+    assert fibrin_with(["select", "i", "-"], "<p>")?.status == 1
+    assert fibrin_with(["text", "p", "-"], "<p>a")?.out == "a\n\n"
+}
+
+test "colour is for terminals" {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.set_tty(true)
+        let _ = run(["--help"])
+        assert std.sys.Stdio.Capture.stdout_text()?.contains(RED)
+        std.sys.Env.Test.set("NO_COLOR", "1")
+        std.sys.Stdio.Capture.clear_stdout()
+        let _ = run(["--help"])
+        assert !std.sys.Stdio.Capture.stdout_text()?.contains("\u{1b}")
+    }
+}
