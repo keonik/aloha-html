@@ -198,6 +198,19 @@ priv fn bytes_equal(a: [u8], b: [u8], ci: bool) -> bool {
     true
 }
 
+priv fn holds(v: [u8], want: [u8], ci: bool) -> bool {
+    let m = want.len
+    let a = want[0]
+    let b = if ci && is_alpha(a) { a ^ 32 } else { a }
+    let starts = v[0..v.len - m + 1]
+    let i = scan3(starts, 0, a, b, b)
+    while i < starts.len {
+        if bytes_equal(v[i..i + m], want, ci) { return true }
+        i = scan3(starts, i + 1, a, b, b)
+    }
+    false
+}
+
 /// The attribute operators, on the value `v` against `want`.
 priv fn attr_matches(v: [u8], want: [u8], op: u8, ci: bool) -> bool {
     let n = v.len
@@ -206,13 +219,7 @@ priv fn attr_matches(v: [u8], want: [u8], op: u8, ci: bool) -> bool {
         '=' => bytes_equal(v, want, ci),
         '^' => m != 0 && n >= m && bytes_equal(v[0..m], want, ci),
         '$' => m != 0 && n >= m && bytes_equal(v[n - m..n], want, ci),
-        '*' => {
-            if m == 0 || n < m { return false }
-            for i in 0..=n - m {
-                if bytes_equal(v[i..i + m], want, ci) { return true }
-            }
-            false
-        }
+        '*' => m != 0 && n >= m && holds(v, want, ci),
         '|' => bytes_equal(v, want, ci) || (n > m && v[m] == '-' && bytes_equal(v[0..m], want, ci)),
         _ => {
             // `~=`: one of the whitespace-separated words

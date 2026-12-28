@@ -182,3 +182,16 @@ test "nested lists over a deep tree stay polynomial" {
     assert number(d, "div:has(x div div a)") == 0
     assert std.perf.now_ns() - start < 2_000_000_000
 }
+
+test "substring matches in attribute values" {
+    let html = "<p id=a title='0123456789abcdefghijNAVxyz'></p><p id=b title='nnnnnnnnnnnnnnnnnnnnnav'></p><p id=c title=na></p><p id=d title='caf\u{E9} [x]'></p>"
+    assert hits(html, "[title*=nav]") == "b"
+    assert hits(html, "[title*=NAV]") == "a"
+    assert hits(html, "[title*=nAv i]") == "ab"
+    assert hits(html, "[title*='0123456789abcdefghijNAVxyz']") == "a"
+    assert hits(html, "[title*='xyz0']") == ""
+    assert hits(html, "[title*=z]") == "a"
+    assert hits(html, "[title*='\u{E9} [' i]") == "d"
+    assert hits(html, "[title*='{x}' i]") == ""
+    assert hits(html, "[title*='']") == ""
+}
