@@ -218,3 +218,37 @@ test "substring matches in attribute values" {
     assert hits(html, "[title*='{x}' i]") == ""
     assert hits(html, "[title*='']") == ""
 }
+
+priv fn unclosed_at(css: str) -> Option<u64> {
+    try {
+        compile(css)?.unclosed()
+    } catch {
+        SelectorError { .. } => .Some(999)
+    }
+}
+
+test "the end of the text closes what is still open, and unclosed tells which" {
+    let html = "<p id=a title=b class=y>1</p><p id=c class=x>2</p>"
+    let cases: Vec<(str, str, u64)> = [
+        ("[title=b", "a", 0), ("[title", "a", 0), ("p[title ", "a", 1), ("[title=b i", "a", 0),
+        ("[title=\"b\"", "a", 0), ("[title=\"b", "a", 7), ("[title='b", "a", 7), ("[title='b\\", "a", 7),
+        ("p:not(.x", "a", 5), ("p:is(.y ", "a", 4), ("p:nth-child(1", "a", 11), ("p:not([title=b", "c", 6),
+        ("p:not([title=\"b])", "ac", 13), ("p.y /* open", "a", 4), ("p:not(.x /* )", "a", 9),
+    ]
+    for (css, ids, at) in cases {
+        assert hits(html, css) == ids
+        assert unclosed_at(css) == .Some(at)
+    }
+}
+
+test "a closed selector has nothing unclosed" {
+    for css in ["p", "[title=b]", "[title='[']", "p:not(.x, [title=\"(\"])", "p/* ( */", "\\[p", ".a\\("] {
+        assert unclosed_at(css) == .None
+    }
+}
+
+test "the end of the text does not complete a selector that lacks a part" {
+    for css in ["[", "[title=", "[title~", "p:not(", "p:not(.x,", "p:not(.x >", "p:nth-child(", "p:nth-child(2n+", "p)", "[title=b)", "p:not(.x]"] {
+        assert hits("<p title=b>", css) == "error"
+    }
+}

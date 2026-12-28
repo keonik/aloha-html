@@ -18,6 +18,8 @@ trees as 0.2.1 on every conformance case and corpus page.
 
 - `[type=checkbox]` and the HTML standard's other case-insensitive attribute values now match in any
   case. The `s` flag still asks for an exact match.
+- A selector with an unclosed `[`, `(` or quote, such as `[title=b`, is accepted, as in browsers. The new
+  `Selector.unclosed` returns where the open one is, and the CLI prints a warning.
 - Attribute lookups by name on HTML elements ignore case, as `set_attribute` already did.
 - Selectors that CSS does not allow are refused: `-`, `#-1` and `[a=-1]`. So is a chain of more than
   256 compounds, which could overflow the stack.
