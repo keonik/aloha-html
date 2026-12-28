@@ -35,7 +35,9 @@ pub struct Parser {
     priv declared: Option<Encoding> = .None
 }
 
+/// Apply `opts` to a tree that has interned no names yet.
 priv fn tb_configure(mut t: Tree, opts: Options) {
+    if opts.hash_seed != 0 { t.d.st.names = nm_new(opts.hash_seed) }
     t.b.scripting = opts.scripting
     t.b.max_depth = opts.max_depth
     t.b.max_formatting = opts.max_formatting
@@ -48,7 +50,6 @@ pub fn Parser.new() -> Parser {
 
 pub fn Parser.with_options(opts: Options) -> Parser {
     let t = Tree { d: Document.new() }
-    if opts.hash_seed != 0 { nm_reseed(mut t.d.st.names, opts.hash_seed) }
     tb_configure(mut t, opts)
     Parser { t, declared: opts.encoding }
 }

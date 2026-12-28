@@ -51,7 +51,7 @@ pub struct Attr {
 /// Everything the tokenizer writes into: decoded bytes, names and attributes.
 pub struct Store {
     priv aux: Vec<u8> = []
-    priv names: Names = Names {}
+    priv names: Names = nm_new(0)
     priv attrs: Vec<Attr> = []
 }
 
