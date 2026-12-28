@@ -246,14 +246,14 @@ pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
 }
 
 @inline(always)
-@overflow(wrap)
 priv fn word_step(h: u32, c: u8) -> u32 {
-    h * 31 + c.to_u32()
+    h.rotate_left(5) ^ c.to_u32()
 }
 
 @inline(always)
+@overflow(wrap)
 priv fn word_bit(h: u32) -> u64 {
-    1u64 << ((h ^ (h >> 6) ^ (h >> 12)) & 63).to_u64()
+    1u64 << ((h * 0x9E3779B1) >> 26).to_u64()
 }
 
 priv fn bloom_bit(s: [u8]) -> u64 {
