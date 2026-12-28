@@ -1,0 +1,144 @@
+namespace mjs
+
+priv struct Held {
+    doc: fibrin.Document
+    table: fibrin.Table
+    fragments: Vec<u32> = []
+    found: Vec<u32> = []
+    html: Vec<u8> = []
+}
+
+priv fn hold(move doc: fibrin.Document) -> u64 {
+    std.hot.box_new(Held { doc, table: fibrin.Table {} })
+}
+
+@export("mjs_parse_str")
+pub fn mjs_parse_str(html: [u8], fragment: u32, seed: u64) -> u64 {
+    let options = fibrin.Options { encoding: .Some(.Utf8), hash_seed: seed }
+    if fragment != 0 {
+        hold(fibrin.parse_fragment_with(html, "template", options))
+    } else {
+        hold(fibrin.parse_with(html, options))
+    }
+}
+
+@export("mjs_parse_bytes")
+pub fn mjs_parse_bytes(bytes: [u8], fragment: u32, seed: u64) -> u64 {
+    let options = fibrin.Options { hash_seed: seed }
+    if fragment != 0 {
+        let text = std.text.from_utf8_lossy(bytes)
+        let raw: [u8] = text
+        hold(fibrin.parse_fragment_with(raw, "template", options))
+    } else {
+        hold(fibrin.parse_with(bytes, options))
+    }
+}
+
+@export("mjs_free")
+pub fn mjs_free(h: u64) -> u32 {
+    if std.hot.try_box_drop<Held>(h) { 0 } else { 1 }
+}
+
+priv fn build(mut x: Held) {
+    if x.table.ids.len() != 0 { return }
+    x.table = x.doc.table()
+    for row in 0..x.table.ids.len() {
+        if x.doc.kind(x.table.ids[row]) == .Fragment { x.fragments.push(row.to_u32()) }
+    }
+}
+
+priv fn match_all(mut x: Held, selector: fibrin.Selector, scope: u32) {
+    let at = if scope.to_u64() < x.table.ids.len() { scope.to_u64() } else { 0 }
+    for id in selector.select_all(x.doc, x.table.ids[at]) {
+        x.found.push(x.table.rows[id.to_u64()])
+    }
+    if x.fragments.len() == 0 { return }
+    let end = x.table.nodes[at * fibrin.TABLE_STRIDE + 2]
+    let outside = x.found.len()
+    for i in 0..x.fragments.len() {
+        let row = x.fragments[i]
+        if row.to_u64() <= at || row >= end { continue }
+        for id in selector.select_all(x.doc, x.table.ids[row.to_u64()]) {
+            x.found.push(x.table.rows[id.to_u64()])
+        }
+    }
+    if x.found.len() > outside { x.found.sort() }
+}
+
+@export("mjs_table")
+pub fn mjs_table(h: u64, mut sizes: [u32]) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 1 }
+    build(mut x)
+    sizes[0] = x.table.nodes.len().to_u32()
+    sizes[1] = x.table.attrs.len().to_u32()
+    sizes[2] = x.table.text.len().to_u32()
+    sizes[3] = x.table.other.len().to_u32()
+    sizes[4] = x.table.names.len().to_u32()
+    std.hot.box_put(h, move x)
+    0
+}
+
+@export("mjs_table_copy")
+pub fn mjs_table_copy(h: u64, mut nodes: [u32], mut attrs: [u32], mut text: [u8], mut other: [u8], mut names: [u8]) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 1 }
+    nodes.copy_from(x.table.nodes.view_of())
+    attrs.copy_from(x.table.attrs.view_of())
+    text.copy_from(x.table.text.view_of())
+    other.copy_from(x.table.other.view_of())
+    names.copy_from(x.table.names.view_of())
+    std.hot.box_put(h, move x)
+    0
+}
+
+@export("mjs_select")
+pub fn mjs_select(h: u64, css: [u8], scope: u32) -> u32 {
+    let text = std.text.from_utf8_lossy(css)
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 0xFFFFFFFE }
+    build(mut x)
+    x.found.clear()
+    let bad = false
+    try {
+        let selector = fibrin.compile_jquery(text)?
+        match_all(mut x, selector, scope)
+    } catch {
+        fibrin.SelectorError { .. } => bad = true
+    }
+    let count: u32 = if bad { 0xFFFFFFFF } else { x.found.len().to_u32() }
+    std.hot.box_put(h, move x)
+    count
+}
+
+@export("mjs_found")
+pub fn mjs_found(h: u64, mut rows: [u32]) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 1 }
+    rows.copy_from(x.found.view_of())
+    std.hot.box_put(h, move x)
+    0
+}
+
+@export("mjs_html")
+pub fn mjs_html(h: u64, row: u32, outer: u32) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 0xFFFFFFFE }
+    build(mut x)
+    x.html.clear()
+    if row.to_u64() < x.table.ids.len() {
+        let id = x.table.ids[row.to_u64()]
+        if outer != 0 {
+            x.doc.outer_html_into(id, mut x.html)
+        } else {
+            let inner = x.doc.inner_html(id)
+            x.html.push_str(inner)
+        }
+    }
+    let size = x.html.len().to_u32()
+    std.hot.box_put(h, move x)
+    size
+}
+
+@export("mjs_html_copy")
+pub fn mjs_html_copy(h: u64, mut out: [u8]) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 1 }
+    out.copy_from(x.html.view_of())
+    std.hot.box_put(h, move x)
+    0
+}

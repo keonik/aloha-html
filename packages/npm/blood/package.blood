@@ -1,0 +1,7 @@
+Package {
+    name: "mjs"
+    version: "0.1.0"
+    entry: "mjs.host"
+    deps: [Dep { name: "fibrin" }]
+    ffi: Ffi { symbols: ["mjs_*"] }
+}
