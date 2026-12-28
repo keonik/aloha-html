@@ -1,0 +1,126 @@
+# Routes to the claims Fibrin cannot make yet
+
+The claims are those listed as "not to make" after the run of 4,000 Common Crawl pages
+(`bench/cc/RESULTS.md`, Fibrin 0.2.1, 27 December 2026). Evidence and commands: `bench/claims/`.
+Numbers not in `bench/cc/RESULTS.md` are unchecked until I Bench has checked them.
+
+## Verdicts
+
+| claim | verdict | evidence | what it would take |
+|---|---|---|---|
+| "Parses the web correctly" | Leave unclaimed. Claim the measurement: on 5,000 random pages, no disagreement traced to a Fibrin fault | Every differing page shrunk and judged against the standard; html5ever or parse5 is behind it in each | A proof no sample gives. A fault all three share would not show |
+| "Identical trees to html5ever and parse5" | Leave unclaimed; they lag the standard. With `processing_instructions: false`, "the same tree as html5ever on 3,999 of 4,000 pages" is measurable | 3,999/4,000 and 1,000/1,000 (html5ever), 3,979/4,000 and 995/1,000 (parse5) | html5ever and parse5 adopting processing instructions and customizable `<select>` |
+| "Fastest queries" | PENDING | PENDING | PENDING |
+| "Starts fastest" | Leave unclaimed for a whole process. A first parse inside a running process is claimable | PENDING | Less start-up work in the Blood runtime |
+| "Uses far less memory" | Fixable on large pages only | 1.05x less than lexbor under 16 KB, 1.45x over 1 MB | A smaller node record; about 1.9x is the ceiling at today's slopes without it |
+| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB | Publish the table by size. PENDING |
+| "A random sample of the web" | Measure better: say "of one Common Crawl crawl's captures" | The sample is already random and reproducible; intervals below | A traffic- or domain-weighted population, which Common Crawl's index does not give |
+| x86, Linux, scripting, threads | Correct: claimable for Linux once CI is green. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
+
+## Correct on the web, and identical trees
+
+Of the 4,000 pages, 28 build a tree that differs from html5ever's or parse5's. Each was shrunk to the
+smallest input that still differs (`bench/claims/minimised.json`).
+
+| pages | smallest input | differs from | who departs from the standard |
+|--:|---|---|---|
+| 18 | `<select><i>` | parse5 | parse5 drops the element. The standard no longer has an "in select" mode |
+| 6 | `<?` | both | html5ever and parse5 make a comment. The standard has processing instruction states |
+| 1 | `<svg><feDropShadow>` | parse5 | parse5 writes `fedropshadow`; the SVG name table has `feDropShadow` |
+| 1 | `<script></script>` then U+FEFF then `b` | html5ever | html5ever drops a U+FEFF that starts any chunk fed to its tokenizer (`discard_bom` in `tokenizer/mod.rs`, 0.40.1) |
+| 2 | U+FEFF U+FEFF | parse5 | Neither: decoding strips one byte order mark, and parse5 takes a string that has not been decoded |
+
+A further page (1704) differs only between its original bytes and the UTF-8 copy: it declares no
+encoding, Fibrin takes windows-1252 and the harness's detector took windows-1251.
+
+So Fibrin needed no fix. The second sample (1,000 pages of CC-MAIN-2026-47, seed 20261228) gives the
+same: html5ever differs on 2 pages and parse5 on 7, all processing instructions, `<select>` or
+`feDropShadow`.
+
+Random markup (`fuzzdiff.py`, 45,000 documents, without `<?` and `<select>`) found one more
+disagreement with both: `<template><table><form>` keeps the `form` in Fibrin. The standard ignores
+it only when the parser is *not* parsing template contents, so Fibrin is right and both lag.
+
+Conformance suites are I Bench's (branch `keonik/fibrin-v021-evidence`, `compat/`), one runner for
+all engines, on 0.2.1:
+
+| suite | cases | Fibrin | parse5 8.1.1 | html5ever 0.40.1 | lexbor 3.0.0 |
+|---|--:|--:|--:|--:|--:|
+| tree construction, web-platform-tests `078ddfb` | 1973 | 1967 | 1836 | 1863 | 1870 |
+| tree construction, html5lib-tests `a9f4496` (older standard) | 1764 | 1743 | 1764 | 1746 | 1747 |
+| tokenizer, html5lib-tests `c5495c5` | 7042 | 7042 | 7014 | 7014 | 7014 |
+
+Never give the first row without the second. Fibrin's 6 misses in the first need a JavaScript
+engine; its 21 in the second are newer behaviour (4 processing instructions, 17 `<select>`). parse5's
+own test suite run through a bridge to Fibrin also has 22 failures I Bench labels "other", which
+neither run has explained.
+
+## Queries
+
+PENDING
+
+## Start
+
+PENDING
+
+## Memory
+
+Median peak RSS of a whole process (`bench/claims/buckets.md`, from the first run):
+
+| page size | pages | Fibrin MiB | lexbor MiB | lexbor / Fibrin |
+|---|--:|--:|--:|--:|
+| under 16 KB | 349 | 2.25 | 2.36 | 1.05x |
+| 64 to 128 KB | 942 | 2.58 | 3.00 | 1.16x |
+| 512 KB to 1 MB | 269 | 3.98 | 5.55 | 1.39x |
+| 1 MB and up | 81 | 5.55 | 8.02 | 1.45x |
+
+A line fitted over pages gives Fibrin 2.35 MiB plus 2.4 bytes per input byte, lexbor 2.63 MiB plus
+4.7. Small pages are mostly the process, so no parser change widens the lead there. On large pages
+the lead tends to about 1.9x. Fibrin's share includes keeping the whole input alive (zero-copy), so a
+smaller node record is the lever left; it was not tried.
+
+## Throughput
+
+PENDING
+
+## A representative sample
+
+`bench/cc/sample.py` already draws captures uniformly from a crawl's index (status 200,
+`text/html`) under a fixed seed, and the manifest rebuilds the pages byte for byte. A claim should
+name that population: one crawl's captures, not traffic, not sites, no JavaScript run.
+
+95% half-widths by sample size (`bench/claims/intervals.md`):
+
+| pages | Fibrin MB/s | Fibrin / lexbor | Fibrin / scraper | upper bound on faulty pages when none is seen |
+|--:|--:|--:|--:|--:|
+| 1,000 | ±6.0% | ±18% | ±1.5% | 0.30% |
+| 4,000 | ±3.0% | ±9.2% | ±0.8% | 0.075% |
+| 16,000 | ±1.5% | ±4.6% | ±0.4% | 0.019% |
+
+4,000 pages is enough for agreement (99.83%, interval 99.64% to 99.92%), for MB/s and against
+scraper. The ratio to lexbor is wide (2.19x to 2.62x) because it rests on a few heavy pages: quote
+"over 2x", or draw 16,000.
+
+## What runs where
+
+All at this branch. "Suites" means unit tests, tree construction whole and byte by byte (1967/1973),
+tokenizer (7042/7042), encoding sniffing (82/82) and 20,000 chunking fuzz documents.
+
+| platform | correctness | speed |
+|---|---|---|
+| macOS arm64 (M4 Max) | suites pass | measured |
+| Linux arm64 (Debian trixie, Colima VM on the M4) | suites pass | not measured |
+| Linux x86-64, `BLOOD_CPU=generic` (cross-built, run under emulation) | suites pass | not measurable under emulation |
+| Linux x86-64, default `x86-64-v3` | the emulator has no AVX2; `platforms.yml` runs it on GitHub's runner | not measured |
+| Windows, WebAssembly, musl | not tested | not measured |
+
+- **Scripting:** the tree suite runs each case with scripting on and off as the case asks. No web
+  page was compared with scripting on. Fibrin runs no JavaScript.
+- **Threads:** documents parsed on 16 threads, and one document queried 2,000 times at once, give the
+  serial results, with no ThreadSanitizer report (macOS), and on 4 threads on Linux arm64. No
+  scaling was measured.
+- **Cost of x86 speed figures:** GitHub's runners are free for this public repository but shared, so
+  good for correctness and for before-and-after ratios, not for published figures. A dedicated-vCPU
+  cloud server (Hetzner CCX23) is about $0.14 an hour, so a day's measuring is under $5; a whole
+  dedicated server (AX42) is about €100 a month plus setup. Sources disagree since Hetzner's June
+  2026 price change: check the price page first. Renting needs the owner's approval.

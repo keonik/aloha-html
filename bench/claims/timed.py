@@ -3,8 +3,8 @@ other corpora, and process start.
 
 Usage: python3 -I bench/claims/timed.py OUT.json.gz
 
-Binaries are taken from $BIN (~/.cache/fibrin-claims/bin): fibrin-base and fibrin-new are bench/cc's
-driver built from 0.2.1 and from this branch. Corpora are the Common Crawl sample and its second draw
+Binaries are taken from $BIN (~/.cache/fibrin-claims/bin): fibrin-021, fibrin-base and fibrin-new are
+bench/cc's driver built from 0.2.1, from the branch this one is stacked on and from this one. Corpora are the Common Crawl sample and its second draw
 (bench/claims/README.md) and the pages bench/fetch.sh fetches ($PAGES). Waits its turn in
 ~/.cache/glazed-run.queue, then holds the shared lock under the rules bench/cc/run.py states; a
 disturbed unit is discarded and run again.
@@ -23,6 +23,7 @@ PLACE = "fibrin-claim-routes task_87b5d3ca3d39"
 run["OWNER"] = PLACE
 run["ENGINES"].clear()
 run["ENGINES"].update({
+    "fibrin-021": [str(BIN / "fibrin-021")],
     "fibrin-base": [str(BIN / "fibrin-base")],
     "fibrin-new": [str(BIN / "fibrin-new")],
     "lexbor": [str(BIN / "lexbor")],
@@ -60,7 +61,7 @@ def units():
     assert len(cc) == 4000 and second and pages, "a corpus is missing"
     starts = random.Random(20261228).sample(cc, 200)
     for r in range(ROUNDS):
-        for e in rotated(["fibrin-base", "fibrin-new", "lexbor", "scraper"], r):
+        for e in rotated(["fibrin-021", "fibrin-base", "fibrin-new", "lexbor", "scraper"], r):
             yield f"work/cc/r{r}/{e}", ("work", e, cc)
         for name, files in corpora.items():
             for e in rotated(["fibrin-new", "lexbor", "html5ever", "scraper"], r):
@@ -69,7 +70,7 @@ def units():
 
 
 def start(r, pages, scratch):
-    names = ["fibrin-base", "fibrin-new", "lexbor", "html5ever", "scraper", "bempty", "cempty"]
+    names = ["fibrin-021", "fibrin-new", "lexbor", "html5ever", "scraper", "bempty", "cempty"]
     out = {n: {} for n in names}
     for i, page in enumerate(pages):
         for name in rotated(names, r + i):
