@@ -1,12 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **`compile_jquery(css)`:** `compile` that also accepts jQuery's `:contains(text)`, which is not
+  CSS. It matches an element whose `textContent` has the text in it. `compile` and
+  `query_selector` refuse it as before.
+- **`Document.table()`:** the whole tree as flat arrays in document order (`Table`, 7 words per node
+  as `TABLE_STRIDE` says), for a host that reads memory instead of calling back for every node.
+  The JavaScript package in `packages/npm` is built on it.
+
 ## 0.2.1 (2026-12-27)
 
 Two ways a selector could hang a program on a large or hostile page. Matches are the same as before.
 
 - **Fixed: some selectors took exponential time.** A chain of descendant or `~` combinators tried
-  every subset of the ancestors or siblings when it failed. `section div div div div div` over 120
-  nested `<div>`s took 1.2 s, and it grew combinatorially with depth.
+  every subset of the ancestors or siblings when it failed. It was only slow when the page also had
+  an element matching the first part of the selector: `section div div div div div` over 120 nested
+  `<div>`s with a `<section>` in the page took 1.2 s, and it grew combinatorially with depth.
 - **Fixed: sibling selectors took quadratic time on long rows of siblings.** `div ~ p` and
   `p:has(~ div)` took 12 s over 80,000 siblings. `:has()` with two or more parts, such as
   `:has(~ a b)`, can still be quadratic.
