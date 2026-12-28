@@ -40,6 +40,29 @@ test "newlines in selector strings and escapes" {
     assert hits(html, "[title=x\\\ny]") == "error"
 }
 
+test "a selector error points at a byte, not a character" {
+    let at = try { let _ = compile("\u{E9}:nope")?; 0 } catch { SelectorError { at } => at }
+    assert at == 3
+}
+
+test "a selector searches below its scope, in document order" {
+    let d = parse_str("<div id=a><div id=b><i id=c></i></div><div id=e></div></div>")
+    let scope = d.first_child(d.last_child(d.document_element()))
+    let ids = try {
+        let sel = compile("div, i")?
+        let out = ""
+        for n in sel.select_all(d, scope) {
+            out.push(d.attribute(n, "id") ?? "-")
+        }
+        assert sel.select_first(d, scope) == .Some(d.first_child(scope))
+        assert sel.matches(d, scope)
+        out
+    } catch {
+        SelectorError { .. } => "error"
+    }
+    assert ids == "bce"
+}
+
 test "HTML's case-insensitive attribute values" {
     let html = "<input id=a type=CheckBox title=Tip><svg><a id=b type=CheckBox></a></svg><p id=c lang=EN-us>"
     assert hits(html, "[type=checkbox]") == "a"

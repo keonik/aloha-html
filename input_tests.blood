@@ -10,6 +10,42 @@ test "a newline after CR and a surrogate is kept in UTF-16" {
     assert(decode(b"\0\r\0\n\0\r\0\r\0\n", .Utf16Be) == std.bytes.of_str("\n\n\n"))
 }
 
+test "a label matches in any case, with space around it, up to the longest" {
+    assert(encoding_for_label(" \tUTF-8\r\n") == .Some(.Utf8))
+    assert(encoding_for_label("Shift_JIS") == .Some(.ShiftJis))
+    assert(encoding_for_label(" csEUCPkdFmtJapanese ") == .Some(.EucJp))
+    assert(encoding_for_label("csEUCPkdFmtJapanesex") == .None)
+    assert(encoding_for_label("utf-8\u{A0}") == .None)
+}
+
+test "a declaration cut off by the sniffing window declares nothing" {
+    let tag = "<meta charset=koi8-r>"
+    for (before, want) in [(PRESCAN - tag.len(), Encoding.Koi8R), (PRESCAN - tag.len() + 1, .Utf8)] {
+        let input = repeated("", " ", before)
+        input.push_str(tag)
+        let (e, _) = sniff(input.view_of())
+        assert(e == want)
+    }
+}
+
+test "a character cut in two by the sniffing window is still UTF-8" {
+    let input = repeated("", "x", PRESCAN - 1)
+    input.push_str("\u{E9}")
+    let p = Parser.new()
+    p.feed(input.view_of()[0..PRESCAN])
+    p.feed(input.view_of()[PRESCAN..input.len()])
+    let d = p.finish()
+    assert(d.encoding() == .Utf8)
+    assert(d.text_content(d.root()).ends_with("x\u{E9}"))
+}
+
+test "decode turns a byte order mark into text, which sniff would skip" {
+    let marked = b"\xEF\xBB\xBFx"
+    let (e, skip) = sniff(marked)
+    assert(e == .Utf8 && skip == 3)
+    assert(decode(marked, .Utf8) == std.bytes.of_str("\u{FEFF}x"))
+}
+
 test "a long token fed in small chunks stays linear" {
     for (head, tail) in [("<script>", "</script>"), ("<!--", "-->"), ("<a b=\"", "\">x</a>"), ("<?a ", "?>")] {
         let input = repeated(head, if head == "<?a " { "b=c " } else { "a>b " }, 250000)

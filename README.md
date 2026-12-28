@@ -101,6 +101,30 @@ fibrin.decode(bytes, .EucKr)                      // just the decoder
 A few other type names are visible (`Tree`, `Tokenizer` and friends). Blood has no package-private
 types. They have no public fields or functions; ignore them.
 
+What the screen above leaves out:
+
+- **Input.** `parse_str(html)` takes text and skips encoding sniffing. `sniff(bytes)` returns the encoding
+  the bytes seem to be in and the length of their byte order mark. `decode` does not look for a mark,
+  and turns invalid bytes into U+FFFD. `encoding_for_label` ignores case and surrounding whitespace.
+  A late `<meta charset>` cannot restart a streaming `Parser`, as it does `parse` and browsers, because
+  the parser does not keep the bytes it was fed.
+- **Options.** `scripting: true` treats `<noscript>` as a browser with JavaScript would.
+  `processing_instructions: false` parses `<?a b?>` as a comment, as the standard used to. `max_depth: 0`
+  removes the depth cap.
+- **Reading.** `name(n)` is an element's tag as serialized (`foreignObject`), an instruction's target or a
+  doctype's name; `is_named(n, "li")` compares it without allocating. `attribute_count(n)`,
+  `attribute_name(n, i)` and `attribute_value(n, i)` go through attributes in order. `data` and
+  `attribute_value` return bytes borrowed from the document. `text_content_into(n, out)` appends the text
+  below `n`, or a text node's own data, to a `Vec<u8>`.
+- **Changing.** `append_child(parent, child)` and `insert_before(parent, child, before)` move a child
+  that is already in the tree. `before` 0 means at the end. They return `false` and change nothing if
+  the result would not be a tree. A removed node stays usable, and `node_count()` still counts it.
+- **Fragments.** The context can be `"svg path"` or `"math mi"`. The parsed nodes are the children of
+  `document_element()`.
+- **Selectors.** `select_all(d, n)` and `select_first(d, n)` look below `n`, in document order;
+  `matches(d, n)` tests `n` itself. A selector that is not valid fails with `SelectorError { at }`, a
+  byte offset into it.
+
 ## The CLI
 
 ```sh

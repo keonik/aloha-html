@@ -1,5 +1,3 @@
-/// The DOM: one arena of nodes addressed by `u32` ids, with all text held as offsets into the
-/// document's source (or a side buffer for decoded text). Id 0 means "no node".
 namespace fibrin
 
 @derive(Copy, Eq, Show)
@@ -31,7 +29,6 @@ pub enum Quirks {
 pub struct Node {
     priv kind: NodeKind
     priv ns: Ns = .Html
-    /// Set on elements whose attribute range is shared with another element.
     priv shared: bool = false
     priv parent: u32 = 0
     priv first: u32 = 0
@@ -39,13 +36,9 @@ pub struct Node {
     priv next: u32 = 0
     priv prev: u32 = 0
     priv name: u32 = 0
-    /// Element: attribute start. Text, comment, PI: offset.
     priv a: u32 = 0
-    /// Element: attribute count. Text, comment, PI: length.
     priv b: u32 = 0
-    /// Template: contents fragment. Doctype: index into `doctypes`.
     priv extra: u32 = 0
-    /// Bloom filter over tag name, id and classes, for selector matching.
     priv bloom: u64 = 0
 }
 
@@ -55,7 +48,6 @@ pub struct DoctypeInfo {
     priv system_id: str
 }
 
-/// A parsed document. The document node is id `Document.root()`.
 pub struct Document {
     priv src: Vec<u8>
     priv st: Store
@@ -66,13 +58,11 @@ pub struct Document {
     priv raw_noscript: bool = false
     priv used: Encoding = .Utf8
     priv options: Options = Options {}
-    /// Aux-buffer text nodes that were given spare room, and where it ends.
     priv grown: std.SecureMap<u32, u64> = std.SecureMap.with_key(fresh_key(0))
 }
 
 priv const DOC: u32 = 1
 
-/// An empty document.
 pub fn Document.new() -> Document {
     let d = Document { src: [], st: Store {}, nodes: [] }
     d.nodes.push(Node { kind: .Document })
@@ -84,7 +74,6 @@ pub fn Document.root(d: Document) -> u32 {
     DOC
 }
 
-/// The encoding the document was decoded from.
 pub fn Document.encoding(d: Document) -> Encoding {
     d.used
 }
@@ -93,7 +82,6 @@ pub fn Document.quirks(d: Document) -> Quirks {
     d.quirks_mode
 }
 
-/// Number of node slots, including removed nodes.
 pub fn Document.node_count(d: Document) -> u64 {
     d.nodes.len() - 1
 }
@@ -131,13 +119,11 @@ pub fn Document.prev_sibling(d: Document, id: u32) -> u32 {
     d.nodes[id.to_u64()].prev
 }
 
-/// The contents fragment of a `<template>`, or 0.
 pub fn Document.template_contents(d: Document, id: u32) -> u32 {
     let n = dm_node(d, id)
     if n.kind == .Element { n.extra } else { 0 }
 }
 
-/// The `<html>` element, or 0.
 pub fn Document.document_element(d: Document) -> u32 {
     let c = d.first_child(DOC)
     while c != 0 && d.kind(c) != .Element {
@@ -158,7 +144,6 @@ priv fn dm_str_view(d: Document, s: Str) -> [u8] {
     }
 }
 
-/// The character data of a text, comment or processing instruction node.
 pub fn Document.data(d: Document, id: u32) -> [u8] {
     let n = dm_node(d, id)
     match n.kind {
@@ -171,8 +156,6 @@ priv fn owned(bytes: [u8]) -> str {
     std.text.from_utf8_lossy(bytes)
 }
 
-/// Tag name of an element (as serialized, e.g. `foreignObject`), target of a PI, or name of
-/// a doctype.
 pub fn Document.name(d: Document, id: u32) -> str {
     let n = dm_node(d, id)
     if n.kind == .Doctype { return d.doctypes[n.extra.to_u64()].name.clone() }
@@ -182,7 +165,6 @@ pub fn Document.name(d: Document, id: u32) -> str {
     owned(out.view_of())
 }
 
-/// Is `id` an element with this tag name? Does not allocate.
 pub fn Document.is_named(d: Document, id: u32, name: str) -> bool {
     let n = dm_node(d, id)
     n.kind == .Element && nm_eq_str(d.st.names, n.name, name)
@@ -233,7 +215,6 @@ pub fn Document.attribute_count(d: Document, id: u32) -> u64 {
     n.b.to_u64()
 }
 
-/// The qualified name of the `i`th attribute.
 pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
     if i >= d.attribute_count(id) { return "" }
     let out: Vec<u8> = []
@@ -242,7 +223,6 @@ pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
     owned(out.view_of())
 }
 
-/// The value bytes of the `i`th attribute, borrowed from the document.
 pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
     if i >= d.attribute_count(id) { return d.src.view_of()[0..0] }
     let n = dm_node(d, id)
@@ -273,7 +253,6 @@ priv fn atom_bit(id: u32) -> u64 {
     1u64 << (id.to_u64() & 63)
 }
 
-/// Recompute an element's selector bloom from its tag, id and classes.
 @inline(always)
 priv fn dm_refresh_bloom(mut d: Document, id: u32) {
     let n = dm_node(d, id)
@@ -328,7 +307,6 @@ priv fn dm_new_data(mut d: Document, kind: NodeKind, name: u32, s: Str) -> u32 {
     dm_alloc(mut d, Node { kind, name, a: s.off, b: s.len })
 }
 
-/// Unlink `id` from its parent. The node stays usable.
 pub fn Document.remove(mut d: Document, id: u32) {
     let n = dm_node(d, id)
     if n.parent == 0 { return }
@@ -348,7 +326,6 @@ pub fn Document.remove(mut d: Document, id: u32) {
     d.nodes[i].next = 0
 }
 
-/// Link a detached `child` under `parent` before `before` (0: at the end). No validity checks.
 @inline(always)
 priv fn dm_link(mut d: Document, parent: u32, child: u32, before: u32) {
     let p = parent.to_u64()
@@ -378,7 +355,6 @@ priv fn dm_link(mut d: Document, parent: u32, child: u32, before: u32) {
     }
 }
 
-/// Is `a` equal to `n` or one of its ancestors?
 pub fn Document.is_inclusive_ancestor(d: Document, a: u32, n: u32) -> bool {
     let x = n
     while x != 0 {
@@ -400,8 +376,6 @@ priv fn dm_would_cycle(d: Document, child: u32, parent: u32) -> bool {
     false
 }
 
-/// Insert `child` (moving it if attached) under `parent` before `before` (0: append). Returns
-/// `false`, changing nothing, when that would break the tree.
 pub fn Document.insert_before(mut d: Document, parent: u32, child: u32, before: u32) -> bool {
     if parent == 0 { return false }
     let pk = d.kind(parent)
@@ -463,7 +437,6 @@ priv fn dm_named_attr(d: Document, id: u32, name: str) -> u64 {
     dm_find_attr(d, id, nm_find(d.st.names, name))
 }
 
-/// Make the element's attribute range private and at the end of the arena.
 priv fn dm_own_attrs(mut d: Document, id: u32) {
     let n = dm_node(d, id)
     let at = n.a.to_u64()
@@ -515,7 +488,6 @@ pub fn Document.remove_attribute(mut d: Document, id: u32, name: str) {
     dm_refresh_bloom(mut d, id)
 }
 
-/// The next node after `n` in tree order within `scope`, or 0.
 @inline(always)
 priv fn dm_following(d: Document, n: u32, scope: u32) -> u32 {
     let first = d.nodes[n.to_u64()].first
@@ -529,7 +501,6 @@ priv fn dm_following(d: Document, n: u32, scope: u32) -> u32 {
     0
 }
 
-/// Append the text of every descendant text node of `id` (or its own data) to `out`.
 pub fn Document.text_content_into(d: Document, id: u32, mut out: Vec<u8>) {
     let k = d.kind(id)
     if k == .Text || k == .Comment || k == .Pi {
@@ -557,7 +528,6 @@ priv fn dm_detach_children(mut d: Document, id: u32) {
     }
 }
 
-/// Replace the children of `id` with a single text node (none when `text` is empty).
 pub fn Document.set_text_content(mut d: Document, id: u32, text: str) {
     let k = d.kind(id)
     if k == .Text || k == .Comment || k == .Pi {

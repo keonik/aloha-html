@@ -1,4 +1,3 @@
-/// Running a compiled selector against a document.
 namespace fibrin
 
 @derive(Copy)
@@ -7,23 +6,16 @@ priv struct TypePosition {
     priv back: u32
 }
 
-/// Per-run state: names resolved to this document's atoms, filters and position caches.
 pub struct Query {
-    /// The atom of each selector string (0: the document never uses that name).
     priv atoms: Vec<u32> = []
-    /// For each complex: bits the subject node must have, and bits some ancestor must have.
     priv own: Vec<u64> = []
     priv above: Vec<u64> = []
     priv need: Vec<u64> = []
-    /// 1-based position of a node among its element siblings; 0 = not computed.
     priv position: Vec<u32> = []
     priv by_type: Vec<TypePosition> = []
     priv type_counts: Vec<u32> = []
-    /// Element-child count per parent; 0 = not computed.
     priv children: Vec<u32> = []
     priv scope: u32 = 0
-    /// What a long walk over previous siblings found, by compound and element, so that the next
-    /// element along does not walk it again.
     priv earlier: std.Map<u64, Found> = Map.new()
     priv last_start: std.Map<u64, u32> = Map.new()
     priv work: u64 = 0
@@ -34,7 +26,6 @@ pub struct Query {
 
 priv const STEPS_PER_NODE: u64 = 64
 
-/// Walks no longer than this are not worth remembering.
 priv const SHORT_WALK: u64 = 8
 
 priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
@@ -106,7 +97,6 @@ priv fn qy_next(mut q: Query, d: Document, n: u32) -> u32 {
     p
 }
 
-/// Position of `n` among its element siblings, from 1.
 priv fn qy_index_of(mut q: Query, d: Document, n: u32) -> u32 {
     if q.position.len() == 0 { q.position = Vec.filled(d.nodes.len(), 0) }
     let start = n
@@ -130,7 +120,6 @@ priv fn qy_index_of(mut q: Query, d: Document, n: u32) -> u32 {
     count
 }
 
-/// Position of `n` counting from the last element sibling, from 1.
 priv fn qy_index_from_end(mut q: Query, d: Document, n: u32) -> u32 {
     let parent = d.parent(n)
     if parent == 0 { return 1 }
@@ -182,7 +171,6 @@ priv fn qy_type_position(mut q: Query, d: Document, n: u32) -> TypePosition {
     q.by_type[n.to_u64()]
 }
 
-/// Is `position` = a*k + b for some k >= 0?
 priv fn nth_matches(a: i64, b: i64, position: u32) -> bool {
     let p = position.to_i64()
     if a == 0 { return p == b }
@@ -211,7 +199,6 @@ priv fn holds(v: [u8], want: [u8], ci: bool) -> bool {
     false
 }
 
-/// The attribute operators, on the value `v` against `want`.
 priv fn attr_matches(v: [u8], want: [u8], op: u8, ci: bool) -> bool {
     let n = v.len
     let m = want.len
@@ -222,7 +209,6 @@ priv fn attr_matches(v: [u8], want: [u8], op: u8, ci: bool) -> bool {
         '*' => m != 0 && n >= m && holds(v, want, ci),
         '|' => bytes_equal(v, want, ci) || (n > m && v[m] == '-' && bytes_equal(v[0..m], want, ci)),
         _ => {
-            // `~=`: one of the whitespace-separated words
             let i: u64 = 0
             while i < n {
                 while i < n && is_ws(v[i]) {
@@ -245,7 +231,6 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
     match s.kind {
         .Universal => true,
         .Type => {
-            // HTML names compare case-insensitively, foreign names exactly
             let atom = if x.ns == .Html { q.atoms[s.folded.to_u64()] } else { q.atoms[s.name.to_u64()] }
             atom != 0 && x.name == atom
         }
@@ -313,20 +298,14 @@ priv fn Selector.compound_matches(sel: Selector, d: Document, mut q: Query, i: u
     true
 }
 
-/// How a match ended, so that a failure is only retried where retrying can change it. Without
-/// this a chain of descendant combinators tries every subset of the ancestors.
 @derive(Copy, Eq)
 priv enum Found {
     Yes
-    /// Another sibling or ancestor in place of this one might do.
     Here
-    /// Only a different element further down and to the right might do.
     Deeper
-    /// Nothing will: the ancestors ran out.
     Never
 }
 
-/// Match compounds `[from, i]` ending at `n`.
 priv fn Selector.match_from(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32) -> Found {
     if !sel.compound_matches(d, mut q, i, n) { return .Here }
     let comb = sel.compounds[i].comb
@@ -374,7 +353,6 @@ priv fn Selector.match_settled(sel: Selector, d: Document, mut q: Query, from: u
     r
 }
 
-/// `match_from` across `~`: the nearest previous sibling of `n` that settles it.
 priv fn Selector.match_earlier(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32) -> Found {
     let walked: Vec<u32> = []
     let steps: u64 = 0
@@ -491,10 +469,8 @@ priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, above: u6
     false
 }
 
-/// Visit the element descendants of `scope` in tree order, collecting matches.
 priv fn Selector.walk(sel: Selector, d: Document, scope: u32, first_only: bool, mut out: Vec<u32>) {
     let q = sel.prepare(d, scope)
-    // bits of every ancestor of the node being visited
     let chain: u64 = 0
     let up = scope
     while up != 0 {
@@ -533,21 +509,18 @@ priv fn Selector.walk(sel: Selector, d: Document, scope: u32, first_only: bool, 
     }
 }
 
-/// Does element `id` match the selector (`Element.matches`)?
 pub fn Selector.matches(sel: Selector, d: Document, id: u32) -> bool {
     if d.kind(id) != .Element { return false }
     let q = sel.prepare(d, id)
     sel.any_of(d, mut q, sel.from, sel.to, id)
 }
 
-/// All matching descendants of `scope`, in tree order (`querySelectorAll`).
 pub fn Selector.select_all(sel: Selector, d: Document, scope: u32) -> Vec<u32> {
     let out: Vec<u32> = []
     sel.walk(d, scope, false, mut out)
     out
 }
 
-/// The first matching descendant of `scope` (`querySelector`).
 pub fn Selector.select_first(sel: Selector, d: Document, scope: u32) -> Option<u32> {
     let out: Vec<u32> = []
     sel.walk(d, scope, true, mut out)

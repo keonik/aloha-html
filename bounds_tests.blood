@@ -101,6 +101,26 @@ test "the cap bounds what reconstruction rebuilds, and 0 follows the standard" {
     assert(exact.node_count() - capped.node_count() == 8)
 }
 
+test "markers cannot grow the formatting list past its ceiling" {
+    let input = repeated("", "<object>", 2000)
+    input.push_str("<b>")
+    for (cap, kept) in [(32u64, MAX_LIST), (0, 2001)] {
+        let p = Parser.with_options(Options { max_formatting: cap })
+        p.feed(input.view_of())
+        assert(p.t.b.afe.len() == kept)
+    }
+}
+
+test "rebuilt and implied elements obey the depth cap" {
+    let opts = Options { max_depth: 5 }
+    let rebuilt = parse_with(b"<p><b><i><u></p><div><div><div>x", opts)
+    assert(found(rebuilt, "div b"))
+    assert(!found(rebuilt, "* > * > * > * > * > *"))
+    let implied = parse_with(b"<div><div><table><td>x", opts)
+    assert(found(implied, "td"))
+    assert(!found(implied, "* > * > * > * > * > *"))
+}
+
 priv fn found(d: Document, css: str) -> bool {
     try {
         d.query_selector(css)?.is_some()
