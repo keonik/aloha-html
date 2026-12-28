@@ -15,3 +15,14 @@ test "a literal ampersand leaves an attribute value in the source" {
     let plain = parse(b"<a href=\"?a=1&b=2&c\" id=x&y>1 & 2</a>")
     assert(plain.st.aux.len() == 0)
 }
+
+test "unquoted values end where the standard says, at any length" {
+    let pad = ""
+    for _ in 0..40 {
+        let d = parse_str("<a b=$pad\u{1}\"'<=`/\u{E9} c=$pad/>")
+        let a = d.last_child(d.last_child(d.document_element()))
+        assert(d.attribute(a, "b") == .Some("$pad\u{1}\"'<=`/\u{E9}"))
+        assert(d.attribute(a, "c") == .Some("$pad/"))
+        pad.push("x")
+    }
+}
