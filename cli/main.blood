@@ -39,6 +39,11 @@ priv fn input(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { 
     data.into_vec()
 }
 
+priv fn load(path: str) -> fibrin.Document needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let bytes = input(path)?
+    fibrin.parse(bytes.view_of())
+}
+
 priv fn skipped(d: fibrin.Document, id: u32) -> bool {
     d.is_named(id, "script") || d.is_named(id, "style") || d.is_named(id, "template")
 }
@@ -99,12 +104,11 @@ priv fn keeps_space(d: fibrin.Document, id: u32) -> bool {
 priv fn pretty(d: fibrin.Document, id: u32, depth: u64, mut out: Vec<u8>) {
     let kind = d.kind(id)
     if kind == .Text {
-        let text = std.text.from_utf8_lossy(d.data(id))
-        let trimmed = text.trim()
-        if trimmed.is_empty() { return }
+        if std.bytes.trim_ascii(d.data(id)).len == 0 { return }
         pad(mut out, depth)
-        let whole = d.outer_html(id)
-        out.push_str(whole.trim())
+        let whole: Vec<u8> = []
+        d.outer_html_into(id, mut whole)
+        out.push_bytes(std.bytes.trim_ascii(whole.view_of()))
         out.push('\n')
         return
     }
@@ -123,9 +127,16 @@ priv fn pretty(d: fibrin.Document, id: u32, depth: u64, mut out: Vec<u8>) {
     out.push('<')
     out.push_str(name)
     for i in 0..d.attribute_count(id) {
-        let value = std.text.from_utf8_lossy(d.attribute_value(id, i))
-        out.push_str(" ${d.attribute_name(id, i)}=\"")
-        out.push_str(value.replace("&", "&amp;").replace("\"", "&quot;"))
+        out.push(' ')
+        out.push_str(d.attribute_name(id, i))
+        out.push_str("=\"")
+        for c in d.attribute_value(id, i) {
+            match c {
+                '&' => out.push_str("&amp;"),
+                '"' => out.push_str("&quot;"),
+                _ => out.push(c),
+            }
+        }
         out.push('"')
     }
     out.push_str(">\n")
@@ -156,8 +167,7 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     }
     let file_at: u64 = if has_css { 2 } else { 1 }
     let path = if args.len() > file_at { args[file_at].clone() } else { "-" }
-    let bytes = input(path)?
-    let d = fibrin.parse(bytes.view_of())
+    let d = load(path)?
     let out: Vec<u8> = []
     let status: u8 = 0
     if has_css {
@@ -179,7 +189,7 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     } else if cmd == "text" {
         readable(d, d.root(), mut out)
     } else if cmd == "html" {
-        out.push_str(d.to_html())
+        d.outer_html_into(d.root(), mut out)
         out.push('\n')
     } else {
         let c = d.first_child(d.root())
