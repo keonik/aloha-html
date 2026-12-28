@@ -3,6 +3,7 @@
 The claims are those listed as "not to make" after the run of 4,000 Common Crawl pages
 (`bench/cc/RESULTS.md`, Fibrin 0.2.1, 27 December 2026). Evidence and commands: `bench/claims/`.
 Numbers not in `bench/cc/RESULTS.md` are unchecked until I Bench has checked them.
+Timed figures were taken on the M4 Max under the shared run lock, at 1-minute load 4.3 to 7.8.
 
 ## Verdicts
 
@@ -10,10 +11,10 @@ Numbers not in `bench/cc/RESULTS.md` are unchecked until I Bench has checked the
 |---|---|---|---|
 | "Parses the web correctly" | Leave unclaimed. Claim the measurement: on 5,000 random pages, no disagreement traced to a Fibrin fault | Every differing page shrunk and judged against the standard; html5ever or parse5 is behind it in each | A proof no sample gives. A fault all three share would not show |
 | "Identical trees to html5ever and parse5" | Leave unclaimed; they lag the standard. With `processing_instructions: false`, "the same tree as html5ever on 3,999 of 4,000 pages" is measurable | 3,999/4,000 and 1,000/1,000 (html5ever), 3,979/4,000 and 995/1,000 (parse5) | html5ever and parse5 adopting processing instructions and customizable `<select>` |
-| "Fastest queries" | PENDING | PENDING | PENDING |
-| "Starts fastest" | Leave unclaimed for a whole process. A first parse inside a running process is claimable | PENDING | Less start-up work in the Blood runtime |
+| "Fastest queries" | Leave unclaimed: scraper is still quicker at tables. Claimable for selectors: ahead of scraper in all three rounds, by 1% to 7% | Parsed document: tables 29.9 ms to scraper's 27.1, selectors 128.0 to 135.2, links 48.4 to 51.3 | Tables: cheaper tree walking. With the parse included Fibrin is already first by over 2x |
+| "Starts fastest" | Leave unclaimed: level with lexbor for a whole process. A first parse inside a running process is claimable | Start to exit 1.52 ms each; first parse 119 µs to lexbor's 266 | Less start-up work in the Blood runtime, which an empty program pays too |
 | "Uses far less memory" | Fixable on large pages only | 1.05x less than lexbor under 16 KB, 1.45x over 1 MB | A smaller node record; about 1.9x is the ceiling at today's slopes without it |
-| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB | Publish the table by size. PENDING |
+| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB; 762 to 1,872 on three other page sets, 2.4x to 2.7x lexbor on each | Publish the table by size, and give the ratio to lexbor rather than one speed |
 | "A random sample of the web" | Measure better: say "of one Common Crawl crawl's captures" | The sample is already random and reproducible; intervals below | A traffic- or domain-weighted population, which Common Crawl's index does not give |
 | x86, Linux, scripting, threads | Correct: claimable for Linux x86-64 and arm64. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
 
@@ -41,8 +42,7 @@ Random markup (`fuzzdiff.py`, 45,000 documents, without `<?` and `<select>`) fou
 disagreement with both: `<template><table><form>` keeps the `form` in Fibrin. The standard ignores
 it only when the parser is *not* parsing template contents, so Fibrin is right and both lag.
 
-Conformance suites are I Bench's (branch `keonik/fibrin-v021-evidence`, `compat/`), one runner for
-all engines, on 0.2.1:
+Conformance suites are I Bench's (`compat/`, merged in #12), one runner for all engines, on 0.2.1:
 
 | suite | cases | Fibrin | parse5 8.1.1 | html5ever 0.40.1 | lexbor 3.0.0 |
 |---|--:|--:|--:|--:|--:|
@@ -57,11 +57,40 @@ neither run has explained.
 
 ## Queries
 
-PENDING
+Corpus milliseconds on already parsed documents, 4,000 pages, three rounds (`bench/claims/timed.md`).
+"Stack" is the branch this one sits on (#6, #8, #10); "this" adds the tag-name reject.
+
+| | 0.2.1 | stack | this | lexbor | scraper | this / scraper, per round |
+|---|--:|--:|--:|--:|--:|---|
+| links | 51.1 | 53.3 | 48.4 | 65.6 | 51.3 | 0.93 to 1.01 |
+| tables | 32.5 | 33.7 | 29.9 | 45.9 | 27.1 | 1.09 to 1.15 |
+| selectors | 145.4 | 151.7 | 128.0 | 218.2 | 135.2 | 0.93 to 0.99 |
+
+All builds return the same counts and bytes on every page.
+
+The profile: time goes to walking the tree and to the per-node match test, not to setup or
+allocation. Two changes to the walk in `match.blood`: a compound that names a tag rejects other
+elements by comparing two numbers, and the node is loaded once. Against the stack that is 2% to 8%
+less on links, 8% to 11% on tables and 12% to 15% on selectors.
+
+Tried and dropped: skipping a copy in `text_content` for a single text child (no change). Not tried:
+walking the node array in order instead of following links, which needs a "nodes are in tree order"
+flag that every tree change keeps. It is the lever left for tables. The bloom check during ancestor
+climbs and a faster `*=` are in the stack.
 
 ## Start
 
-PENDING
+One new process per page, 200 pages, three rounds, median milliseconds from start to exit:
+
+| Fibrin | lexbor | html5ever | scraper | empty Blood program | empty C program |
+|--:|--:|--:|--:|--:|--:|
+| 1.52 | 1.52 | 2.21 | 2.17 | 1.26 | 1.05 |
+
+The first run had Fibrin 0.25 ms behind lexbor (1.93 to 1.68); here they are level, with 0.2.1 at
+1.54. An empty Blood program already costs 0.21 ms more than an empty C one, so what is left to win
+is in the Blood runtime, not in Fibrin. Link-time optimisation and size optimisation each moved the
+start by under 0.05 ms. Per-document setup is not the problem: Fibrin's first parse in a process is
+the quickest of the four.
 
 ## Memory
 
@@ -81,7 +110,27 @@ smaller node record is the lever left; it was not tried.
 
 ## Throughput
 
-PENDING
+The first run by page size (`bench/claims/buckets.md`), MB/s:
+
+| page size | Fibrin | lexbor | Fibrin / lexbor |
+|---|--:|--:|--:|
+| under 16 KB | 655 | 324 | 2.0x |
+| 64 to 128 KB | 1,107 | 539 | 2.1x |
+| 256 to 512 KB | 1,572 | 528 | 3.0x |
+| 1 MB and up | 2,693 | 1,118 | 2.4x |
+
+Other page sets, this branch, three rounds:
+
+| pages | Fibrin | lexbor | html5ever | scraper |
+|---|--:|--:|--:|--:|
+| 1,000 from a second crawl (CC-MAIN-2026-47) | 1,872 | 782 | 229 | 246 |
+| the 22 pages of `bench/fetch.sh` | 899 | 327 | 111 | 124 |
+| the WHATWG standard, one 16 MB page | 762 | 315 | 100 | 116 |
+
+"1.5 GB/s" belongs to one corpus and one build. "Over twice lexbor's parse throughput" held on every
+set here and on every size bucket but one (1.99x at 16 to 32 KB, in the first run). These figures are
+of this branch, whose parser is faster than 0.2.1 (423 ms to 470 over the 4,000 pages), so do not
+quote them for 0.2.1.
 
 ## A representative sample
 
@@ -103,7 +152,7 @@ scraper. The ratio to lexbor is wide (2.19x to 2.62x) because it rests on a few 
 
 ## What runs where
 
-All at this branch; Linux x86-64 and arm64 also on every pull request (`platforms.yml`). "Suites" means unit tests, tree construction whole and byte by byte (1967/1973),
+Correctness at this branch; Linux x86-64 and arm64 also on every pull request (`platforms.yml`). "Suites" means unit tests, tree construction whole and byte by byte (1967/1973),
 tokenizer (7042/7042), encoding sniffing (82/82) and 20,000 chunking fuzz documents.
 
 | platform | correctness | speed |

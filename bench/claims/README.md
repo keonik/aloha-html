@@ -36,4 +36,5 @@ with a serial run:
 blood build tcheck.main -o /tmp/tcheck && /tmp/tcheck LIST      # add --tsan to the build for ThreadSanitizer
 ```
 
-Linux runs: `.github/workflows/platforms.yml`.
+Raw timed samples: `results/2026-12-28-timed.json.gz`, with its pauses and discarded units in
+`.events`; tables: `timed.md`. Linux runs: `.github/workflows/platforms.yml`.

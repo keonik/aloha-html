@@ -7,7 +7,7 @@ Binaries are taken from $BIN (~/.cache/fibrin-claims/bin): fibrin-021, fibrin-ba
 bench/cc's driver built from 0.2.1, from the branch this one is stacked on and from this one. Corpora are the Common Crawl sample and its second draw
 (bench/claims/README.md) and the pages bench/fetch.sh fetches ($PAGES). Waits its turn in
 ~/.cache/glazed-run.queue, then holds the shared lock under the rules bench/cc/run.py states; a
-disturbed unit is discarded and run again.
+disturbed unit is discarded and run again, the lock kept. A stopped run resumes from OUT.
 """
 import gzip, json, os, pathlib, random, sys, tempfile, time
 
@@ -90,10 +90,12 @@ def start(r, pages, scratch):
 def main():
     dest = pathlib.Path(sys.argv[1])
     todo = list(units())
-    done = {}
+    done = json.load(gzip.open(dest))["units"] if dest.exists() else {}
     gate = run["Gate"](dest.with_suffix(".events"))
     try:
         for n, (key, job) in enumerate(todo):
+            if key in done:
+                continue
             while True:
                 if not run["held"]():
                     while in_line() > 0:
@@ -113,7 +115,6 @@ def main():
                 if not why:
                     break
                 gate.note("discard", unit=key, why=why)
-                run["release"]()
             done[key] = {"started": began, "load": [load, os.getloadavg()[0]], "data": data}
             print(f"{n + 1}/{len(todo)} {key}", flush=True)
             with gzip.open(dest, "wt") as f:
