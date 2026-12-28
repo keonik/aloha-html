@@ -1,0 +1,41 @@
+namespace fibrin
+
+priv fn hits(html: str, css: str) -> str {
+    let d = parse_str(html)
+    try {
+        let out = ""
+        for n in d.query_selector_all(css)? {
+            out.push(d.attribute(n, "id") ?? "-")
+        }
+        out
+    } catch {
+        SelectorError { .. } => "error"
+    }
+}
+
+test "a comment in a selector is not whitespace" {
+    let html = "<p id=a class='x y'><b id=b class=y></b></p>"
+    assert hits(html, ".x/**/.y") == "a"
+    assert hits(html, "p/**/b") == "error"
+    assert hits(html, "p/**/ /**/b") == "b"
+    assert hits(html, "/**/p/**/>/**/b/* open") == "b"
+}
+
+test "an identifier needs more than a hyphen or a hyphen and a digit" {
+    let html = "<p id=a class='- -1 -- -a'>"
+    for bad in [".-", ".-1", "#-", "-", "[-]", "[class=-1]", ".-."] {
+        assert hits(html, bad) == "error"
+    }
+    for good in [".--", ".-a", ".\\-", ".-\\31", "[class~=--]"] {
+        assert hits(html, good) == "a"
+    }
+}
+
+test "newlines in selector strings and escapes" {
+    let html = "<p id=a title=xy>"
+    assert hits(html, "[title='x\ny']") == "error"
+    assert hits(html, "[title='x\\\ny']") == "a"
+    assert hits(html, "[title='x\\\r\ny']") == "a"
+    assert hits(html, "[title='x\\79\r\n']") == "a"
+    assert hits(html, "[title=x\\\ny]") == "error"
+}
