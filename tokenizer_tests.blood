@@ -1,0 +1,17 @@
+namespace fibrin
+
+test "references that decode to nothing stay linear" {
+    for unit in ["& ", "&x ", "a&b=c;"] {
+        for head in ["<p>", "<title>", "<a b=\"", "<a b="] {
+            let input = repeated(head, unit, 600000)
+            assert(parses_quickly(input.view_of()) >= 4)
+        }
+    }
+}
+
+test "a literal ampersand leaves an attribute value in the source" {
+    let d = parse(b"<a href=\"?a=1&b=2&c\" id=x&y title=\"&&amp;&lt&gt;&quot;&quot&nope;\">&&amp;&lt;&gt&quot;&am</a>")
+    assert(d.to_html() == "<html><head></head><body><a href=\"?a=1&amp;b=2&amp;c\" id=\"x&amp;y\" title=\"&amp;&amp;&lt;&gt;&quot;&quot;&amp;nope;\">&amp;&amp;&lt;&gt;\"&amp;am</a></body></html>")
+    let plain = parse(b"<a href=\"?a=1&b=2&c\" id=x&y>1 & 2</a>")
+    assert(plain.st.aux.len() == 0)
+}
