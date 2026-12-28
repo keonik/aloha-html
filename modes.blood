@@ -172,6 +172,7 @@ priv fn tb_in_head(mut t: Tree, k: Kind) -> bool {
                 }
                 N_NOSCRIPT => {
                     if t.b.scripting {
+                        t.d.raw_noscript = true
                         tb_raw_element(mut t, .Rawtext)
                     } else {
                         let _ = tb_insert_token(mut t)
@@ -567,7 +568,10 @@ priv fn tb_body_start(mut t: Tree) -> bool {
             tb_raw_element(mut t, .Rawtext)
         }
         N_NOEMBED => tb_raw_element(mut t, .Rawtext),
-        N_NOSCRIPT if t.b.scripting => tb_raw_element(mut t, .Rawtext),
+        N_NOSCRIPT if t.b.scripting => {
+            t.d.raw_noscript = true
+            tb_raw_element(mut t, .Rawtext)
+        }
         N_SELECT => {
             if t.b.context != 0 && tb_is(t, t.b.context, N_SELECT) { return false }
             if tb_has_in(t, N_SELECT, .Default) {

@@ -28,6 +28,40 @@ test "text that reopens formatting leaves foreign content" {
     assert html == "<i><nobr>2</nobr><nobr></nobr></i><nobr>3<!--[CDATA[z]]--></nobr>"
 }
 
+priv fn first(d: Document, css: str) -> u32 {
+    let found = d.query_selector(css) catch { SelectorError { .. } => .None }
+    found ?? 0
+}
+
+test "every kind of node serializes on its own as it does in its parent" {
+    let d = parse_str("<!DOCTYPE html><?foo bar?><!--c--><style>a>b</style><p>a>b")
+    let html = ""
+    let n = d.first_child(d.root())
+    while n != 0 {
+        html.push(d.outer_html(n))
+        n = d.next_sibling(n)
+    }
+    assert html == d.to_html()
+    assert html.starts_with("<!DOCTYPE html><?foo bar?><!--c--><html>")
+    assert d.outer_html(d.first_child(first(d, "style"))) == "a>b"
+    assert d.outer_html(d.first_child(first(d, "p"))) == "a&gt;b"
+}
+
+test "a void element has no inner markup" {
+    let d = parse_str("<br>")
+    let br = first(d, "br")
+    let text = d.create_text("x")
+    assert d.append_child(br, text)
+    assert d.inner_html(br) == ""
+    assert d.outer_html(br) == "<br>"
+}
+
+test "noscript text parsed with scripting on is not escaped" {
+    let html = "<html><head><noscript><p>x</p></noscript></head><body><noscript><b>y</b></noscript></body></html>"
+    let d = parse_with(html, Options { scripting: true })
+    assert d.to_html() == html
+}
+
 test "character references" {
     assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
 }
