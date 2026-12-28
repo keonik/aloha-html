@@ -1,5 +1,5 @@
 .blood/
 *.o
-bench/corpus/
+/bench/corpus
 /fibrin
 tools/encdiff/target/

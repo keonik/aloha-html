@@ -506,7 +506,7 @@ priv fn run_encoding(name: str, bytes: [u8], verbose: bool, mut score: Score) ne
 }
 
 /// `decode LABEL FILE`: the file decoded from that encoding, for comparing with other decoders.
-/// `decode-chunked` feeds the streaming parser a few bytes at a time and prints the document.
+/// `decode-chunked` answers whether the streaming parser agrees when fed a few bytes at a time.
 priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let .Some(encoding) = fibrin.encoding_for_label(label) else { return 2 }
     let bytes = std.sys.Fs.read(path)?
@@ -581,15 +581,24 @@ pub fn main() -> u8 {
             if args.len() == 3 && (args[0] == "decode" || args[0] == "decode-chunked") {
                 return decode_command(args[0], args[1], args[2])?
             }
-            if args.len() < 2 {
-                std.sys.Stdio.eprintln("usage: conform tree|tokenizer|encoding DIR [-v] | fuzz N | decode LABEL FILE | decoders FILE")
+            let tree = args.len() > 1 && args[0] == "tree"
+            let encoding = args.len() > 1 && args[0] == "encoding"
+            let mode = Mode {}
+            let known = tree || encoding || (args.len() > 1 && args[0] == "tokenizer")
+            for i in 2..std.num.max(args.len(), 2) {
+                if args[i] == "-v" {
+                    mode.verbose = true
+                } else if tree && args[i] == "-c" {
+                    mode.chunk = 1
+                } else {
+                    known = false
+                }
+            }
+            if !known {
+                std.sys.Stdio.eprintln("usage: conform tree DIR [-v] [-c] | tokenizer|encoding DIR [-v] | fuzz N | decoders FILE | decode|decode-chunked LABEL FILE")
                 return 2
             }
-            let tree = args[0] == "tree"
-            let verbose = args.len() > 2 && args[2] == "-v"
-            let mode = Mode { verbose, chunk: if args.len() > 2 && args[2] == "-c" { 1u64 } else { 0u64 } }
             let score = Score {}
-            let encoding = args[0] == "encoding"
             let suffix = if tree || encoding { ".dat" } else { ".test" }
             let names: Vec<str> = []
             for entry in std.sys.Fs.list(args[1])? {
@@ -599,15 +608,15 @@ pub fn main() -> u8 {
             for name in names {
                 let bytes = std.sys.Fs.read(std.path.join(args[1], name))?
                 if encoding {
-                    run_encoding(name, bytes.view_of(), verbose, mut score)?
+                    run_encoding(name, bytes.view_of(), mode.verbose, mut score)?
                 } else if tree {
                     run_dat(name, bytes.view_of(), mode, mut score)?
                 } else {
-                    run_json(name, bytes.view_of(), verbose, mut score)?
+                    run_json(name, bytes.view_of(), mode.verbose, mut score)?
                 }
             }
             say("passed ${score.pass}/${score.run}, skipped ${score.skip}\n")?
-            0
+            if score.run != 0 && score.pass == score.run { 0 } else { 1 }
         } catch {
             e => {
                 std.sys.Stdio.eprintln("conform: failed")
