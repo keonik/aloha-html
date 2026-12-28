@@ -64,6 +64,8 @@ pub struct Document {
     priv quirks_mode: Quirks = .No
     priv has_selectedcontent: bool = false
     priv used: Encoding = .Utf8
+    /// How it was parsed, for `set_inner_html`. The hash seed has been used up and is 0.
+    priv options: Options = Options {}
     /// Aux-buffer text nodes that were given spare room, and where it ends.
     priv grown: std.SecureMap<u32, u64> = std.SecureMap.with_key(fresh_key(0))
 }

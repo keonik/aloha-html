@@ -39,6 +39,8 @@ pub struct Parser {
 /// Apply `opts` to a tree that has interned no names yet.
 priv fn tb_configure(mut t: Tree, opts: Options) {
     if opts.hash_seed != 0 { t.d.st.names = nm_new(opts.hash_seed) }
+    t.d.options = opts
+    t.d.options.hash_seed = 0
     t.b.scripting = opts.scripting
     t.b.max_depth = opts.max_depth
     t.b.max_formatting = opts.max_formatting
@@ -249,7 +251,9 @@ pub fn parse_fragment(html: str, context: str) -> Document {
 /// Replace the children of element `id` with the fragment parse of `html` (`innerHTML =`).
 pub fn Document.set_inner_html(mut d: Document, id: u32, html: str) {
     if d.kind(id) != .Element { return }
+    let opts = d.options
     let t = Tree { d: std.mem.replace(mut d, move Document.new()) }
+    tb_configure(mut t, opts)
     let bytes: [u8] = html
     let root = tb_fragment(mut t, id, bytes)
     let target = dm_contents_of(t.d, id)
