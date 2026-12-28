@@ -61,4 +61,6 @@ Blood 0.0.22 had package privacy only for free functions; methods and types were
 
 `set_inner_html` builds a new `Builder` with defaults. A document parsed with `scripting: true` or `max_formatting: 0` therefore gets the default for both when its content is replaced.
 
+Superseded 2026-12-28: since `fe830a3` the document keeps the options it was parsed with, and `set_inner_html` uses them. Only the hash seed is not kept, because it has been used up by then.
+
 See also [Lost inlining](problem-lost-inlining.md) and [Quadratic input](problem-quadratic-input.md).
