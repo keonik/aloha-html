@@ -71,7 +71,7 @@ priv fn tb_end(mut t: Tree) {
     tb_run(mut t)
     tb_process(mut t, .Eof)
     tb_apply_merged(mut t)
-    if t.d.has_selectedcontent { dm_fill_selectedcontent(mut t.d) }
+    if t.d.has_selectedcontent && t.b.context == 0 { dm_fill_selectedcontent(mut t.d) }
 }
 
 priv fn Parser.decide(mut p: Parser) {
