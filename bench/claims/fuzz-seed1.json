@@ -1,0 +1,22 @@
+{
+ "rounds": 20000,
+ "seed": 1,
+ "differing": 11,
+ "cases": {
+  "<template><table><form>": {
+   "fibrin": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <table>\n|           <form>\n|   <body>\n",
+   "html5ever": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <table>\n|   <body>\n",
+   "parse5": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <table>\n|   <body>\n"
+  },
+  "<template><tbody><form>": {
+   "fibrin": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tbody>\n|           <form>\n|   <body>\n",
+   "html5ever": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tbody>\n|   <body>\n",
+   "parse5": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tbody>\n|   <body>\n"
+  },
+  "<template><tr><form>": {
+   "fibrin": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tr>\n|           <form>\n|   <body>\n",
+   "html5ever": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tr>\n|   <body>\n",
+   "parse5": "| <html>\n|   <head>\n|     <template>\n|       content\n|         <tr>\n|   <body>\n"
+  }
+ }
+}

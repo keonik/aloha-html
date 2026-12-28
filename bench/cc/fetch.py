@@ -7,9 +7,10 @@ against its sha256. Without it, DATA_DIR/draw.jsonl (sample.py) is fetched and t
 A body is the HTTP payload exactly as Common Crawl stored it (it undoes transfer and content
 encodings), headers removed. Pages go to DATA_DIR/raw/NNNN.html.
 """
-import concurrent.futures, gzip, hashlib, json, pathlib, sys, time, urllib.request
+import concurrent.futures, gzip, hashlib, json, os, pathlib, sys, time, urllib.request
 
 here = pathlib.Path(__file__).resolve().parent
+lists = pathlib.Path(os.environ.get("LISTS", here))
 BASE = "https://data.commoncrawl.org/"
 
 
@@ -41,7 +42,7 @@ def record(row):
 def main():
     data = pathlib.Path(sys.argv[1])
     (data / "raw").mkdir(parents=True, exist_ok=True)
-    manifest = here / "manifest.jsonl"
+    manifest = lists / "manifest.jsonl"
     rebuild = manifest.exists()
     if rebuild:
         rows = [json.loads(s) for s in manifest.read_text().splitlines()]
