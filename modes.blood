@@ -1,4 +1,3 @@
-/// One function per insertion mode. Each answers `true` when the token must be reprocessed.
 namespace fibrin
 
 @inline(always)
@@ -68,7 +67,6 @@ priv fn tb_step(mut t: Tree, mode: Mode, k: Kind) -> bool {
     }
 }
 
-/// Drop leading whitespace from a text token; `false` if nothing else is left.
 priv fn tb_skip_ws_token(mut t: Tree) -> bool {
     let _ = tb_take_ws(mut t)
     t.tok.data.len != 0
@@ -307,10 +305,8 @@ priv fn tb_after_head(mut t: Tree, k: Kind) -> bool {
     true
 }
 
-/// Add the token's attributes that `n` does not already have.
 priv fn tb_merge_attrs(mut t: Tree, n: u32) {
     let high = n.to_u64() << 32
-    // name 0 is never an attribute, so it marks "the element's own names are in the set"
     if !t.b.merged_names.contains(high) {
         t.b.merged_names.insert(high, true)
         let x = dm_node(t.d, n)
@@ -329,7 +325,6 @@ priv fn tb_merge_attrs(mut t: Tree, n: u32) {
     }
 }
 
-/// Move each merged-into element's attributes to one fresh run, once.
 priv fn tb_apply_merged(mut t: Tree) {
     let n: u32 = 0
     loop {
@@ -346,7 +341,6 @@ priv fn tb_apply_merged(mut t: Tree) {
     }
 }
 
-/// The smallest merged-into id above `after`, or 0. There are only ever `<html>` and `<body>`.
 priv fn next_target(merged: [(u32, Attr)], after: u32) -> u32 {
     let best: u32 = 0
     for k in 0..merged.len {
@@ -356,7 +350,6 @@ priv fn next_target(merged: [(u32, Attr)], after: u32) -> u32 {
     best
 }
 
-/// Close any open element up to and including an `li`/`dd`/`dt` ancestor, per the list rules.
 priv fn tb_close_item(mut t: Tree, first: u32, second: u32) {
     t.b.frameset_ok = false
     let i = t.b.open.len()
@@ -715,8 +708,6 @@ priv fn tb_text_mode(mut t: Tree, k: Kind) -> bool {
     }
 }
 
-// ---- tables ----
-
 priv fn tb_clear_to(mut t: Tree, a: u32, b: u32, c: u32) {
     loop {
         let n = tb_current(t)
@@ -736,7 +727,6 @@ priv fn tb_table_context(t: Tree) -> bool {
     x.ns == .Html && (x.name == N_TABLE || x.name == N_TBODY || x.name == N_TEMPLATE || x.name == N_TFOOT || x.name == N_THEAD || x.name == N_TR)
 }
 
-/// The "anything else" entry of the in-table mode.
 priv fn tb_foster_body(mut t: Tree, k: Kind) -> bool {
     t.b.foster = true
     let again = tb_in_body(mut t, k)
@@ -934,7 +924,6 @@ priv fn tb_in_column_group(mut t: Tree, k: Kind) -> bool {
         _ => {}
     }
     if !tb_current_is(t, N_COLGROUP) {
-        // only the offending character is dropped, not the whitespace after it
         if k == .Text {
             let s = dm_str_view(t.d, t.tok.data)
             let i: u64 = 0
@@ -1133,8 +1122,6 @@ priv fn tb_in_template(mut t: Tree, k: Kind) -> bool {
     }
 }
 
-// ---- after body, framesets ----
-
 priv fn tb_ws_to_body(mut t: Tree) {
     let ws = tb_take_ws(mut t)
     if ws.len == 0 { return }
@@ -1167,7 +1154,6 @@ priv fn tb_after_body(mut t: Tree, k: Kind) -> bool {
     true
 }
 
-/// Framesets keep only the whitespace of a text run.
 priv fn tb_whitespace_only(mut t: Tree, through_body: bool) {
     let s = t.tok.data
     let i: u32 = 0
@@ -1259,7 +1245,6 @@ priv fn tb_after_after_frameset(mut t: Tree, k: Kind) -> bool {
     false
 }
 
-/// The first encoding a `<meta>` element declares, by `charset` or as a content-type pragma.
 priv fn tb_note_charset(mut t: Tree) {
     let at = t.tok.attr_at.to_u64()
     let charset = NEED

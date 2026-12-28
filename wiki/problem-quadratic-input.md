@@ -26,6 +26,12 @@ A page's author controls how deep, how wide and how repetitive it is. Any walk o
 
 The first row departs from the standard; `README.md`, "Hostile input", has the limits and how to turn them off. The two of 2026-12-27 are in `CHANGELOG.md` under 0.2.1, the ones of 2026-12-28 under Unreleased.
 
+Added 2026-12-28, about the code at `keonik/fibrin@7a9898d`:
+
+- **The rebuilding budget.** `bounds_tests.blood` parses 8,000 unclosed `<i>` tags and then 40,000 paragraphs. Without the budget each paragraph reopens every tag, which makes 320 million nodes.
+- **Repeated `<body>` and `<html>`.** `tb_apply_merged` goes through every collected attribute once per element that received any. That stays linear because only `<html>` and `<body>` ever receive them.
+- **Very wide tags.** `tk_duplicate` compares a new attribute with the earlier ones, and switches to a set at 32 attributes.
+
 ## Still open
 
 **Superseded 2026-12-28:** `57054fa` and `caf2ac5` fixed both selectors in this table. What was still open that day is listed after it.

@@ -1,5 +1,4 @@
 #!/bin/sh
-# Builds every engine under $RIVALS (default /tmp/bh-rivals). Nothing is installed outside it.
 set -eu
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/bench/engines"
@@ -27,8 +26,6 @@ clang -O3 -flto -I "$R/lexbor-src/source" "$R/c/lexbor.c" "$R/lexbor-build/lible
 cp "$here/node/package.json" "$here/node/bench.mjs" "$R/gen/selectors.mjs" "$R/node/"
 (cd "$R/node" && npm install --silent --cache "$R/npm" --ignore-scripts)
 
-# A second Fibrin build with PGO, trained on 8 corpus pages (not the largest ones)
-# and reported as its own row.
 rm -rf "$R/pgo" && mkdir -p "$R/pgo"
 (cd "$repo" && blood build mbench.main --pgo generate="$R/pgo" -o "$R/bin/fibrin-train")
 for page in wiki-rust pydocs hn lobsters github-repo mdn arxiv bbc; do
@@ -39,8 +36,6 @@ xcrun llvm-profdata merge -o "$R/pgo/merged.profdata" "$R"/pgo/*.profraw
 (cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/fibrin-pgo")
 rm "$R/bin/fibrin-train"
 
-# Fibrin with its own SIMD scanner swapped for a byte loop: a rough guide to CPUs where it helps
-# less. The standard library and the compiler still vectorize what they like.
 rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/fibrin"
 cp "$repo"/*.blood "$R/scalar/"
 cp "$repo/bench/engines/fibrin"/*.blood "$R/scalar/bench/engines/fibrin/"

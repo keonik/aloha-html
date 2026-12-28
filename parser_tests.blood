@@ -330,10 +330,17 @@ test "the smallest depth caps keep the root element" {
 test "a page as dense as the corpus gets fits the reservation" {
     let html: Vec<u8> = []
     for _ in 0..50000 {
-        // 3 nodes in 54 bytes, 18 each
         html.push_str("<p class=abcdefghijklmnop>some text and more</p>    \n")
     }
     let d = parse(html.view_of())
-    // the two nodes of an empty document are there before the reservation
     assert d.nodes.cap() == html.len() / 16 + 10
+}
+
+test "raw text elements of HTML hold markup in foreign content" {
+    let html = "<svg><style><g></g></style><script><g></g></script></svg>"
+    assert body_of(html) == html
+}
+
+test "a column group drops a stray character but keeps the space after it" {
+    assert body_of("<p><template><col>x y</template>") == "<p><template><col> </template></p>"
 }

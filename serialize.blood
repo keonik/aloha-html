@@ -1,7 +1,5 @@
-/// The HTML fragment serialization algorithm.
 namespace fibrin
 
-/// Append `s`, replacing the characters that need escaping in text or attribute values.
 priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {
     let n = s.len
     let done: u64 = 0
@@ -104,12 +102,10 @@ priv fn Document.push_leaf(d: Document, id: u32, mut out: Vec<u8>) {
     }
 }
 
-/// Serialize the descendants of `root` (not `root` itself) into `out`, without recursion.
 priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
     if d.serializes_void(dm_node(d, root)) { return }
     let scope = dm_contents_of(d, root)
     let n = d.first_child(scope)
-    // templates whose contents we are inside of
     let hosts: Vec<u32> = []
     while n != 0 {
         let x = dm_node(d, n)
@@ -128,7 +124,6 @@ priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
         } else {
             d.push_leaf(n, mut out)
         }
-        // advance, closing every element we finish
         loop {
             let next = d.next_sibling(n)
             if next != 0 {
@@ -153,20 +148,17 @@ priv fn Document.push_close_tag(d: Document, n: u32, mut out: Vec<u8>) {
     out.push('>')
 }
 
-/// The node whose children are `n`'s content: the contents fragment for a template.
 priv fn dm_contents_of(d: Document, n: u32) -> u32 {
     let t = d.template_contents(n)
     if t != 0 { t } else { n }
 }
 
-/// The serialized children of `id` (`innerHTML`).
 pub fn Document.inner_html(d: Document, id: u32) -> str {
     let out: Vec<u8> = []
     d.serialize_children(id, mut out)
     std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move out))
 }
 
-/// Append `id` itself and everything under it (`outerHTML`).
 pub fn Document.outer_html_into(d: Document, id: u32, mut out: Vec<u8>) {
     let x = dm_node(d, id)
     match x.kind {
@@ -187,7 +179,6 @@ pub fn Document.outer_html(d: Document, id: u32) -> str {
     std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move out))
 }
 
-/// The whole document, serialized.
 pub fn Document.to_html(d: Document) -> str {
     d.inner_html(DOC)
 }

@@ -1,4 +1,3 @@
-//! Same protocol as `bench/engines/fibrin/main.blood`. ENGINE is `html5ever` (parse, dump) or `scraper`.
 use std::hint::black_box;
 use std::io::Write;
 use std::time::Instant;
@@ -11,7 +10,6 @@ use scraper::{Html, HtmlTreeSink, Selector};
 
 include!("selectors.rs");
 
-/// Scripting off, as every other engine here is run.
 fn opts() -> ParseOpts {
     ParseOpts {
         tree_builder: TreeBuilderOpts { scripting_enabled: false, ..Default::default() },
@@ -23,7 +21,6 @@ fn rcdom(bytes: &[u8]) -> RcDom {
     parse_document(RcDom::default(), opts()).from_utf8().read_from(&mut &bytes[..]).unwrap()
 }
 
-/// `Html::parse_document` turns scripting on, so scraper's tree is built through its sink.
 fn scraped(bytes: &[u8]) -> Html {
     let sink = HtmlTreeSink::new(Html::new_document());
     parse_document(sink, opts()).from_utf8().read_from(&mut &bytes[..]).unwrap()

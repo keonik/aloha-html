@@ -29,12 +29,31 @@ blood build mbench.main -o /tmp/after     # on the new one
 
 `bench/bench.sh` fetches the pages, builds every engine, runs them and prints the tables. Know first:
 
-- **It is for macOS.** `bench/run.py` reads peak memory from `/usr/bin/time -l`, and `bench/engines/build.sh` calls `xcrun llvm-profdata`. It also needs `python3`, `npm` and `git`, besides the tools `bench.sh` lists.
+- **It is for macOS.** `bench/run.py` reads peak memory from `/usr/bin/time -l`, and `bench/engines/build.sh` calls `xcrun llvm-profdata`. It also needs `python3`, `npm` and `git`, besides the tools `bench.sh` lists. (`bench.sh` listed them in a comment until 2026-12-28; the list is now under "What the scripts need".)
 - **It waits for a quiet machine.** Each page starts only when the 5-minute load is 6 or less, with no time limit. The gate does not apply while a page is running.
-- **Leave `RIVALS` unset.** `build.sh` honours it, but `bench.sh` does not pass it on to `run.py`, which then looks in `/tmp/bh-rivals`. To use another folder, run the steps yourself and give `run.py` the folder as its second argument.
+- **Leave `RIVALS` unset.** Superseded 2026-12-28 by `29b196b`, which passes it on. `build.sh` honours it, but `bench.sh` does not pass it on to `run.py`, which then looks in `/tmp/bh-rivals`. To use another folder, run the steps yourself and give `run.py` the folder as its second argument.
 - **The pages are live.** `bench/fetch.sh` skips files it already has, so keep `bench/corpus/` between runs you want to compare. A fresh download is a different corpus. The pages are other people's and are not committed.
 - **It leaves out the other new parsers.** Those need `bench/blood-parsers/build.sh` and `bench/blood-parsers/run.py`.
 - **Selectors are defined once,** in `bench/engines/fibrin/main.blood`. `gen_selectors.py` copies them to the other engines at build time.
+
+## What the scripts need
+
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
+
+- **`bench/bench.sh`** takes about an hour. It needs macOS with the Xcode command line tools, and `blood`, `cargo`, `go`, `node`, `npm`, `cmake`, `git` and `python3`. `bench/engines/build.sh` puts everything it builds or installs under `$RIVALS`, by default `/tmp/bh-rivals`.
+- **`bench/blood-parsers/build.sh`** builds each of the newer parsers at the commit that was measured, all under `$OTHERS`, by default `/tmp/bh-others`. It needs `cargo`, `git` and `blood` at the version its `toolchain` line names. It deletes the `toolchain:` line from one parser's `package.blood`, because Blood lets only a workspace name one.
+- **The scalar row** builds Fibrin with `bench/scalar/scan.blood.in` in place of `scan.blood`. It is not part of the library, and it must define every function `scan.blood` does: `scan_bare` had to be added to both.
+
+## The engine drivers
+
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`. Every driver under `bench/engines/` follows the protocol of `bench/engines/fibrin/main.blood`: one line per iteration with the elapsed nanoseconds and, after a `query` run, a `check` line with the number of matches. `counts` prints the matches of each selector. `dump` prints the page as HTML instead.
+
+| Driver | Engines | Modes |
+| --- | --- | --- |
+| `c/lexbor.c` | lexbor | `parse`, `query`, `counts`, `dump` |
+| `go/main.go` | `golang.org/x/net/html`, with cascadia for selectors | `parse`, `query`, `counts` |
+| `node/bench.mjs` | first argument `parse5` or `cheerio` | `parse` and `dump` for parse5; `parse`, `query` and `counts` for cheerio |
+| `rust/src/main.rs` | first argument `html5ever` or `scraper` | `parse` and `dump` for html5ever; `parse`, `query` and `counts` for scraper |
 
 ## What a number belongs to
 

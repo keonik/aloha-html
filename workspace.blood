@@ -1,2 +1,1 @@
-/// fibrin is the library at the root; the rest are tools that stay out of installs.
 Workspace { toolchain: "0.0.23", members: [".", "cli", "conform", "bench/engines/fibrin", "bench/cc/engines/fibrin"] }

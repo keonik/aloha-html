@@ -35,6 +35,11 @@ Results on 2026-12-27 at `801c613` with Blood 0.0.23:
 
 After a change to a decoder, also run the `encoding_rs` comparison, which needs cargo (`bench/RESULTS.md`, "Decoders"). It was not run for this page.
 
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
+
+- Half of that comparison's random cases draw only from `LIKELY` in `tools/encdiff/src/main.rs`: escapes, lead bytes and the bytes that follow them. Uniform random bytes rarely reach those decoder states.
+- To compare one file with another decoder, `conform decode LABEL FILE` prints it decoded. `conform decode-chunked LABEL FILE` prints nothing: it exits 0 if the streaming parser, fed a few bytes at a time, builds the same document as a single parse, and 1 if not.
+
 ## For a change that should not alter behaviour
 
 Build the benchmark driver before and after, and compare its output on real pages:
@@ -54,6 +59,7 @@ Read from `conform/main.blood` at `801c613`:
 - **Parse errors.** The tree runner skips the `#errors` sections. Fibrin does not report parse errors.
 - **New fuzz documents on a repeat run.** The random seed is fixed at 7, so the same count always gives the same documents. A larger count adds new ones.
 - **Encoding sniffing under fuzz.** Every fuzz document starts with a UTF-8 byte order mark.
+- **Encoding sniffing in the tree suite.** Added 2026-12-28, read at `keonik/fibrin@7a9898d`: the test data is already text, so the runner feeds a byte order mark first and nothing is sniffed.
 - **Correct trees under fuzz.** It checks that chunked and one-shot parsing agree and that nothing traps. A mistake made both ways passes.
 - **Selectors.** No outside suite covers them. They have the unit tests, and the match counts compared with other engines in `bench/RESULTS.md`, "Same work".
 - **Speed.** See [Benchmarking](playbook-benchmarking.md), and [Quadratic input](problem-quadratic-input.md) for the time limits in `bounds_tests.blood`.

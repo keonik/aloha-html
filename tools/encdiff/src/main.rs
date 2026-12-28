@@ -1,5 +1,3 @@
-//! Writes decoder cases with what `encoding_rs` makes of them, for `conform decoders FILE`.
-//! Record: label length (u8), label, input length (u32 LE), input, output length (u32 LE), output.
 use std::io::Write;
 
 const LABELS: [&str; 40] = [
@@ -11,14 +9,12 @@ const LABELS: [&str; 40] = [
     "replacement", "utf-16be", "utf-16le", "x-user-defined",
 ];
 
-/// Escapes and lead bytes of the multi-byte encodings, to reach their states more often than chance.
 const LIKELY: &[u8] = b"\x1b$()BIJ@0123\x81\x8e\x8f\xa1\xfe\x30\x39 a\r\n";
 
 fn emit(out: &mut impl Write, label: &str, input: &[u8]) {
     let encoding = encoding_rs::Encoding::for_label_no_replacement(label.as_bytes())
         .unwrap_or(encoding_rs::REPLACEMENT);
     let (text, _) = encoding.decode_without_bom_handling(input);
-    // Fibrin's `decode` answers text as the parser reads it: CR and CRLF become LF.
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     out.write_all(&[label.len() as u8]).unwrap();
     out.write_all(label.as_bytes()).unwrap();
@@ -41,7 +37,6 @@ fn main() {
         for b in 0..=255u8 {
             emit(&mut out, label, &[b]);
         }
-        // Every two-byte sequence with a high first byte, one case per first byte.
         for lead in 0x80..=0xFFu8 {
             let mut input = Vec::new();
             for trail in 0..=255u8 {
@@ -49,7 +44,6 @@ fn main() {
             }
             emit(&mut out, label, &input);
         }
-        // Random bytes, half of them from the ranges that lead multi-byte sequences and escapes.
         for round in 0..200 {
             let input: Vec<u8> = (0..1 + random() % 300)
                 .map(|_| {
@@ -60,7 +54,6 @@ fn main() {
             emit(&mut out, label, &input);
         }
     }
-    // Four-byte gb18030, sampled across the whole range.
     for a in (0x81..=0xFEu8).step_by(3) {
         let mut input = Vec::new();
         for b in 0x30..=0x39u8 {
@@ -72,7 +65,6 @@ fn main() {
         }
         emit(&mut out, "gb18030", &input);
     }
-    // JIS X 0212 and every ISO-2022-JP pair.
     for a in 0xA1..=0xFEu8 {
         let mut jis0212 = Vec::new();
         for b in 0xA1..=0xFEu8 {

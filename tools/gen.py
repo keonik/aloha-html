@@ -117,7 +117,6 @@ for name, c in items:
     blob += name
     offs.append(len(blob))
     cps.append(c[0]); cps.append(c[1] if len(c) > 1 else 0)
-# first-byte index: items are sorted, so each first byte is one contiguous range
 first = []
 for c in range(128):
     first.append(sum(1 for n, _ in items if n[0] < c))

@@ -1,15 +1,11 @@
-/// The in-process benchmark driver behind `bench/run.py`. Every engine in `bench/` prints the
-/// same record: one line per iteration with the elapsed nanoseconds, then a check value.
 namespace mbench
 
-/// The selector workload, shared verbatim with the other engines.
 priv const SELECTORS: [str; 16] = [
     "a[href]", "div p", "ul > li", "h1, h2, h3", ".mw-body a", "#content", "table tr:nth-child(2n+1)",
     "p:first-child", "div:not(.a) > span", "a[href^='http']", "img[alt]", "li + li", "body div div div a",
     "section h2 ~ p", "[class*='nav']", "td:last-child",
 ]
 
-/// Parse and free, so the timing includes tearing the document down.
 @inline(never)
 priv fn parse_once(bytes: [u8]) -> u64 {
     fibrin.parse(bytes).node_count()

@@ -16,7 +16,6 @@ ROUNDS, TOOLCHAIN = 5, "0.0.23"
 SANDBOX = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (literal "/dev/null"))'
 OTHERS = ["parsec", "blood-html5", "blood-browser", "blood-web", "whatwg"]
 ENGINES = ["fibrin", "lexbor", "html5ever", *OTHERS]
-# Engines whose driver can print the parsed tree as HTML, for comparing with Fibrin's.
 DUMPERS = ["lexbor", *OTHERS]
 
 

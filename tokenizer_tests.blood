@@ -65,3 +65,37 @@ test "CDATA sections end at the first ]]>, fed whole or a byte at a time" {
     let d = parse(b"<svg><![CDATA[a]b]]c]>]]]>d")
     assert(d.text_content(d.root()) == "a]b]]c]>]d")
 }
+
+test "a > inside a quoted identifier still ends the doctype" {
+    for keyword in ["PUBLIC", "SYSTEM"] {
+        let d = parse_str("<!DOCTYPE html $keyword \"a>b\">c")
+        assert(d.text_content(d.root()) == "b\">c")
+    }
+}
+
+test "every named reference is found in the sorted table, and the ones that need no semicolon are at most 6 letters" {
+    let names: [u8] = ENTITY_NAMES
+    let bare: u64 = 0
+    for i in 0..ENTITY_OFFSETS.len() - 1 {
+        let name = names[ENTITY_OFFSETS[i].to_u64()..ENTITY_OFFSETS[i + 1].to_u64()]
+        assert(entity_find(name, 0, name.len) == i)
+        if name[name.len - 1] == ';' { continue }
+        bare += 1
+        assert(name.len <= 6)
+        let input: Vec<u8> = ['&']
+        input.push_bytes(name)
+        input.push(' ')
+        let r = char_ref(input.view_of(), 0, true, false)
+        assert(r.used == name.len + 1 && r.first == ENTITY_CODEPOINTS[i * 2])
+    }
+    assert(bare > 0)
+}
+
+test "the four common references read nothing past the end of the input" {
+    for (name, want) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\"")] {
+        for tail in ["", "x", "xx", "xxxxxxxx"] {
+            let d = parse_str("$name$tail")
+            assert(d.text_content(d.root()) == "$want$tail")
+        }
+    }
+}

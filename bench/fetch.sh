@@ -1,5 +1,4 @@
 #!/bin/sh
-# Fetches the benchmark corpus into bench/corpus (not committed: other people's pages).
 set -eu
 dir="$(dirname "$0")/corpus"
 mkdir -p "$dir"

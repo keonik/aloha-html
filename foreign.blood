@@ -1,4 +1,3 @@
-/// Foreign content (SVG and MathML) and the doctype's effect on quirks mode.
 namespace fibrin
 
 priv fn svg_tag_name(name: u32) -> u32 {
@@ -117,7 +116,6 @@ priv fn attr_namespace(name: u32) -> u8 {
     }
 }
 
-/// Fix the case and namespaces of the current tag's attributes.
 priv fn tb_adjust_attrs(mut t: Tree, ns: Ns) {
     let at = t.tok.attr_at.to_u64()
     for k in at..at + t.tok.attr_len.to_u64() {
@@ -131,7 +129,6 @@ priv fn tb_adjust_attrs(mut t: Tree, ns: Ns) {
     }
 }
 
-/// `<svg>` or `<math>` met in HTML content.
 priv fn tb_enter_foreign(mut t: Tree, ns: Ns) {
     tb_reconstruct(mut t)
     tb_adjust_attrs(mut t, ns)
@@ -151,7 +148,6 @@ priv fn tb_breaks_out(t: Tree) -> bool {
     false
 }
 
-/// Leave foreign content and reprocess the token by the HTML rules.
 priv fn tb_break_out(mut t: Tree, k: Kind) -> bool {
     loop {
         let n = tb_current(t)
@@ -181,7 +177,6 @@ priv fn tb_foreign(mut t: Tree, k: Kind) -> bool {
             if ns == .Svg { t.tok.name = svg_tag_name(t.tok.name) }
             tb_adjust_attrs(mut t, ns)
             let _ = tb_insert_as(mut t, t.tok.name, ns)
-            // the tokenizer must not switch content model for foreign elements
             t.tok.state = .Data
             if t.tok.self_closing { let _ = tb_pop(mut t) }
         }
