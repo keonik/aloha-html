@@ -90,7 +90,10 @@ pub struct Source {
     priv text: str
     priv at: u64 = 0
     priv depth: u64 = 0
+    priv chain: u64 = 0
 }
+
+priv const MAX_CHAIN: u64 = 256
 
 priv fn sx_peek(s: Source) -> u8 {
     if s.at < s.text.len() { s.text.byte(s.at) } else { 0 }
@@ -400,6 +403,7 @@ priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fa
 
 priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex fails { SelectorError } {
     let parts: Vec<Compound> = []
+    let outer = s.chain
     let _ = sx_space(mut s)
     let comb: Comb = .Start
     if relative {
@@ -407,6 +411,8 @@ priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex 
         let _ = sx_space(mut s)
     }
     loop {
+        s.chain += 1
+        if s.chain > MAX_CHAIN { fail SelectorError { at: s.at } }
         parts.push(sx_compound(mut s, mut sel, comb)?)
         let spaced = sx_space(mut s)
         if s.at >= s.text.len() || sx_peek(s) == ',' || sx_peek(s) == ')' { break }
@@ -423,6 +429,7 @@ priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex 
         }
         let _ = sx_space(mut s)
     }
+    s.chain = outer
     let from = sel.compounds.len().to_u32()
     for p in parts {
         sel.compounds.push(p)

@@ -50,3 +50,17 @@ test "HTML's case-insensitive attribute values" {
     assert hits(html, "[lang|=en]") == "c"
     assert hits(html, "[title=tip]") == ""
 }
+
+test "a chain of compounds long enough to exhaust the stack is refused" {
+    let html = "<p id=a></p><p id=b></p>"
+    let chain = "p"
+    let list = "#a"
+    for _ in 1..256 {
+        chain.push(" ~ p")
+        list.push(", #b")
+    }
+    assert hits(html, chain) == ""
+    assert hits(html, "$chain ~ p") == "error"
+    assert hits(html, "p:not($chain)") == "error"
+    assert hits(html, "$list, #b") == "ab"
+}
