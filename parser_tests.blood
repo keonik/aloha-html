@@ -259,6 +259,14 @@ test "later edits elsewhere leave selectedcontent alone" {
     assert d.inner_html(mirror) == "mine"
 }
 
+test "end tags in foreign content" {
+    assert body_of("<svg><clipPath><g>a</CLIPPATH>b</svg>c") == "<svg><clipPath><g>a</g></clipPath>b</svg>c"
+    assert body_of("<div><svg><g>a</div>b") == "<div><svg><g>a</g></svg></div>b"
+    assert body_of("<math><x-y>a</X-Y>b</math>c") == "<math><x-y>a</x-y>b</math>c"
+    let d = parse_fragment("<b>a</b><g>b</i>c</g>d", "svg svg")
+    assert d.inner_html(d.document_element()) == "<b>a</b><g>bc</g>d"
+}
+
 test "selectors" {
     let d = parse_str("<ul id=nav class='a b'><li class=x>1</li><li lang=en-US>2<a href='http://e.com/a.pdf' rel='me next'>l</a></li><li></li></ul><div><p>p1</p><span></span><p>p2</p></div>")
     assert count(d, "li") == 3
