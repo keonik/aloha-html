@@ -297,7 +297,6 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
 @inline(always)
 priv fn Selector.compound_matches(sel: Selector, d: Document, mut q: Query, i: u64, n: u32) -> bool {
     let c = sel.compounds[i]
-    // right to left within a compound: pseudo-classes come last and cost most
     for j in c.from..c.to {
         if !sel.simple_matches(d, mut q, sel.simples[j.to_u64()], n) { return false }
     }
@@ -524,10 +523,7 @@ priv fn Selector.walk(sel: Selector, d: Document, scope: u32, first_only: bool, 
 pub fn Selector.matches(sel: Selector, d: Document, id: u32) -> bool {
     if d.kind(id) != .Element { return false }
     let q = sel.prepare(d, id)
-    for c in sel.from..sel.to {
-        if sel.complex_matches(d, mut q, c.to_u64(), id) { return true }
-    }
-    false
+    sel.any_of(d, mut q, sel.from, sel.to, id)
 }
 
 /// All matching descendants of `scope`, in tree order (`querySelectorAll`).

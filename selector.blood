@@ -231,7 +231,7 @@ priv fn Selector.named(mut sel: Selector, kind: Test, move name: str) -> Simple 
     Simple { kind, name: index, folded }
 }
 
-priv fn sx_signed_number(mut s: Source, mut value: i64) -> bool {
+priv fn sx_digits(mut s: Source, mut value: i64) -> bool {
     value = 0
     let digits = false
     while s.at < s.text.len() && is_digit(sx_peek(s)) {
@@ -265,7 +265,7 @@ priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
         let _ = sx_eat(mut s, '+')
     }
     let value: i64 = 0
-    let digits = sx_signed_number(mut s, mut value)
+    let digits = sx_digits(mut s, mut value)
     if (sx_peek(s) | 32) == 'n' {
         s.at += 1
         a = sign * (if digits { value } else { 1i64 })
@@ -276,7 +276,7 @@ priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
             s.at += 1
             let _ = sx_space(mut s)
             let offset: i64 = 0
-            if !sx_signed_number(mut s, mut offset) { fail SelectorError { at: s.at } }
+            if !sx_digits(mut s, mut offset) { fail SelectorError { at: s.at } }
             b = if minus { -offset } else { offset }
         }
     } else {
