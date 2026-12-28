@@ -344,3 +344,31 @@ test "raw text elements of HTML hold markup in foreign content" {
 test "a column group drops a stray character but keeps the space after it" {
     assert body_of("<p><template><col>x y</template>") == "<p><template><col> </template></p>"
 }
+
+test ":contains is jQuery's, so only compile_jquery takes it" {
+    let d = parse(b"<p>Price: <b>$5</b></p><p>Name (full)</p><template><p>inside</p></template>")
+    assert(refused(":contains(Price)"))
+    assert(matches(d, "p:contains(Price: $5)") == 1)
+    assert(matches(d, "p:contains('(full)')") == 1)
+    assert(matches(d, "p:contains(Name (full))") == 1)
+    assert(matches(d, "p:contains(price)") == 0)
+    assert(matches(d, "body:contains(inside)") == 0)
+    assert(matches(d, "body:contains(5) > p:not(:contains(Name))") == 1)
+}
+
+priv fn refused(css: str) -> bool {
+    try {
+        let _ = compile(css)?
+        false
+    } catch {
+        SelectorError { .. } => true
+    }
+}
+
+priv fn matches(d: Document, css: str) -> u64 {
+    try {
+        compile_jquery(css)?.select_all(d, d.root()).len()
+    } catch {
+        SelectorError { .. } => 999
+    }
+}

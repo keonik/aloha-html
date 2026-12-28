@@ -16,6 +16,8 @@ don't have to, and recovers from your markup without comment.
 blood pkg add github:keonik/fibrin@v0.2.1
 ```
 
+JavaScript developers: `npm install aloha-html` ([packages/npm](packages/npm)).
+
 Built, tested and measured with Blood 0.0.23.
 
 ## Results
@@ -155,6 +157,14 @@ blood run conform.main -- fuzz 100000                         # chunked against 
 cargo run --release --manifest-path tools/encdiff/Cargo.toml > /tmp/cases.bin
 blood run conform.main -- decoders /tmp/cases.bin
 ```
+
+## Other parsers' test suites
+
+`./compat/run.sh` runs the test suites of parse5, cheerio, html5ever, scraper, golang.org/x/net/html
+and lexbor against Fibrin, each next to the unmodified library, through adapters written for the
+purpose. Fibrin does not ship those adapters, so this measures parser behaviour and is not a claim
+that Fibrin drops into any of them. What passes, what fails and why is in
+[compat/README.md](compat/README.md).
 
 ## Encodings
 

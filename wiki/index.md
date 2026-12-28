@@ -9,6 +9,7 @@ What someone changing Fibrin needs and can't read off the code or the README. Ev
 ## Decisions
 
 - [Old records keep the name Marrow](decision-rename-keeps-history.md): Rename: dated records and raw results still say Marrow, on purpose.
+- [Compat adapters stay test-only](decision-compat-adapters.md): Why `compat/` is shaped as it is, and the traps its adapters work around.
 
 ## Recurring problems
 

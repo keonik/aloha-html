@@ -1,0 +1,10 @@
+{
+  "name": "fibrin-compat",
+  "private": true,
+  "dependencies": {
+    "encoding-sniffer": "0.2.1",
+    "koffi": "3.5.1",
+    "parse5": "8.1.1",
+    "whatwg-encoding": "3.1.1"
+  }
+}
