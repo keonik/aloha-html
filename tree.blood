@@ -452,21 +452,47 @@ priv fn tb_afe_index(t: Tree, n: u32) -> u64 {
     NEED
 }
 
-priv fn tb_same_element(t: Tree, a: u32, b: u32) -> bool {
+priv const WIDE_TAG: u64 = 32
+
+priv fn tb_same_attr(t: Tree, a: u64, b: u64) -> bool {
+    if t.d.st.attrs[a].name != t.d.st.attrs[b].name { return false }
+    let u = dm_attr_value(t.d, a)
+    let v = dm_attr_value(t.d, b)
+    if u.len != v.len { return false }
+    for i in 0..u.len {
+        if u[i] != v[i] { return false }
+    }
+    true
+}
+
+priv fn tb_same_wide(mut t: Tree, a: u64, b: u64, count: u64) -> bool {
+    t.tok.seen.clear()
+    for k in b..b + count {
+        let _ = t.tok.seen.put(t.d.st.attrs[k].name, true)
+    }
+    for k in a..a + count {
+        let at = t.tok.seen.put(t.d.st.attrs[k].name, true)
+        if at >= count || !tb_same_attr(t, k, b + at) { return false }
+    }
+    true
+}
+
+priv fn tb_same_element(mut t: Tree, a: u32, b: u32) -> bool {
     let x = dm_node(t.d, a)
     let y = dm_node(t.d, b)
-    if x.name != y.name || x.ns != y.ns || x.b != y.b { return false }
+    if x.name != y.name || x.ns != y.ns || x.b != y.b || x.bloom != y.bloom { return false }
     let at = x.a.to_u64()
-    for k in at..at + x.b.to_u64() {
-        let name = t.d.st.attrs[k].name
-        let j = dm_find_attr(t.d, b, name)
-        if j == NEED { return false }
-        let u = dm_attr_value(t.d, k)
-        let v = dm_attr_value(t.d, j)
-        if u.len != v.len { return false }
-        for i in 0..u.len {
-            if u[i] != v[i] { return false }
-        }
+    let other = y.a.to_u64()
+    let count = x.b.to_u64()
+    let k: u64 = 0
+    while k < count && tb_same_attr(t, at + k, other + k) {
+        k += 1
+    }
+    if k == count { return true }
+    if count > WIDE_TAG { return tb_same_wide(mut t, at, other, count) }
+    for i in at + k..at + count {
+        let j = dm_find_attr(t.d, b, t.d.st.attrs[i].name)
+        if j == NEED || !tb_same_attr(t, i, j) { return false }
     }
     true
 }
@@ -484,7 +510,7 @@ priv fn tb_push_formatting(mut t: Tree, n: u32) {
         if e == 0 { break }
         since += 1
         oldest = i
-        if tb_same_element(t, e, n) {
+        if tb_same_element(mut t, e, n) {
             alike += 1
             earliest = i
         }

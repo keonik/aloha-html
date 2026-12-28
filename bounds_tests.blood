@@ -46,6 +46,41 @@ test "repeated body and html tags stay linear" {
     let _ = parses_quickly(html.view_of())
 }
 
+priv fn wide_tag(n: u64, reversed: bool, last: str) -> str {
+    let out = "<b"
+    for i in 0..n {
+        let k = if reversed { n - 1 - i } else { i }
+        out.push(if k + 1 == n { " a$k=$last" } else { " a$k=1" })
+    }
+    out.push(">")
+    out
+}
+
+priv fn reopened(d: Document) -> u64 {
+    let found = d.query_selector_all("p + p b") catch { SelectorError { .. } => [] }
+    found.len()
+}
+
+test "very wide formatting tags are compared in near linear time" {
+    let input: Vec<u8> = []
+    for i in 0u64..6 {
+        input.push_str(wide_tag(50000, i % 2 == 1, "1"))
+    }
+    let _ = parses_quickly(input.view_of())
+}
+
+test "formatting tags are alike whatever the order of their attributes" {
+    for n in [2u64, 32, 33, 80] {
+        let there = wide_tag(n, false, "1")
+        let back = wide_tag(n, true, "1")
+        let other = wide_tag(n, true, "2")
+        let alike = parse_str("<p>$there$back$there$back</p><p>x")
+        let mixed = parse_str("<p>$there$back$there$other</p><p>x")
+        assert(reopened(alike) == 3)
+        assert(reopened(mixed) == 4)
+    }
+}
+
 test "text moved aside again and again stays linear" {
     let input = repeated("<table>", "x<tr a=\"&amp;\">", 40000)
     let _ = parses_quickly(input.view_of())
