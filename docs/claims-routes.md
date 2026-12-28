@@ -15,7 +15,7 @@ Numbers not in `bench/cc/RESULTS.md` are unchecked until I Bench has checked the
 | "Uses far less memory" | Fixable on large pages only | 1.05x less than lexbor under 16 KB, 1.45x over 1 MB | A smaller node record; about 1.9x is the ceiling at today's slopes without it |
 | "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB | Publish the table by size. PENDING |
 | "A random sample of the web" | Measure better: say "of one Common Crawl crawl's captures" | The sample is already random and reproducible; intervals below | A traffic- or domain-weighted population, which Common Crawl's index does not give |
-| x86, Linux, scripting, threads | Correct: claimable for Linux once CI is green. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
+| x86, Linux, scripting, threads | Correct: claimable for Linux x86-64 and arm64. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
 
 ## Correct on the web, and identical trees
 
@@ -103,7 +103,7 @@ scraper. The ratio to lexbor is wide (2.19x to 2.62x) because it rests on a few 
 
 ## What runs where
 
-All at this branch. "Suites" means unit tests, tree construction whole and byte by byte (1967/1973),
+All at this branch; Linux x86-64 and arm64 also on every pull request (`platforms.yml`). "Suites" means unit tests, tree construction whole and byte by byte (1967/1973),
 tokenizer (7042/7042), encoding sniffing (82/82) and 20,000 chunking fuzz documents.
 
 | platform | correctness | speed |
@@ -111,7 +111,7 @@ tokenizer (7042/7042), encoding sniffing (82/82) and 20,000 chunking fuzz docume
 | macOS arm64 (M4 Max) | suites pass | measured |
 | Linux arm64 (Debian trixie, Colima VM on the M4) | suites pass | not measured |
 | Linux x86-64, `BLOOD_CPU=generic` (cross-built, run under emulation) | suites pass | not measurable under emulation |
-| Linux x86-64, default `x86-64-v3` | the emulator has no AVX2; `platforms.yml` runs it on GitHub's runner | not measured |
+| Linux x86-64, default `x86-64-v3` (GitHub runner, AMD EPYC 9V45) | suites pass | not measured |
 | Windows, WebAssembly, musl | not tested | not measured |
 
 - **Scripting:** the tree suite runs each case with scripting on and off as the case asks. No web
