@@ -1,0 +1,53 @@
+namespace tcheck
+
+priv fn digest(path: str, bytes: [u8], sel: fibrin.Selector) -> u64 {
+    let d = fibrin.parse(bytes)
+    let found = sel.select_all(d, d.root()).len()
+    d.to_html().len() * 31 + found + d.node_count() * 1000003 + path.len() * 0
+}
+
+priv fn run(list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, fibrin.SelectorError } {
+    let names = std.sys.Fs.read(list)?
+    let text: [u8] = names.view_of()
+    let pages: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    while at < text.len {
+        let end = std.bytes.find_byte(text, at, text.len, '\n')
+        if end > at { pages.push(std.sys.Fs.read(std.text.from_utf8_lossy(text[at..end]))?) }
+        at = end + 1
+    }
+    let sel = fibrin.compile("a[href], table tr, h1, h2, h3, div > p:nth-child(2)")?
+    let serial: Vec<u64> = []
+    for i in 0..pages.len() {
+        serial.push(digest("", pages[i].view_of(), sel))
+    }
+    let bad: u64 = 0
+    for _ in 0..5 {
+        let parallel = std.tasks.par_map_dynamic(pages, 1, |page| digest("", page.view_of(), sel))
+        for i in 0..pages.len() {
+            if parallel[i] != serial[i] { bad += 1 }
+        }
+    }
+    let shared = fibrin.parse(pages[0].view_of())
+    let want = sel.select_all(shared, shared.root()).len()
+    let turns: Vec<u64> = []
+    for i in 0..2000u64 {
+        turns.push(i)
+    }
+    let counts = std.tasks.par_map_dynamic(turns, 1, |_| sel.select_all(shared, shared.root()).len())
+    for i in 0..counts.len() {
+        if counts[i] != want { bad += 1 }
+    }
+    std.sys.Stdio.write_out("${pages.len()} pages parsed on ${std.tasks.Tasks.width()} threads 5 times, one document queried 2000 times at once: $bad differ from serial\n")?
+    if bad == 0 { 0 } else { 1 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try {
+            run(std.os.args()[0])?
+        } catch {
+            e => 2
+        }
+    }
+}

@@ -10,6 +10,7 @@ What someone changing Fibrin needs and can't read off the code or the README. Ev
 
 - [Old records keep the name Marrow](decision-rename-keeps-history.md): Rename: dated records and raw results still say Marrow, on purpose.
 - [Unclosed selectors are accepted and flagged](decision-unclosed-selectors.md): Unclosed selectors such as `[title=b` are accepted, as in browsers, and `Selector.unclosed` flags them.
+- [Compat adapters stay test-only](decision-compat-adapters.md): Why `compat/` is shaped as it is, and the traps its adapters work around.
 
 ## Recurring problems
 

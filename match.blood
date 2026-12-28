@@ -8,8 +8,7 @@ priv struct TypePosition {
 
 pub struct Query {
     priv atoms: Vec<u32> = []
-    priv own: Vec<u64> = []
-    priv above: Vec<u64> = []
+    priv filters: Vec<Filter> = []
     priv need: Vec<u64> = []
     priv position: Vec<u32> = []
     priv by_type: Vec<TypePosition> = []
@@ -22,6 +21,13 @@ pub struct Query {
     priv budget: u64 = 0
     priv settled: std.Map<u64, Found> = Map.new()
     priv reached: std.Map<u64, bool> = Map.new()
+}
+
+@derive(Copy)
+priv struct Filter {
+    priv own: u64 = 0
+    priv above: u64 = 0
+    priv name: u32 = 0
 }
 
 priv const STEPS_PER_NODE: u64 = 64
@@ -38,8 +44,7 @@ priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
     q.need = Vec.filled(sel.compounds.len(), 0)
     for c in 0..sel.complexes.len() {
         let x = sel.complexes[c]
-        let own: u64 = 0
-        let above: u64 = 0
+        let f = Filter {}
         for i in x.from..x.to {
             let k = i.to_u64()
             let bits: u64 = 0
@@ -49,7 +54,10 @@ priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
                 match s.kind {
                     .Type => {
                         let exact = q.atoms[s.name.to_u64()]
-                        if exact != 0 && exact == q.atoms[s.folded.to_u64()] { bits |= atom_bit(exact) }
+                        if exact != 0 && exact == q.atoms[s.folded.to_u64()] {
+                            bits |= atom_bit(exact)
+                            if i + 1 == x.to { f.name = exact }
+                        }
                     }
                     .Id | .Class => {
                         if !quirks {
@@ -62,14 +70,13 @@ priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
             }
             q.need[k] = bits
             if i + 1 == x.to {
-                own = bits
+                f.own = bits
             } else {
                 let next = sel.compounds[k + 1].comb
-                if next == .Child || next == .Descendant { above |= bits }
+                if next == .Child || next == .Descendant { f.above |= bits }
             }
         }
-        q.own.push(own)
-        q.above.push(above)
+        q.filters.push(f)
     }
     q
 }
@@ -286,6 +293,7 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
         .Is => sel.any_of(d, mut q, s.from, s.to, n),
         .Not => !sel.any_of(d, mut q, s.from, s.to, n),
         .Has => sel.has(d, mut q, s.from, s.to, n),
+        .Contains => dm_contains(d, n, sel.strings[s.value.to_u64()]),
     }
 }
 
@@ -407,6 +415,14 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
     false
 }
 
+priv fn dm_contains(d: Document, n: u32, want: str) -> bool {
+    let text: Vec<u8> = []
+    d.text_content_into(n, mut text)
+    let haystack: [u8] = text.view_of()
+    let needle: [u8] = want
+    needle.len == 0 || std.bytes.find(haystack, 0, haystack.len, needle) < haystack.len
+}
+
 priv fn Selector.reaches(sel: Selector, d: Document, mut q: Query, i: u64, to: u64, n: u32) -> bool {
     let comb = sel.compounds[i].comb
     if comb == .Next {
@@ -456,14 +472,14 @@ priv fn Selector.last_starting(sel: Selector, d: Document, mut q: Query, i: u64,
     last
 }
 
-priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, above: u64) -> bool {
-    let bloom = d.nodes[n.to_u64()].bloom
+@inline(always)
+priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, x: Node, above: u64) -> bool {
     for c in sel.from..sel.to {
         let i = c.to_u64()
-        let own = q.own[i]
-        if (bloom & own) != own { continue }
-        let need = q.above[i]
-        if (above & need) != need { continue }
+        let f = q.filters[i]
+        if f.name != 0 && x.name != f.name { continue }
+        if (x.bloom & f.own) != f.own { continue }
+        if (above & f.above) != f.above { continue }
         if sel.complex_matches(d, mut q, i, n) { return true }
     }
     false
@@ -482,7 +498,7 @@ priv fn Selector.walk(sel: Selector, d: Document, scope: u32, first_only: bool, 
     while n != 0 {
         let x = dm_node(d, n)
         if x.kind == .Element {
-            if sel.hit(d, mut q, n, chain) {
+            if sel.hit(d, mut q, n, x, chain) {
                 out.push(n)
                 if first_only { return }
             }
@@ -493,18 +509,21 @@ priv fn Selector.walk(sel: Selector, d: Document, scope: u32, first_only: bool, 
                 continue
             }
         }
+        let next = x.next
+        let parent = x.parent
         loop {
-            let next = d.next_sibling(n)
             if next != 0 {
                 n = next
                 break
             }
-            n = d.parent(n)
+            n = parent
             if n == scope || n == 0 {
                 n = 0
                 break
             }
             chain = above.pop() ?? 0
+            next = d.nodes[n.to_u64()].next
+            parent = d.nodes[n.to_u64()].parent
         }
     }
 }

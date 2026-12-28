@@ -1,0 +1,42 @@
+name: platforms
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  conformance:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      BLOOD_TOOLCHAIN: 0.0.23
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Blood
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+          BLOOD_TOOLCHAIN= sh "$RUNNER_TEMP/install.sh"
+          echo "$HOME/.blood/bin" >>"$GITHUB_PATH"
+          "$HOME/.blood/bin/blood" toolchain install 0.0.23
+      - run: uname -m && grep -m1 'model name\|CPU part' /proc/cpuinfo && blood --version
+      - run: blood test
+      - name: Conformance, at the counts the README states
+        run: |
+          expect() { want=$1; shift; blood run conform.main -- "$@" | tee /dev/stderr | grep -qx "$want"; }
+          expect 'passed 1967/1973, skipped 0' tree tests/tree-construction
+          expect 'passed 1967/1973, skipped 0' tree tests/tree-construction -c
+          expect 'passed 7042/7042, skipped 4' tokenizer tests/tokenizer
+          expect 'passed 82/82, skipped 0' encoding tests/encoding
+      - run: blood run conform.main -- fuzz 20000
+      - name: Parse and query on several threads
+        run: |
+          blood build tcheck.main -o "$RUNNER_TEMP/tcheck"
+          ls "$PWD"/tests/tree-construction/*.dat >"$RUNNER_TEMP/pages"
+          "$RUNNER_TEMP/tcheck" "$RUNNER_TEMP/pages"

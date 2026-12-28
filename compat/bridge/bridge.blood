@@ -1,0 +1,200 @@
+namespace fbridge
+
+priv const SCRIPTING: u32 = 1
+priv const TEXT: u32 = 2
+priv const NO_PI: u32 = 4
+priv const NO_CAPS: u32 = 8
+
+priv struct Held {
+    out: Vec<u8> = []
+}
+
+priv fn hold(move out: Vec<u8>) -> u64 {
+    std.hot.box_new(Held { out })
+}
+
+priv fn put_u32(mut out: Vec<u8>, v: u64) {
+    out.push((v & 255).to_u8())
+    out.push(((v >> 8) & 255).to_u8())
+    out.push(((v >> 16) & 255).to_u8())
+    out.push(((v >> 24) & 255).to_u8())
+}
+
+priv fn put(mut out: Vec<u8>, s: [u8]) {
+    put_u32(mut out, s.len)
+    out.push_bytes(s)
+}
+
+priv fn put_str(mut out: Vec<u8>, s: str) {
+    let b: [u8] = s
+    put(mut out, b)
+}
+
+priv fn attr_ns(foreign: bool, name: str) -> u8 {
+    if !foreign { return 0 }
+    match name {
+        "xlink:actuate" | "xlink:arcrole" | "xlink:href" | "xlink:role" | "xlink:show" | "xlink:title" | "xlink:type" => 1,
+        "xml:lang" | "xml:space" => 2,
+        "xmlns" | "xmlns:xlink" => 3,
+        _ => 0,
+    }
+}
+
+priv struct Step {
+    id: u32
+    end: bool
+}
+
+priv fn push_children(d: fibrin.Document, id: u32, mut stack: Vec<Step>) {
+    let c = d.last_child(id)
+    while c != 0 {
+        stack.push(Step { id: c, end: false })
+        c = d.prev_sibling(c)
+    }
+}
+
+priv fn write_children(d: fibrin.Document, id: u32, mut out: Vec<u8>) {
+    let stack: Vec<Step> = []
+    push_children(d, id, mut stack)
+    while stack.len() != 0 {
+        let step = stack.pop() ?? Step { id: 0, end: true }
+        if step.end {
+            out.push(0)
+            continue
+        }
+        let n = step.id
+        match d.kind(n) {
+            .Element => {
+                out.push(1)
+                let ns: u8 = match d.namespace_of(n) {
+                    .Html => 0u8,
+                    .Svg => 1,
+                    .MathMl => 2,
+                }
+                out.push(ns)
+                put_str(mut out, d.name(n))
+                let count = d.attribute_count(n)
+                put_u32(mut out, count)
+                for i in 0..count {
+                    let name = d.attribute_name(n, i)
+                    out.push(attr_ns(ns != 0, name))
+                    put_str(mut out, name)
+                    put(mut out, d.attribute_value(n, i))
+                }
+                stack.push(Step { id: n, end: true })
+                push_children(d, n, mut stack)
+                let contents = d.template_contents(n)
+                if contents != 0 {
+                    out.push(1)
+                    stack.push(Step { id: 0, end: true })
+                    push_children(d, contents, mut stack)
+                } else {
+                    out.push(0)
+                }
+            }
+            .Text => {
+                out.push(2)
+                put(mut out, d.data(n))
+            }
+            .Comment => {
+                out.push(3)
+                put(mut out, d.data(n))
+            }
+            .Doctype => {
+                out.push(4)
+                put_str(mut out, d.name(n))
+                put_str(mut out, d.doctype_public_id(n))
+                put_str(mut out, d.doctype_system_id(n))
+            }
+            .Pi => {
+                out.push(5)
+                put_str(mut out, d.name(n))
+                put(mut out, d.data(n))
+            }
+            _ => {}
+        }
+    }
+}
+
+priv fn tree(d: fibrin.Document, top: u32) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let quirks: u8 = match d.quirks() {
+        .No => 0u8,
+        .Limited => 1,
+        .Yes => 2,
+    }
+    out.push(quirks)
+    write_children(d, top, mut out)
+    out.push(0)
+    out
+}
+
+priv fn options(flags: u32, seed: u64) -> fibrin.Options {
+    let encoding: Option<fibrin.Encoding> = if (flags & TEXT) != 0 { .Some(.Utf8) } else { .None }
+    fibrin.Options {
+        encoding,
+        hash_seed: seed,
+        scripting: (flags & SCRIPTING) != 0,
+        processing_instructions: (flags & NO_PI) == 0,
+        max_depth: if (flags & NO_CAPS) != 0 { 0u64 } else { 512 },
+        max_formatting: if (flags & NO_CAPS) != 0 { 0u64 } else { 32 },
+    }
+}
+
+@export("fb_parse")
+pub fn fb_parse(input: [u8], flags: u32) -> u64 {
+    let d = if (flags & TEXT) != 0 {
+        let bytes: Vec<u8> = []
+        bytes.push_str("\u{FEFF}")
+        bytes.push_bytes(input)
+        fibrin.parse_with(bytes.view_of(), options(flags, 0))
+    } else {
+        fibrin.parse_with(input, options(flags, 0))
+    }
+    hold(tree(d, d.root()))
+}
+
+@export("fb_parse_fragment")
+pub fn fb_parse_fragment(input: [u8], context: [u8], flags: u32) -> u64 {
+    let name = std.text.from_utf8_lossy(context)
+    let d = fibrin.parse_fragment_with(input, name, options(flags, 0))
+    hold(tree(d, d.document_element()))
+}
+
+@export("fb_tokens")
+pub fn fb_tokens(input: [u8], state: u32, last_start_tag: [u8]) -> u64 {
+    let text = std.text.from_utf8_lossy(input)
+    let last = std.text.from_utf8_lossy(last_start_tag)
+    let from: fibrin.TextState = match state {
+        1 => .Plaintext,
+        2 => .Rcdata,
+        3 => .Rawtext,
+        4 => .Script,
+        5 => .Cdata,
+        _ => .Data,
+    }
+    hold(fibrin.dump_tokens(text, from, last))
+}
+
+@export("fb_encoding")
+pub fn fb_encoding(input: [u8]) -> u64 {
+    let d = fibrin.parse(input)
+    let out: Vec<u8> = []
+    out.push_str(d.encoding().name())
+    hold(out)
+}
+
+@export("fb_len")
+pub fn fb_len(h: u64) -> u64 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 0 }
+    let n = x.out.len()
+    std.hot.box_put(h, move x)
+    n
+}
+
+@export("fb_take")
+pub fn fb_take(h: u64, mut out: [u8]) -> u32 {
+    let .Some(x) = std.hot.try_box_take<Held>(h) else { return 1 }
+    out.copy_from(x.out.view_of())
+    0
+}
