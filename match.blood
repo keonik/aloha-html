@@ -14,6 +14,7 @@ pub struct Query {
     /// For each complex: bits the subject node must have, and bits some ancestor must have.
     priv own: Vec<u64> = []
     priv above: Vec<u64> = []
+    priv need: Vec<u64> = []
     /// 1-based position of a node among its element siblings; 0 = not computed.
     priv position: Vec<u32> = []
     priv by_type: Vec<TypePosition> = []
@@ -43,6 +44,7 @@ priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
         q.atoms.push(nm_find(d.st.names, bytes))
     }
     let quirks = d.quirks_mode == .Yes
+    q.need = Vec.filled(sel.compounds.len(), 0)
     for c in 0..sel.complexes.len() {
         let x = sel.complexes[c]
         let own: u64 = 0
@@ -67,6 +69,7 @@ priv fn Selector.prepare(sel: Selector, d: Document, scope: u32) -> Query {
                     _ => {}
                 }
             }
+            q.need[k] = bits
             if i + 1 == x.to {
                 own = bits
             } else {
@@ -349,6 +352,8 @@ priv fn Selector.match_from(sel: Selector, d: Document, mut q: Query, from: u64,
 
 @inline(always)
 priv fn Selector.match_above(sel: Selector, d: Document, mut q: Query, from: u64, i: u64, n: u32) -> Found {
+    let need = q.need[i]
+    if (d.nodes[n.to_u64()].bloom & need) != need { return .Here }
     q.work += d.nodes[n.to_u64()].b.to_u64() + 1
     if q.work < q.budget { sel.match_from(d, mut q, from, i, n) } else { sel.match_settled(d, mut q, from, i, n) }
 }
@@ -444,6 +449,8 @@ priv fn Selector.reaches(sel: Selector, d: Document, mut q: Query, i: u64, to: u
 }
 
 priv fn Selector.starts(sel: Selector, d: Document, mut q: Query, i: u64, to: u64, n: u32) -> bool {
+    let need = q.need[i]
+    if (d.nodes[n.to_u64()].bloom & need) != need { return false }
     sel.compound_matches(d, mut q, i, n) && (i + 1 == to || sel.reaches(d, mut q, i + 1, to, n))
 }
 
