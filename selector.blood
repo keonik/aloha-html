@@ -37,6 +37,7 @@ pub enum Test {
     Not
     Is
     Has
+    Contains
 }
 
 @derive(Copy)
@@ -81,6 +82,7 @@ pub struct Source {
     priv at: u64 = 0
     priv depth: u64 = 0
     priv chain: u64 = 0
+    priv jquery: bool = false
 }
 
 priv const MAX_CHAIN: u64 = 256
@@ -231,6 +233,24 @@ priv fn sx_digits(mut s: Source, mut value: i64) -> bool {
     digits
 }
 
+priv fn sx_raw(mut s: Source) -> str fails { SelectorError } {
+    let out: Vec<u8> = []
+    let open: u64 = 0
+    while s.at < s.text.len() {
+        let c = sx_peek(s)
+        if c == ')' && open == 0 { return owned(out.view_of()) }
+        s.at += 1
+        if c == '\\' {
+            sx_escape(mut s, mut out)
+            continue
+        }
+        if c == '(' { open += 1 }
+        if c == ')' { open -= 1 }
+        out.push(c)
+    }
+    fail SelectorError { at: s.at }
+}
+
 priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
     let _ = sx_space(mut s)
     let bytes: [u8] = s.text
@@ -343,10 +363,15 @@ priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorEr
         "not" => .Not,
         "is" | "where" | "matches" => .Is,
         "has" => .Has,
+        "contains" => if s.jquery { .Contains } else { fail SelectorError { at } },
         _ => fail SelectorError { at },
     }
     let simple = Simple { kind }
-    if kind == .Not || kind == .Is || kind == .Has {
+    if kind == .Contains {
+        let q = sx_peek(s)
+        let value = if q == '"' || q == '\'' { sx_quoted(mut s)? } else { sx_raw(mut s)? }
+        simple.value = sel.add_string(value)
+    } else if kind == .Not || kind == .Is || kind == .Has {
         sx_list(mut s, mut sel, kind == .Has, mut simple.from, mut simple.to)?
     } else {
         sx_nth(mut s, mut simple.a, mut simple.b)?
@@ -441,7 +466,14 @@ priv fn sx_list(mut s: Source, mut sel: Selector, relative: bool, mut from: u32,
 }
 
 pub fn compile(css: str) -> Selector fails { SelectorError } {
-    let source = Source { text: css.clone() }
+    sx_compile(Source { text: css.clone() })?
+}
+
+pub fn compile_jquery(css: str) -> Selector fails { SelectorError } {
+    sx_compile(Source { text: css.clone(), jquery: true })?
+}
+
+priv fn sx_compile(move source: Source) -> Selector fails { SelectorError } {
     let sel = Selector {}
     let from: u32 = 0
     let to: u32 = 0

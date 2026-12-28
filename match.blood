@@ -286,6 +286,7 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
         .Is => sel.any_of(d, mut q, s.from, s.to, n),
         .Not => !sel.any_of(d, mut q, s.from, s.to, n),
         .Has => sel.has(d, mut q, s.from, s.to, n),
+        .Contains => dm_contains(d, n, sel.strings[s.value.to_u64()]),
     }
 }
 
@@ -405,6 +406,14 @@ priv fn Selector.has(sel: Selector, d: Document, mut q: Query, from: u32, to: u3
         if sel.reaches(d, mut q, x.from.to_u64(), x.to.to_u64(), anchor) { return true }
     }
     false
+}
+
+priv fn dm_contains(d: Document, n: u32, want: str) -> bool {
+    let text: Vec<u8> = []
+    d.text_content_into(n, mut text)
+    let haystack: [u8] = text.view_of()
+    let needle: [u8] = want
+    needle.len == 0 || std.bytes.find(haystack, 0, haystack.len, needle) < haystack.len
 }
 
 priv fn Selector.reaches(sel: Selector, d: Document, mut q: Query, i: u64, to: u64, n: u32) -> bool {
