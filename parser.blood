@@ -67,10 +67,17 @@ priv fn tb_run(mut t: Tree) {
     }
 }
 
+/// Text is found by 31-bit offsets, so past 2 GiB they would point somewhere else.
+priv fn offsets_fit(t: Tree) -> bool {
+    t.d.src.len() < AUX.to_u64() && t.d.st.aux.len() < AUX.to_u64()
+}
+
 @inline(always)
 priv fn tb_end(mut t: Tree) {
+    assert(offsets_fit(t))
     t.tok.eof = true
     tb_run(mut t)
+    assert(offsets_fit(t))
     tb_process(mut t, .Eof)
     tb_apply_merged(mut t)
     if t.d.has_selectedcontent && t.b.context == 0 { dm_fill_selectedcontent(mut t.d) }
