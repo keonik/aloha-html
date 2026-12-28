@@ -171,15 +171,7 @@ priv fn tb_foreign(mut t: Tree, k: Kind) -> bool {
             tb_insert_text(mut t, s)
         }
         .Text => {
-            if t.b.frameset_ok {
-                let s = dm_str_view(t.d, t.tok.data)
-                for i in 0..s.len {
-                    if !is_ws(s[i]) {
-                        t.b.frameset_ok = false
-                        break
-                    }
-                }
-            }
+            if t.b.frameset_ok { t.b.frameset_ok = tb_all_ws(t) }
             tb_insert_text(mut t, t.tok.data)
         }
         .Comment | .Pi => tb_insert_misc(mut t, k, 0)
