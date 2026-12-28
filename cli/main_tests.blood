@@ -68,3 +68,12 @@ test "colour is for terminals" {
         assert !std.sys.Stdio.Capture.stdout_text()?.contains("\u{1b}")
     }
 }
+
+test "an unclosed selector runs, with a warning on stderr" {
+    let ran = fibrin_with(["count", "[title=b"], "<p title=b>")?
+    assert ran.status == 0
+    assert ran.out == "1\n"
+    assert ran.err == "fibrin: warning: the [ at byte 0 is never closed\n"
+    assert fibrin_with(["count", "p /* x"], "<p>")?.err == "fibrin: warning: the /* at byte 2 is never closed\n"
+    assert fibrin_with(["count", "[title=b]"], "<p>")?.err == ""
+}

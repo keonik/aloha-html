@@ -334,7 +334,7 @@ test "selectors" {
 }
 
 test "selector errors" {
-    for bad in ["", "a >", "li:nope", "[x", "a,,b", ".1x"] {
+    for bad in ["", "a >", "li:nope", "[x=", "a,,b", ".1x"] {
         let failed = try { let _ = compile(bad)?; false } catch { SelectorError { .. } => true }
         assert failed
     }

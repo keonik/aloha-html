@@ -74,6 +74,7 @@ pub struct Selector {
     priv strings: Vec<str> = []
     priv from: u32 = 0
     priv to: u32 = 0
+    priv unclosed_at: Option<u64> = .None
 }
 
 pub struct Source {
@@ -81,6 +82,7 @@ pub struct Source {
     priv at: u64 = 0
     priv depth: u64 = 0
     priv chain: u64 = 0
+    priv innermost_open: Option<u64> = .None
 }
 
 priv const MAX_CHAIN: u64 = 256
@@ -95,10 +97,22 @@ priv fn sx_eat(mut s: Source, c: u8) -> bool {
     true
 }
 
+priv fn sx_left_open(mut s: Source, opener: u64) {
+    if s.innermost_open.is_none() { s.innermost_open = .Some(opener) }
+}
+
+priv fn sx_close(mut s: Source, c: u8, opener: u64) fails { SelectorError } {
+    if sx_eat(mut s, c) { return }
+    if s.at < s.text.len() { fail SelectorError { at: s.at } }
+    sx_left_open(mut s, opener)
+}
+
 priv fn sx_comments(mut s: Source) {
     let b: [u8] = s.text
     while s.at + 1 < b.len && b[s.at] == '/' && b[s.at + 1] == '*' {
-        s.at = std.num.min(std.bytes.find(b, s.at + 2, b.len, b"*/") + 2, b.len)
+        let end = std.bytes.find(b, s.at + 2, b.len, b"*/")
+        if end >= b.len { sx_left_open(mut s, s.at) }
+        s.at = std.num.min(end + 2, b.len)
     }
 }
 
@@ -188,6 +202,7 @@ priv fn sx_ident(mut s: Source) -> str fails { SelectorError } {
 
 priv fn sx_quoted(mut s: Source) -> str fails { SelectorError } {
     let q = sx_peek(s)
+    let opener = s.at
     s.at += 1
     let out: Vec<u8> = []
     while s.at < s.text.len() {
@@ -196,6 +211,7 @@ priv fn sx_quoted(mut s: Source) -> str fails { SelectorError } {
         s.at += 1
         if c == q { return owned(out.view_of()) }
         if c == '\\' {
+            if s.at >= s.text.len() { break }
             if is_newline(sx_peek(s)) {
                 sx_newline(mut s)
             } else {
@@ -205,7 +221,8 @@ priv fn sx_quoted(mut s: Source) -> str fails { SelectorError } {
             out.push(c)
         }
     }
-    fail SelectorError { at: s.at }
+    sx_left_open(mut s, opener)
+    owned(out.view_of())
 }
 
 priv fn Selector.add_string(mut sel: Selector, move v: str) -> u32 {
@@ -286,11 +303,15 @@ priv fn ci_value_in_html(attribute: str) -> bool {
 }
 
 priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
+    let opener = s.at - 1
     let _ = sx_space(mut s)
     let name = sx_ident(mut s)?
     let simple = sel.named(.Attr, name)
     let _ = sx_space(mut s)
-    if sx_eat(mut s, ']') { return simple }
+    if s.at >= s.text.len() || sx_peek(s) == ']' {
+        sx_close(mut s, ']', opener)?
+        return simple
+    }
     let c = sx_peek(s)
     if c == '~' || c == '|' || c == '^' || c == '$' || c == '*' {
         s.at += 1
@@ -312,7 +333,7 @@ priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { Selecto
         s.at += 1
         let _ = sx_space(mut s)
     }
-    if !sx_eat(mut s, ']') { fail SelectorError { at: s.at } }
+    sx_close(mut s, ']', opener)?
     simple
 }
 
@@ -335,6 +356,7 @@ priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorEr
         }
         return Simple { kind }
     }
+    let opener = s.at - 1
     let kind: Test = match name {
         "nth-child" => .Nth,
         "nth-last-child" => .NthLast,
@@ -352,7 +374,7 @@ priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorEr
         sx_nth(mut s, mut simple.a, mut simple.b)?
     }
     let _ = sx_space(mut s)
-    if !sx_eat(mut s, ')') { fail SelectorError { at: s.at } }
+    sx_close(mut s, ')', opener)?
     simple
 }
 
@@ -449,5 +471,10 @@ pub fn compile(css: str) -> Selector fails { SelectorError } {
     if source.at < source.text.len() { fail SelectorError { at: source.at } }
     sel.from = from
     sel.to = to
+    sel.unclosed_at = source.innermost_open
     sel
+}
+
+pub fn Selector.unclosed(sel: Selector) -> Option<u64> {
+    sel.unclosed_at
 }

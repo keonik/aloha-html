@@ -134,6 +134,10 @@ What the screen above leaves out:
 - **Selectors.** `select_all(d, n)` and `select_first(d, n)` look below `n`, in document order;
   `matches(d, n)` tests `n` itself. A selector that is not valid fails with `SelectorError { at }`, a
   byte offset into it.
+- **Unclosed selectors.** As in browsers, the end of the text closes an open `[`, `(`, quote or comment, so
+  `[title=b` means `[title=b]`. `selector.unclosed()` returns the byte offset of the innermost one left
+  open, or `.None`. It is usually a typo or a selector cut short, so check it when selectors come from
+  somewhere else. `query_selector` and `query_selector_all` cannot tell you: use `compile`.
 
 ## The CLI
 
