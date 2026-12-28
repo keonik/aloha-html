@@ -234,7 +234,7 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
             if k == NEED { return false }
             if s.op == 0 { return true }
             let want: [u8] = sel.strings[s.value.to_u64()]
-            attr_matches(dm_attr_value(d, k), want, s.op, s.ci)
+            attr_matches(dm_attr_value(d, k), want, s.op, s.ci || (s.ci_in_html && x.ns == .Html))
         }
         .Root => d.kind(d.parent(n)) == .Document,
         .Scope => if q.scope == DOC { d.kind(d.parent(n)) == .Document } else { n == q.scope },

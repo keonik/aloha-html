@@ -39,3 +39,14 @@ test "newlines in selector strings and escapes" {
     assert hits(html, "[title='x\\79\r\n']") == "a"
     assert hits(html, "[title=x\\\ny]") == "error"
 }
+
+test "HTML's case-insensitive attribute values" {
+    let html = "<input id=a type=CheckBox title=Tip><svg><a id=b type=CheckBox></a></svg><p id=c lang=EN-us>"
+    assert hits(html, "[type=checkbox]") == "a"
+    assert hits(html, "[type^=check]") == "a"
+    assert hits(html, "[type=checkbox i]") == "ab"
+    assert hits(html, "[type=checkbox s]") == ""
+    assert hits(html, "[type=CheckBox s]") == "ab"
+    assert hits(html, "[lang|=en]") == "c"
+    assert hits(html, "[title=tip]") == ""
+}

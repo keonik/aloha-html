@@ -53,6 +53,7 @@ pub struct Simple {
     /// Attribute operator: 0 presence, else `=`, `~`, `|`, `^`, `$`, `*`.
     priv op: u8 = 0
     priv ci: bool = false
+    priv ci_in_html: bool = false
     priv a: i64 = 0
     priv b: i64 = 0
     priv from: u32 = 0
@@ -282,6 +283,17 @@ priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
     }
 }
 
+priv fn ci_value_in_html(attribute: str) -> bool {
+    match attribute {
+        "accept" | "accept-charset" | "align" | "alink" | "axis" | "bgcolor" | "charset" | "checked" | "clear" => true,
+        "codetype" | "color" | "compact" | "declare" | "defer" | "dir" | "direction" | "disabled" | "enctype" => true,
+        "face" | "frame" | "hreflang" | "http-equiv" | "lang" | "language" | "link" | "media" | "method" => true,
+        "multiple" | "nohref" | "noresize" | "noshade" | "nowrap" | "readonly" | "rel" | "rev" | "rules" => true,
+        "scope" | "scrolling" | "selected" | "shape" | "target" | "text" | "type" | "valign" | "valuetype" | "vlink" => true,
+        _ => false,
+    }
+}
+
 priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { SelectorError } {
     let _ = sx_space(mut s)
     let name = sx_ident(mut s)?
@@ -301,9 +313,11 @@ priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { Selecto
     let value = if q == '"' || q == '\'' { sx_quoted(mut s)? } else { sx_ident(mut s)? }
     simple.value = sel.add_string(value)
     let _ = sx_space(mut s)
+    simple.ci_in_html = ci_value_in_html(sel.strings[simple.folded.to_u64()])
     let flag = sx_peek(s) | 32
     if flag == 'i' || flag == 's' {
         simple.ci = flag == 'i'
+        simple.ci_in_html = false
         s.at += 1
         let _ = sx_space(mut s)
     }
