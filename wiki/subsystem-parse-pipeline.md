@@ -24,7 +24,7 @@ The tokenizer and builder affect each other. The builder sets `tok.state` for ra
 **Strings.** A `Str` is a 32-bit offset and length. The top bit of the offset (`AUX`) picks the side buffer `st.aux`, which holds text that differs from the source, such as decoded character references and anything set through the API. Read one with `dm_str_view`, never by indexing `src`.
 
 - Bytes already in `src` must not move or change. `src` only grows: `set_inner_html` appends its markup to it.
-- By reading, not tested: a document whose decoded source passes 2 GiB would set the top bit by accident, and nothing checks for it.
+- By reading, not tested: a document whose decoded source passes 2 GiB would set the top bit by accident, and nothing checks for it. (Superseded 2026-12-28: since `9c44da8` parsing stops with an assertion. Edits that grow the side buffer afterwards are still not checked.)
 
 **Node ids.** An id is an index into `Document.nodes`. Nothing removes from that array, so ids are never reused and a removed node stays readable. Id 0 means "no node", and slot 0 holds a dummy; the document is id 1. Bloodwork relies on this (`README.md`, "What comes next"), so reclaiming nodes would need another way to keep ids stable.
 

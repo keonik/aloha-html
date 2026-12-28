@@ -18,10 +18,17 @@ A page's author controls how deep, how wide and how repetitive it is. Any walk o
 | 2026-12-25 | `089b7f0` | Text moved out of a table again and again | Moved text gets as much spare room again, so appends stay linear overall |
 | 2026-12-27 | `80ec914` | A long chain of descendant or `~` combinators that fails | Each failure says how far back a retry could help (`Found` in `match.blood`) |
 | 2026-12-27 | `f4f8ca3` | `div ~ p` and `p:has(~ div)` over 80,000 siblings | Long sibling walks are remembered; a one-part `:has(~ x)` looks once per parent |
+| 2026-12-28 | `57054fa` | `:last-of-type` and the other of-type selectors over long rows | Positions from both ends are counted once per parent |
+| 2026-12-28 | `caf2ac5` | `:has()` with several parts, and costly ancestor tests | `:has()` matches forwards from its anchor, and answers are remembered once a query has done a set amount of work |
+| 2026-12-28 | `47d2028` | A literal `&` over and over | The entity search is bounded |
+| 2026-12-28 | `1f52972` | NULs in CDATA sections | One scan looks for both the NUL and the end |
+| 2026-12-28 | `8ee0de4` | Long scripts, comments or values fed in small chunks | An unfinished token is scanned again only once the waiting input has doubled |
 
-The first row departs from the standard; `README.md`, "Hostile input", has the limits and how to turn them off. The last two are in `CHANGELOG.md` under 0.2.1.
+The first row departs from the standard; `README.md`, "Hostile input", has the limits and how to turn them off. The two of 2026-12-27 are in `CHANGELOG.md` under 0.2.1, the ones of 2026-12-28 under Unreleased.
 
 ## Still open
+
+**Superseded 2026-12-28:** `57054fa` and `caf2ac5` fixed both selectors in this table. What was still open that day is listed after it.
 
 Measured 2026-12-27 at `keonik/fibrin@801c613`, Blood 0.0.23, with `fibrin count SELECTOR` on a page of N `<p></p>`. Instructions retired, one run each, parsing included:
 
@@ -34,8 +41,13 @@ Measured 2026-12-27 at `keonik/fibrin@801c613`, Blood 0.0.23, with `fibrin count
 - `:has()` with two or more parts after a sibling combinator is a known limit, stated in `f4f8ca3` and `CHANGELOG.md`.
 - `:last-of-type` was not written down anywhere before this page. `qy_index_from_end` in `match.blood` walks all later siblings for each element when counting by type. By reading, `:only-of-type` can reach the same walk, and `:nth-last-of-type()` always does; neither was measured.
 
+Open as of 2026-12-28 at `keonik/fibrin@f2a5752`, all found in review:
+
+- After one tag with a huge number of attributes, each later tag with more than 32 attributes clears the same huge table (`tk_duplicate` in `tokenizer.blood`). Two fixes were tried and each cost 1 to 3% more cycles on ordinary pages.
+- `[a*=b]` costs the value's length times the needle's, and a selector list costs its length times the number of nodes.
+
 ## Before adding a walk
 
 - Ask what happens with 80,000 siblings, or with one attribute repeated on 40,000 tags. Depth is capped at 512 by default, but `max_depth: 0` removes the cap.
 - Add a case to `bounds_tests.blood`. Its two-second limits are generous, so they catch quadratic growth and not a constant-factor slowdown.
-- A remembered answer must not depend on something left out of its key. `match_earlier` keeps nothing under `:has()`, because there the answer depends on the anchor element.
+- A remembered answer must not depend on something left out of its key. `match_earlier` keeps nothing under `:has()`, because there the answer depends on the anchor element. (Superseded 2026-12-28: since `caf2ac5`, `:has()` no longer goes through `match_earlier`.)
