@@ -20,44 +20,47 @@ Built, tested and measured with Blood 0.0.23.
 
 ## Results
 
+4,000 random Common Crawl pages (782.3 MB), Fibrin 0.2.1 on Blood 0.0.23, one Apple M4 Max,
+27 December 2026. Full tables, method and caveats: [bench/cc/RESULTS.md](bench/cc/RESULTS.md).
+
+| parser | parse MB/s | median peak memory | links | tables | selectors |
+|---|--:|--:|--:|--:|--:|
+| **fibrin 0.2.1** | **1,548** | **2.6 MiB** | **563 ms** | **543 ms** | **666 ms** |
+| lexbor 3.0.1 (C) | 654 | 3.1 MiB | 1,261 ms | 1,240 ms | 1,420 ms |
+| scraper 0.29.0 (Rust, on html5ever) | 227 | 3.4 MiB | 3,428 ms | 3,403 ms | 3,514 ms |
+| x/net/html 0.65.0 + cascadia 1.3.5 (Go) | 217 | 5.7 MiB | 3,697 ms | 3,708 ms | 3,904 ms |
+| html5ever 0.40.1 + rcdom (Rust) | 205 | 3.4 MiB | 3,683 ms | 3,669 ms | no engine |
+| parse5 8.1.1 (Node) | 68 | 76.0 MiB | 11,867 ms | 11,792 ms | no engine |
+| cheerio 1.2.0 (Node) | 50 | 76.7 MiB | 17,687 ms | 16,759 ms | 18,044 ms |
+
+Links, tables and selectors are totals over all the pages, parse included. Memory is the peak of a
+whole process per page, runtime included.
+
 **Read this part first.** It is what stops the numbers being a lie.
 
+- **Fibrin is not first at everything.** On an already parsed document scraper is quicker at tables
+  and selectors, and scraper and the html5ever walk are slightly quicker at links. The lead above
+  comes from parsing. A new process, start to exit, takes a median 1.93 ms; lexbor takes 1.68 ms.
+- **2.4x lexbor is over the whole corpus.** The geometric mean of the per-page ratios is 2.1x.
+- **The memory lead over native parsers is small.** Much of each figure is the process itself. The
+  large gap is against Node.
 - **Zero-copy.** Text and attribute values point into the decoded input, so a document keeps the
   whole source alive until it is dropped. Removed nodes and replaced strings stay in the arena too.
-  Great for parse, query, drop. A long-lived document that is edited over and over only grows.
-- **One machine.** Apple M4 Max, scanning 16 bytes at a time with SIMD. Other CPUs will differ. With
-  Fibrin's own scanner swapped for a byte loop it parses at 654 MB/s instead of 777 (Blood 0.0.23).
-- **Warm file cache.** "Cold" means a new process, not a cold disk.
-- **Scripting is off** in every parser measured.
-- **The corpus is 22 pages**, 39.9 MB, fetched on one day.
-- **Fibrin here is v0.1.1 on Blood 0.0.23**, measured 26 December 2026, under the name Marrow.
-- **PGO is its own row**, trained on 8 of those same pages. The headline does not use it.
-- The machine was shared. Each page waited for a 5-minute load of 6 or less before starting.
+  That is part of the speed and memory figures. Great for parse, query, drop. A long-lived document
+  that is edited over and over only grows.
+- **One machine**, shared, scanning 16 bytes at a time with SIMD. No x86 or Linux figures.
+- **One sample** of one crawl's captures, not weighted by traffic. No JavaScript was run, and
+  scripting is off in every parser.
+- **Inputs are UTF-8 copies**, so encoding detection and legacy decoding are not timed. No build
+  used PGO.
+- **Not quite the same work.** scraper, x/net/html and cheerio also match inside `<template>`, so
+  their counts differ on some pages.
 
-| 22 real pages, 39.9 MB | parse MB/s | peak memory, 16 MB HTML spec | 16 selectors, every page |
-|---|--:|--:|--:|
-| **fibrin** (Blood 0.0.23) | **777** | **71 MiB** | **122 ms** |
-| lexbor 3.0.0 (C) | 308 | 226 MiB | 686 ms |
-| scraper 0.29.0 (Rust, on html5ever) | 115 | 165 MiB | 189 ms |
-| x/net/html 0.65.0 (Go) | 110 | 144 MiB | 727 ms |
-| html5ever 0.40.1 + rcdom (Rust) | 103 | 199 MiB | |
-| parse5 8.1.1 (Node) | 47 | 458 MiB | |
-| cheerio 1.2.0 (Node) | 37 | 723 MiB | 1986 ms |
-| fibrin with PGO (Blood 0.0.23) | 926 | 71 MiB | 105 ms |
-| fibrin, scalar scanner (Blood 0.0.23) | 654 | 71 MiB | 122 ms |
+An older, smaller run (22 pages, Fibrin v0.1.1) is in [bench/RESULTS.md](bench/RESULTS.md), with
+[the other new parsers in Blood, and Parsec](bench/RESULTS.md#against-the-other-new-parsers-blood-0023).
+Fibrin is not the only one.
 
-Other HTML parsers in Blood, and Parsec, are compared in
-[bench/RESULTS.md](bench/RESULTS.md#against-the-other-new-parsers-blood-0023). Fibrin is not the only
-one.
-
-Cold start, spreads, per-page figures and settings: [bench/RESULTS.md](bench/RESULTS.md).
-
-Reproduce it, all of it, in about an hour (needs cargo, go, node, cmake and clang; everything is built
-under `/tmp`):
-
-```sh
-bench/bench.sh
-```
+To run the Common Crawl benchmark yourself, see [bench/cc/README.md](bench/cc/README.md).
 
 ## API in one screen
 
@@ -157,7 +160,7 @@ Somebody will send you 80,000 unclosed `<b>` tags. Fibrin parses them and moves 
 - Open elements are capped at 512, as in browsers.
 - **A deliberate departure from the standard:** at most 32 formatting elements stay open since the
   last cell or similar boundary, and rebuilding them has a budget set by the input size. Without
-  this, some markup costs quadratic time and memory. None of the conformance cases or corpus pages
+  this, some markup costs quadratic time and memory. None of the conformance cases or benchmark pages
   parses differently. `max_formatting: 0` turns both limits off.
 - Names the standard does not know are hashed with SipHash. The key comes from the nanosecond clock
   unless you pass `hash_seed`; pass bytes from your operating system if an attacker can time you.
