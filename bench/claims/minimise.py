@@ -65,7 +65,6 @@ def shrink(job):
             return {"page": page, "ref": ref, "signature": None}
         def keeps(units):
             data = b"".join(units)
-            # a cut through a character would be a different difference
             return data.decode(errors="ignore").encode() == data and signature(data, ref, scratch) == want
         text = data
         for split in (rb"[^\n]*\n|[^\n]+$", rb"<[^<]*|[^<]+", rb"</?[A-Za-z0-9!?-]*|\s+|[A-Za-z0-9_-]+|[\xc0-\xff][\x80-\xbf]*|.",
