@@ -763,17 +763,17 @@ priv fn tk_cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
         t.pos = start + 1
         return .Null
     }
-    let end = std.bytes.find(src, start, n, b"]]>")
-    let found = end < n
-    let nul = std.bytes.find_byte(src, start, end, 0)
-    if nul < end {
-        end = nul
-        found = false
-    } else if !found && !t.eof {
-        end = if n >= start + 2 { n - 2 } else { start }
-        if end == start { return .More }
+    let end = std.bytes.find_byte2(src, start, n, ']', 0)
+    while end < n && src[end] == ']' {
+        if end + 2 >= n {
+            if !t.eof { break }
+        } else if src[end + 1] == ']' && src[end + 2] == '>' {
+            break
+        }
+        end = std.bytes.find_byte2(src, end + 1, n, ']', 0)
     }
     if end == start {
+        if start + 2 >= n { return .More }
         t.pos = start + 3
         t.state = .Data
         return .Skip
