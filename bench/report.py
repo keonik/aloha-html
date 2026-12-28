@@ -1,7 +1,6 @@
 """Summarises a bench/run.py result as markdown tables. Usage: python3 -I bench/report.py RESULT.json"""
 import json, math, pathlib, statistics as st, sys
 
-# Results measured before the rename from Marrow name its engines "marrow", "marrow-pgo" and so on.
 r = json.loads(pathlib.Path(sys.argv[1]).read_text().replace('"marrow', '"fibrin'))
 pages = r["pages"]
 parsers = list(next(iter(pages.values()))["parse"])

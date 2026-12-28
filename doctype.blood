@@ -8,8 +8,6 @@ priv fn tk_skip_ws(t: Tokenizer, src: [u8], i: u64, end: u64) -> u64 {
     k
 }
 
-/// A quoted public or system identifier starting at the quote; answers the index after it,
-/// or `end` when the closing quote never comes.
 priv fn doctype_quoted(mut st: Store, src: [u8], i: u64, end: u64, mut out: Str, mut closed: bool) -> u64 {
     let q = src[i]
     let from = i + 1
@@ -19,8 +17,6 @@ priv fn doctype_quoted(mut st: Store, src: [u8], i: u64, end: u64, mut out: Str,
     if closed { j + 1 } else { end }
 }
 
-/// Everything after `<!DOCTYPE`. Every doctype state ends at the first `>`, so the token is
-/// delimited up front and then picked apart.
 priv fn tk_doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let end = std.bytes.find_byte(src, from, src.len, '>')
     let found = end < src.len
@@ -78,7 +74,6 @@ priv fn tk_doctype(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kin
         return .Doctype
     }
     if i >= end || (src[i] != '"' && src[i] != '\'') {
-        // missing quote: bogus doctype with quirks
         if system_only || i < end { t.quirks = true }
         return .Doctype
     }

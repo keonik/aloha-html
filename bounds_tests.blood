@@ -1,5 +1,3 @@
-/// Markup built to make a tree builder go quadratic. Each case takes a few milliseconds; the
-/// bound is generous so that only a return of the quadratic behaviour trips it.
 namespace fibrin
 
 priv fn repeated(head: str, unit: str, n: u64) -> Vec<u8> {
@@ -33,7 +31,6 @@ test "unclosed formatting elements stay linear" {
     for _ in 0..40000 {
         closing.push_str("<p>x</p>")
     }
-    // without the budget this is 320 million nodes
     assert(parses_quickly(closing.view_of()) < 400000)
 }
 
@@ -97,7 +94,6 @@ test "the cap bounds what reconstruction rebuilds, and 0 follows the standard" {
     open_tags.push_str("</p><p>x")
     let capped = parse(open_tags.view_of())
     let exact = parse_with(open_tags.view_of(), Options { max_formatting: 0 })
-    // 40 rebuilt elements against 32
     assert(exact.node_count() - capped.node_count() == 8)
 }
 
@@ -134,7 +130,6 @@ test "names the standard does not know are keyed, and still behave" {
     let d = parse_with(input.view_of(), Options { hash_seed: 7 })
     assert(found(d, "[data-19999]"))
     assert(!found(d, "[data-20000]"))
-    // same name many times over, then another in its cache bucket
     let e = parse(b"<x-a data-k=1></x-a><x-b data-k=2></x-b><x-a></x-a>")
     assert(e.to_html() == "<html><head></head><body><x-a data-k=\"1\"></x-a><x-b data-k=\"2\"></x-b><x-a></x-a></body></html>")
 }
@@ -176,4 +171,10 @@ test "sibling selectors over very many siblings stay linear" {
     assert(found(d, "p ~ p ~ b"))
     assert(found(d, "p:has(~ b)"))
     assert(std.perf.now_ns() - start < 2_000_000_000)
+}
+
+test "serializing a tree of any depth does not exhaust the stack" {
+    let input = repeated("", "<div>", 200000)
+    let d = parse_with(input.view_of(), Options { max_depth: 0 })
+    assert(d.to_html().len() == 200000 * 11 + 39)
 }

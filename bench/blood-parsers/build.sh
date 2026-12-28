@@ -1,13 +1,11 @@
 #!/bin/sh
-# Builds the newer HTML parsers, each at the commit measured, under $OTHERS (default /tmp/bh-others).
-# Needs blood (the toolchain below), cargo and git. Nothing is installed outside $OTHERS.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 O="${OTHERS:-/tmp/bh-others}"
 toolchain=0.0.23
 mkdir -p "$O/bin" "$O/src"
 
-fetch() { # name repo commit
+fetch() {
     [ -d "$O/src/$1" ] && return
     git init -q "$O/src/$1"
     git -C "$O/src/$1" fetch -q --depth 1 "https://github.com/$2" "$3"
@@ -18,7 +16,7 @@ fetch blood-browser context-dot-dev/blood-browser 7930f96fe879378198cea02b83ea43
 fetch blood-web adonm/blood-web aed57f63ae312d994bda555b63ff7c05406bccbe
 fetch whatwg jamesward/blood-html f4854fdc2ccea465f59b192da355bd1fca52f0cf
 
-build() { # name dependencies member...
+build() {
     name="$1" deps="$2"
     shift 2
     w="$O/build/$name"
@@ -31,7 +29,7 @@ build() { # name dependencies member...
     (cd "$w" && blood pkg lock >/dev/null && blood build mbench.main -o "$O/bin/$name")
 }
 
-copy() { # from to
+copy() {
     mkdir -p "$2"
     cp "$1"/*.blood "$2/"
     rm -f "$2"/*_tests.blood
@@ -47,7 +45,6 @@ copy "$O/src/blood-web/pkg/html" "$O/build/blood-web/html"
 build blood-web 'Dep { name: "html" }' html
 
 copy "$O/src/whatwg" "$O/build/whatwg/whatwg"
-# `toolchain` may only be named by a workspace.
 sed -i '' '/toolchain:/d' "$O/build/whatwg/whatwg/package.blood"
 build whatwg 'Dep { name: "whatwg" }' whatwg
 

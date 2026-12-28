@@ -27,3 +27,13 @@ test "the parse a late charset restarts keeps the hash seed" {
     assert(d.encoding() == .EucKr)
     assert(keyed_by(d, 7))
 }
+
+test "names that share a cache bucket stay apart" {
+    let bucket = name_hash(b"data-0") & 63
+    let other: u64 = 1
+    while name_hash(std.bytes.of_str("data-$other").view_of()) & 63 != bucket {
+        other += 1
+    }
+    let d = parse_str("<p data-0=a data-$other=b></p><p data-$other=c data-0=d></p>")
+    assert(d.to_html() == "<html><head></head><body><p data-0=\"a\" data-$other=\"b\"></p><p data-$other=\"c\" data-0=\"d\"></p></body></html>")
+}
