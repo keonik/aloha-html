@@ -298,14 +298,13 @@ priv fn dc_push_unit(mut c: Decoder, unit: u32, mut out: Vec<u8>) {
         }
         push_cp(mut out, 0xFFFD)
     }
+    let after_cr = c.after_cr
+    c.after_cr = unit == 13
     if unit >= 0xD800 && unit <= 0xDBFF {
         c.high_surrogate = unit
     } else if unit >= 0xDC00 && unit <= 0xDFFF {
         push_cp(mut out, 0xFFFD)
-    } else if unit == 10 && c.after_cr {
-        c.after_cr = false
-    } else {
-        c.after_cr = unit == 13
+    } else if unit != 10 || !after_cr {
         push_cp(mut out, if unit == 13 { 10u32 } else { unit })
     }
 }

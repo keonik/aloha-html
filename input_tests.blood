@@ -1,0 +1,11 @@
+namespace fibrin
+
+test "a newline after CR and a surrogate is kept in UTF-16" {
+    let pair = b"\r\0\x3D\xD8\x00\xDE\n\0x\0"
+    assert(decode(pair, .Utf16Le) == std.bytes.of_str("\n\u{1F600}\nx"))
+    let low = b"\r\0\x00\xDE\n\0x\0"
+    assert(decode(low, .Utf16Le) == std.bytes.of_str("\n\u{FFFD}\nx"))
+    let high = b"\r\0\x3D\xD8\n\0x\0"
+    assert(decode(high, .Utf16Le) == std.bytes.of_str("\n\u{FFFD}\nx"))
+    assert(decode(b"\0\r\0\n\0\r\0\r\0\n", .Utf16Be) == std.bytes.of_str("\n\n\n"))
+}
