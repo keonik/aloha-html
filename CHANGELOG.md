@@ -2,8 +2,8 @@
 
 ## 0.3.0 (2026-12-28)
 
-Faster parsing and serializing, and fixes from a review of the whole library. Parsing gives the same
-trees as 0.2.1 on every conformance case and corpus page.
+Faster selectors and serializing. Parsing is about as fast as 0.2.1. Also fixes from a review of the
+whole library. Parsing gives the same trees as 0.2.1 on every conformance case and corpus page.
 
 **Added**
 
