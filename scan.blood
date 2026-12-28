@@ -22,8 +22,6 @@ priv fn scan3(src: [u8], from: u64, a: u8, b: u8, c: u8) -> u64 {
     i
 }
 
-/// First index at or after `from` holding a byte that may matter in an unquoted attribute value
-/// (whitespace, a control character, `>` or `&`), else `src.len`.
 @inline(always)
 @overflow(wrap)
 priv fn scan_bare(src: [u8], from: u64) -> u64 {

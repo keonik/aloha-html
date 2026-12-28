@@ -244,8 +244,6 @@ priv fn entity_find(src: [u8], from: u64, len: u64) -> u64 {
     NEED
 }
 
-/// A decoded character reference: the number of source bytes it took (0: not a reference, keep
-/// the `&` literal; `NEED`: cut off) and its one or two code points.
 @derive(Copy)
 pub struct CharRef {
     priv used: u64 = 0
@@ -262,8 +260,6 @@ priv fn entity_ref(i: u64, used: u64) -> CharRef {
     CharRef { used, first: ENTITY_CODEPOINTS[i * 2], second: ENTITY_CODEPOINTS[i * 2 + 1] }
 }
 
-/// `&amp;`, `&lt;`, `&gt;` and `&quot;`, which are nearly all the references in real pages. Five
-/// bytes must be readable at `p`.
 @inline(always)
 priv fn common_ref(src: [u8], p: u64) -> CharRef {
     let word = std.bytes.load_u32_le(src, p)
@@ -275,7 +271,6 @@ priv fn common_ref(src: [u8], p: u64) -> CharRef {
     CharRef {}
 }
 
-/// Decode the character reference starting at the `&` at `at`.
 priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool) -> CharRef {
     let n = src.len
     let p = at + 1
@@ -606,8 +601,6 @@ priv fn tk_duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool
     false
 }
 
-/// The attribute value `src[from..to]`, whose tail from `seg` on has not been copied to the side
-/// buffer yet; what has been starts at `at` there.
 @inline(always)
 priv fn tk_value(mut st: Store, src: [u8], from: u64, seg: u64, to: u64, at: u64) -> Str {
     if seg == from { return src_str(from, to) }
@@ -615,8 +608,6 @@ priv fn tk_value(mut st: Store, src: [u8], from: u64, seg: u64, to: u64, at: u64
     aux_str(at, st.aux.len())
 }
 
-/// Copy `src[seg..j]` and what the NUL or `&` at `j` stands for. Answers where the uncopied
-/// tail now starts: `seg` when the `&` is literal, `NEED` when it is cut off.
 priv fn tk_value_escape(t: Tokenizer, src: [u8], mut st: Store, seg: u64, j: u64) -> u64 {
     let r = if src[j] == 0 { CharRef { used: 1, first: 0xFFFD } } else { char_ref(src, j, t.eof, true) }
     if r.used == NEED { return NEED }

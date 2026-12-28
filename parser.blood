@@ -30,13 +30,10 @@ pub struct Parser {
     /// Bytes held until there is enough to sniff the encoding.
     priv head: Vec<u8> = []
     priv decided: bool = false
-    /// Size of the unfinished token at the last stall. It is scanned again only once the input
-    /// waiting has doubled, so that a long token costs linear time however it is chopped up.
     priv stalled: u64 = 0
     priv declared: Option<Encoding> = .None
 }
 
-/// Apply `opts` to a tree that has interned no names yet.
 priv fn tb_configure(mut t: Tree, opts: Options) {
     if opts.hash_seed != 0 { t.d.st.names = nm_new(opts.hash_seed) }
     t.d.options = opts
@@ -67,7 +64,6 @@ priv fn tb_run(mut t: Tree) {
     }
 }
 
-/// Text is found by 31-bit offsets, so past 2 GiB they would point somewhere else.
 priv fn offsets_fit(t: Tree) -> bool {
     t.d.src.len() < AUX.to_u64() && t.d.st.aux.len() < AUX.to_u64()
 }

@@ -159,6 +159,7 @@ keeps its first guess.
 Somebody will send you 80,000 unclosed `<b>` tags. Fibrin parses them and moves on.
 
 - Open elements are capped at 512, as in browsers.
+- A document can be up to 2 GiB of decoded text. Parsing stops with an assertion past that.
 - **A deliberate departure from the standard:** at most 32 formatting elements stay open since the
   last cell or similar boundary, and rebuilding them has a budget set by the input size. Without
   this, some markup costs quadratic time and memory. None of the conformance cases or benchmark pages
