@@ -97,6 +97,8 @@ def main():
                               + f"\n  {ref}:\n" + "\n".join("  " + s for s in ex["reference"].split("\n")) + f"\n  {fence}\n")
                 print()
 
+    print((here / "ANALYSIS.md").read_text())
+
     # ---- speed ----
     def collect(mode):
         """engine -> page -> samples; engine -> pages it failed on."""
