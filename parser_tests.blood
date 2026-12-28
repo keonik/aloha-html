@@ -318,6 +318,15 @@ test "hostile nesting stays shallow" {
     assert d.to_html().len() > 0
 }
 
+test "the smallest depth caps keep the root element" {
+    for depth in 1u64..4 {
+        for html in ["<table>x<tr>y", "<b><p></b>x<html a=1>", "<svg><g></p>x", "<frameset><frame></frameset>x"] {
+            let d = parse_with(html, Options { max_depth: depth })
+            assert d.name(d.document_element()) == "html"
+        }
+    }
+}
+
 test "a page as dense as the corpus gets fits the reservation" {
     let html: Vec<u8> = []
     for _ in 0..50000 {
