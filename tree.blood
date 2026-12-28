@@ -534,6 +534,7 @@ priv fn tb_reconstruct(mut t: Tree) {
         t.b.afe[i] = n
         i += 1
     }
+    t.tok.allow_cdata = false
 }
 
 priv fn tb_clear_to_marker(mut t: Tree) {

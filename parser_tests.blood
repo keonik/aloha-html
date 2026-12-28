@@ -22,6 +22,12 @@ test "adoption agency and foster parenting" {
     assert body_of("<table>a<tr><td>b</table>") == "a<table><tbody><tr><td>b</td></tr></tbody></table>"
 }
 
+test "text that reopens formatting leaves foreign content" {
+    let d = parse_fragment("<i><nobr>2<nobr></i>3<![CDATA[z]]>", "svg foreignObject")
+    let html = d.inner_html(d.document_element())
+    assert html == "<i><nobr>2</nobr><nobr></nobr></i><nobr>3<!--[CDATA[z]]--></nobr>"
+}
+
 test "character references" {
     assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
 }

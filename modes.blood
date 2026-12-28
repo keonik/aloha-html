@@ -14,14 +14,16 @@ priv fn tb_process(mut t: Tree, k: Kind) {
         }
     }
     loop {
-        let again = if tb_in_foreign(t, k) { tb_foreign(mut t, k) } else {
+        let again = if t.tok.allow_cdata && tb_in_foreign(t, k) { tb_foreign(mut t, k) } else {
             let mode = t.b.mode
             tb_step(mut t, mode, k)
         }
+        if k == .Start || k == .End {
+            let n = tb_adjusted_current(t)
+            t.tok.allow_cdata = n != 0 && t.d.namespace_of(n) != .Html
+        }
         if !again { break }
     }
-    let n = tb_adjusted_current(t)
-    t.tok.allow_cdata = n != 0 && t.d.namespace_of(n) != .Html
 }
 
 priv fn tb_in_foreign(t: Tree, k: Kind) -> bool {
