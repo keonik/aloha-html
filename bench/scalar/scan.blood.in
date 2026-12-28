@@ -12,3 +12,14 @@ priv fn scan3(src: [u8], from: u64, a: u8, b: u8, c: u8) -> u64 {
     }
     i
 }
+
+@inline(always)
+priv fn scan_bare(src: [u8], from: u64) -> u64 {
+    let i = from
+    while i < src.len {
+        let x = src[i]
+        if x <= 32 || x == '>' || x == '&' { break }
+        i += 1
+    }
+    i
+}

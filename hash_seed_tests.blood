@@ -1,0 +1,29 @@
+namespace fibrin
+
+priv fn keyed_by(d: Document, seed: u64) -> bool {
+    d.st.names.key.hash13(b"probe") == fresh_key(seed).hash13(b"probe")
+}
+
+test "every way in that takes options honours the hash seed" {
+    let opts = Options { hash_seed: 7 }
+    let whole = parse_with(b"<x-a data-k=1>", opts)
+    assert(keyed_by(whole, 7))
+    assert(keyed_by(parse_fragment_with(b"<x-a data-k=1>", "x-context", opts), 7))
+    let p = Parser.with_options(opts)
+    p.feed(b"<x-a data-k=1>")
+    assert(keyed_by(p.finish(), 7))
+    assert(!keyed_by(parse(b"<x-a data-k=1>"), 7))
+}
+
+test "the parse a late charset restarts keeps the hash seed" {
+    let late: Vec<u8> = []
+    late.push_str("<!--")
+    for _ in 0..2000 {
+        late.push('x')
+    }
+    late.push_str("--><meta charset=euc-kr><x-a>")
+    late.push_bytes(b"\xc7\xd1")
+    let d = parse_with(late.view_of(), Options { hash_seed: 7 })
+    assert(d.encoding() == .EucKr)
+    assert(keyed_by(d, 7))
+}
