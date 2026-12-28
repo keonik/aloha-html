@@ -1,11 +1,15 @@
 #!/bin/sh
 # Fetches the benchmark corpus into bench/corpus (not committed: other people's pages).
-set -u
+set -eu
 dir="$(dirname "$0")/corpus"
 mkdir -p "$dir"
+failed=0
 while read -r name url; do
     [ -s "$dir/$name.html" ] && continue
-    curl -fsSL --compressed --max-time 90 -A 'fibrin-bench/0.1' -o "$dir/$name.html" "$url" || echo "failed: $name" >&2
+    curl -fsSL --compressed --max-time 90 -A 'fibrin-bench/0.1' -o "$dir/$name.part" "$url" && mv "$dir/$name.part" "$dir/$name.html" && continue
+    rm -f "$dir/$name.part"
+    echo "failed: $name" >&2
+    failed=1
 done <<'URLS'
 spec https://html.spec.whatwg.org/
 ecma262 https://tc39.es/ecma262/
@@ -30,3 +34,4 @@ arxiv https://arxiv.org/abs/1706.03762
 gutenberg https://www.gutenberg.org/files/1342/1342-h/1342-h.htm
 example https://example.com/
 URLS
+exit "$failed"
