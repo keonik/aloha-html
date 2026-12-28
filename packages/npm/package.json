@@ -1,6 +1,6 @@
 {
   "name": "aloha-html",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Read links and text out of many or large HTML pages: a read-only, cheerio-style parser with WHATWG parsing and CSS selectors, in one WebAssembly file with no dependencies.",
   "keywords": [
