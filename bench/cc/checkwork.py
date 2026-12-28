@@ -5,7 +5,7 @@ Usage: python3 -I bench/cc/checkwork.py OUT_DIR > bench/cc/checkwork.json
 """
 import gzip, json, os, pathlib, subprocess, sys
 
-CC = pathlib.Path(os.environ.get("CC", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
 NODE = "/opt/homebrew/opt/node/bin/node"
 checks = {}
 for path in sorted(pathlib.Path(sys.argv[1]).glob("work-r0-*.json.gz")):

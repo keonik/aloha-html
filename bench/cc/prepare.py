@@ -5,7 +5,7 @@ Usage: python3 -I bench/cc/prepare.py
 import json, os, pathlib, re, subprocess
 
 here = pathlib.Path(__file__).resolve().parent
-CC = pathlib.Path(os.environ.get("CC", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
 rows = [json.loads(s) for s in (here / "manifest.jsonl").read_text().splitlines()]
 charsets = {}
 for r in rows:

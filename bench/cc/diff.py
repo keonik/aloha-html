@@ -9,7 +9,7 @@ the first differing line.
 """
 import json, os, pathlib, re, subprocess, sys
 
-CC = pathlib.Path(os.environ.get("CC", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
 FIBRIN = [str(CC / "bin/fibrin"), "dump"]
 REFS = {
     "html5ever": [str(CC / "bin/rust"), "html5ever", "dump"],

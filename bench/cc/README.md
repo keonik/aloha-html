@@ -7,6 +7,8 @@ and what do real scraping jobs cost? Results: `RESULTS.md`; raw samples: `result
 `manifest.jsonl` names every page: URL, WARC file, offset, length and sha256. The bodies are other
 people's pages and are not committed.
 
+Needs macOS with Blood 0.0.23, Rust 1.100.1, Go 1.27, Homebrew's Node 26, cmake and clang.
+
 ```sh
 python3 -I bench/cc/fetch.py ~/.cache/fibrin-cc/data   # rebuilds the pages from the manifest, checks sha256
 bench/cc/build.sh                                      # drivers, into ~/.cache/fibrin-cc

@@ -18,7 +18,7 @@ OUT_DIR/events.jsonl.
 import argparse, gzip, json, os, pathlib, platform, random, re, signal, subprocess, sys, tempfile, threading, time, urllib.request
 
 here = pathlib.Path(__file__).resolve().parent
-CC = pathlib.Path(os.environ.get("CC", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
 NODE = "/opt/homebrew/opt/node/bin/node"
 DRIVER = str(CC / "build/node/driver.mjs")
 ENGINES = {
@@ -272,8 +272,7 @@ class Gate:
                 except FileExistsError:
                     if self.waiting != "lock":
                         self.waiting, self.since = "lock", time.monotonic()
-                        owner = LOCK / "owner"
-                        self.note("pause", why="lock held", by=owner.read_text().strip() if owner.exists() else "")
+                        self.note("pause", why="lock held")
                     time.sleep(300)
                     continue
                 (LOCK / "owner").write_text(f"{OWNER}\nstarted {time.strftime('%F %T %Z')}\n")
