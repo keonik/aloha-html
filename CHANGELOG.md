@@ -28,6 +28,8 @@ trees as 0.2.1 on every conformance case and corpus page.
 - A document of more than 2 GiB of decoded text stops with an assertion. Its text could be wrong before.
 - The CLI refuses extra arguments, prints usage errors to stderr, and colours only a terminal.
 - `conform` exits 1 when a case fails, so `conform tree` exits 1 for its six known failures.
+- The npm package is 0.2.0 and has the selector and attribute changes above. A chain of more than 256
+  compounds, which 0.1.0 ran, now throws `SelectorError`.
 
 **Fixed**
 
