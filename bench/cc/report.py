@@ -2,7 +2,7 @@
 
 Usage: python3 -I bench/cc/report.py OUT_DIR RAW.json.gz > bench/cc/RESULTS.md
 """
-import collections, gzip, json, math, pathlib, statistics, sys
+import collections, datetime, gzip, json, math, pathlib, statistics, sys
 
 here = pathlib.Path(__file__).resolve().parent
 NAMES = {"fibrin": "**Fibrin**", "lexbor": "lexbor", "html5ever": "html5ever + rcdom", "scraper": "scraper",
@@ -48,6 +48,7 @@ def main():
     raw_name = f"bench/cc/results/{raw.name}"
 
     print(f"# Fibrin on a random Common Crawl sample\n\n{label}. Raw results: `{raw_name}`.\n")
+    print((here / "SUMMARY.md").read_text())
     truncated = sum(bool(r["truncated"]) for r in manifest.values())
     sources = collections.Counter(r["source"] for r in encodings.values())
     other = sum(r["encoding"] != "UTF-8" for r in encodings.values())
@@ -208,6 +209,7 @@ def main():
                 row.append(str(differ))
             rows.append(row)
         table(["library", *WORKLOADS], rows)
+        print((here / "WORKDIFF.md").read_text())
 
     rss = {p: row for n, u in units.items() if n.startswith("workrss-") for p, row in u["data"].items()}
     if rss:
@@ -227,15 +229,21 @@ def main():
     print(f"## Run\n\n{label}. Started {starts[0]['at']} at load {starts[0]['load']}, ended {events[-1]['at']} (local, ET), "
           f"in daytime on a shared machine under the rules in `run.py`. 1-minute load before each of {len(units)} units: "
           f"median {med(loads):.1f}, max {max(loads):.1f}.\n")
-    paused, why = collections.Counter(), None
+    # a wait runs from its event to the next one, and counts under the reason it gave
+    paused, why, since = collections.Counter(), None, None
     for e in events:
+        at = datetime.datetime.strptime(e["at"], "%Y-%m-%d %H:%M:%S")
+        if why:
+            paused[why] += (at - since).total_seconds()
         if e["event"] == "pause":
-            why = e["why"]
-        elif e["event"] == "resume":
-            paused[why] += e["seconds"]
+            why, since = e["why"], at
+        elif e["event"] == "lock released while waiting":
+            since = at
+        elif e["event"] != "discard":
+            why = None
     discards = [e for e in events if e["event"] == "discard"]
     print("Waited: " + (", ".join(f"{k} {v / 60:.0f} min" for k, v in paused.most_common()) or "never")
-          + " (a wait with several causes is counted under the last). Timed units discarded and rerun: "
+          + ". Timed units discarded and rerun: "
           + (", ".join(f"{k} {v}" for k, v in collections.Counter(e["why"] for e in discards).items()) or "none")
           + ". Every event is in the raw results.\n")
     print((here / "CAVEATS.md").read_text())

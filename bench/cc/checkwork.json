@@ -1,0 +1,40 @@
+{
+ "links": {
+  "pages where each library differs from Fibrin": {
+   "scraper": 142,
+   "go": 142,
+   "cheerio": 142
+  },
+  "cheerio differs from Fibrin": 142,
+  "of those, still different with template contents removed": [],
+  "differs from Fibrin for a library but not for cheerio": {}
+ },
+ "tables": {
+  "pages where each library differs from Fibrin": {
+   "scraper": 6,
+   "go": 11,
+   "cheerio": 6
+  },
+  "cheerio differs from Fibrin": 6,
+  "of those, still different with template contents removed": [],
+  "differs from Fibrin for a library but not for cheerio": {
+   "go": [
+    "0477",
+    "0633",
+    "0885",
+    "2963",
+    "3849"
+   ]
+  }
+ },
+ "select": {
+  "pages where each library differs from Fibrin": {
+   "scraper": 129,
+   "go": 129,
+   "cheerio": 129
+  },
+  "cheerio differs from Fibrin": 129,
+  "of those, still different with template contents removed": [],
+  "differs from Fibrin for a library but not for cheerio": {}
+ }
+}
