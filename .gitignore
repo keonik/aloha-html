@@ -3,3 +3,8 @@
 bench/corpus/
 /fibrin
 tools/encdiff/target/
+packages/npm/node_modules/
+packages/npm/parser.wasm
+packages/npm/LICENSE
+packages/npm/NOTICE
+*.tgz

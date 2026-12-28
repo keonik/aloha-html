@@ -1,0 +1,58 @@
+{
+  "name": "fibrin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read links and text out of many or large HTML pages: a read-only, cheerio-style parser with WHATWG parsing and CSS selectors, in one WebAssembly file with no dependencies.",
+  "keywords": [
+    "html",
+    "parser",
+    "html5",
+    "whatwg",
+    "css-selectors",
+    "cheerio",
+    "scraper",
+    "scraping",
+    "web-scraping",
+    "wasm",
+    "webassembly"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/keonik/fibrin.git",
+    "directory": "packages/npm"
+  },
+  "homepage": "https://github.com/keonik/fibrin/tree/main/packages/npm#readme",
+  "bugs": {
+    "url": "https://github.com/keonik/fibrin/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || ^24.0.0 || ^26.0.0",
+    "bun": ">=1.5.0"
+  },
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/node.js"
+    },
+    "./web": {
+      "types": "./src/web.d.ts",
+      "default": "./src/web.js"
+    },
+    "./parser.wasm": "./parser.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "parser.wasm",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "scripts": {
+    "build": "sh scripts/build.sh",
+    "test": "node --test test/*.test.js"
+  }
+}
