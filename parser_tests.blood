@@ -239,6 +239,26 @@ test "rewriting an attribute adds no attribute storage" {
     assert d.outer_html(first(d, "i")) == "<i c=\"3\"></i>"
 }
 
+priv const PICKER: str = "<select><button><selectedcontent></selectedcontent></button><option><template><b>x</b></template>one</select><p>"
+
+test "a template mirrored into selectedcontent has contents of its own" {
+    let d = parse_str(PICKER)
+    let mirror = first(d, "selectedcontent > template")
+    let original = first(d, "option > template")
+    assert d.inner_html(mirror) == "<b>x</b>"
+    d.set_inner_html(mirror, "changed")
+    assert d.inner_html(original) == "<b>x</b>"
+    assert !d.append_child(d.template_contents(mirror), mirror)
+}
+
+test "later edits elsewhere leave selectedcontent alone" {
+    let d = parse_str(PICKER)
+    let mirror = first(d, "selectedcontent")
+    d.set_text_content(mirror, "mine")
+    d.set_inner_html(first(d, "p"), "<b>y</b>")
+    assert d.inner_html(mirror) == "mine"
+}
+
 test "selectors" {
     let d = parse_str("<ul id=nav class='a b'><li class=x>1</li><li lang=en-US>2<a href='http://e.com/a.pdf' rel='me next'>l</a></li><li></li></ul><div><p>p1</p><span></span><p>p2</p></div>")
     assert count(d, "li") == 3
