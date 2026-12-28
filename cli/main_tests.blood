@@ -1,0 +1,23 @@
+namespace fibrin.cli
+
+priv struct Ran {
+    priv status: u8
+    priv out: str
+    priv err: str
+}
+
+priv fn fibrin_with(args: Vec<str>, stdin: str) -> Ran fails { std.Malformed } {
+    provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
+        std.sys.Stdio.Capture.feed_text(stdin)
+        let status = run(args)
+        Ran { status, out: std.sys.Stdio.Capture.stdout_text()?, err: std.sys.Stdio.Capture.stderr_text()? }
+    }
+}
+
+test "pretty leaves raw text elements as they are" {
+    for name in ["iframe", "noembed", "noframes", "xmp"] {
+        let html = "<$name><b>&amp;</$name>"
+        assert fibrin_with(["pretty"], html)?.out.contains(html)
+    }
+    assert fibrin_with(["pretty"], "<plaintext><b>&amp;")?.out.contains("<plaintext><b>&amp;</plaintext>")
+}
