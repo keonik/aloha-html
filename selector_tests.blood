@@ -1,0 +1,197 @@
+namespace fibrin
+
+priv fn hits(html: str, css: str) -> str {
+    let d = parse_str(html)
+    try {
+        let out = ""
+        for n in d.query_selector_all(css)? {
+            out.push(d.attribute(n, "id") ?? "-")
+        }
+        out
+    } catch {
+        SelectorError { .. } => "error"
+    }
+}
+
+test "a comment in a selector is not whitespace" {
+    let html = "<p id=a class='x y'><b id=b class=y></b></p>"
+    assert hits(html, ".x/**/.y") == "a"
+    assert hits(html, "p/**/b") == "error"
+    assert hits(html, "p/**/ /**/b") == "b"
+    assert hits(html, "/**/p/**/>/**/b/* open") == "b"
+}
+
+test "an identifier needs more than a hyphen or a hyphen and a digit" {
+    let html = "<p id=a class='- -1 -- -a'>"
+    for bad in [".-", ".-1", "#-", "-", "[-]", "[class=-1]", ".-."] {
+        assert hits(html, bad) == "error"
+    }
+    for good in [".--", ".-a", ".\\-", ".-\\31", "[class~=--]"] {
+        assert hits(html, good) == "a"
+    }
+}
+
+test "newlines in selector strings and escapes" {
+    let html = "<p id=a title=xy>"
+    assert hits(html, "[title='x\ny']") == "error"
+    assert hits(html, "[title='x\\\ny']") == "a"
+    assert hits(html, "[title='x\\\r\ny']") == "a"
+    assert hits(html, "[title='x\\79\r\n']") == "a"
+    assert hits(html, "[title=x\\\ny]") == "error"
+}
+
+test "HTML's case-insensitive attribute values" {
+    let html = "<input id=a type=CheckBox title=Tip><svg><a id=b type=CheckBox></a></svg><p id=c lang=EN-us>"
+    assert hits(html, "[type=checkbox]") == "a"
+    assert hits(html, "[type^=check]") == "a"
+    assert hits(html, "[type=checkbox i]") == "ab"
+    assert hits(html, "[type=checkbox s]") == ""
+    assert hits(html, "[type=CheckBox s]") == "ab"
+    assert hits(html, "[lang|=en]") == "c"
+    assert hits(html, "[title=tip]") == ""
+}
+
+test "a chain of compounds long enough to exhaust the stack is refused" {
+    let html = "<p id=a></p><p id=b></p>"
+    let chain = "p"
+    let list = "#a"
+    for _ in 1..256 {
+        chain.push(" ~ p")
+        list.push(", #b")
+    }
+    assert hits(html, chain) == ""
+    assert hits(html, "$chain ~ p") == "error"
+    assert hits(html, "p:not($chain)") == "error"
+    assert hits(html, "$list, #b") == "ab"
+}
+
+test "positions within a type" {
+    let html = "<b id=a></b><i id=b></i><b id=c></b><svg id=d><g></g></svg><i id=e></i><b id=f></b>"
+    assert hits(html, "b:nth-of-type(2)") == "c"
+    assert hits(html, "body > :nth-last-of-type(2)") == "bc"
+    assert hits(html, "body > :first-of-type") == "abd"
+    assert hits(html, "body > :last-of-type") == "def"
+    assert hits(html, "body > :only-of-type") == "d"
+    assert hits(html, "body > :nth-last-child(-n+2)") == "ef"
+}
+
+test "a detached element is first and last" {
+    let d = Document.new()
+    let p = d.create_element("p")
+    for css in [":first-child", ":nth-child(1)", ":nth-last-child(1)", ":only-of-type", ":nth-last-of-type(1)"] {
+        let found = try { compile(css)?.matches(d, p) } catch { SelectorError { .. } => false }
+        assert found
+    }
+}
+
+priv fn long_row() -> Document {
+    let html: Vec<u8> = []
+    for i in 0..40000 {
+        html.push_str("<p></p><x$i></x$i>")
+    }
+    parse(html.view_of())
+}
+
+priv fn number(d: Document, css: str) -> u64 {
+    let found = d.query_selector_all(css) catch { SelectorError { .. } => [] }
+    found.len()
+}
+
+test "positions over very many siblings stay linear" {
+    let d = long_row()
+    let start = std.perf.now_ns()
+    assert number(d, "p:last-of-type") == 1
+    assert number(d, "p:only-of-type") == 0
+    assert number(d, "p:nth-last-of-type(2n)") == 20000
+    assert number(d, "body > :nth-of-type(2)") == 1
+    assert number(d, "p:nth-child(0) ~ x39999") == 0
+    assert number(d, "p:nth-of-type(0) ~ x39999") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "relative selectors with several compounds" {
+    let html = "<i id=a><u></u></i><i id=b></i><b id=c><u id=d></u><s id=e></s></b><i id=f></i>"
+    assert hits(html, "i:has(~ b u)") == "ab"
+    assert hits(html, "i:has(+ b > s)") == "b"
+    assert hits(html, "i:has(~ i ~ i)") == "a"
+    assert hits(html, "i:has(+ i ~ i)") == "a"
+    assert hits(html, "i:has(~ b u + s)") == "ab"
+    assert hits(html, "i:has(~ i ~ i u)") == ""
+    assert hits(html, "body:has(b u ~ s) > i:not(:has(u))") == "bf"
+}
+
+priv fn row_after(open: str, unit: str, count: u64, tail: str) -> Document {
+    let html: Vec<u8> = []
+    html.push_str(open)
+    for _ in 0..count {
+        html.push_str(unit)
+    }
+    for _ in 0..count {
+        html.push_str(tail)
+    }
+    parse(html.view_of())
+}
+
+test "relative selectors over very many siblings stay linear" {
+    let d = row_after("", "<i><u></u></i>", 40000, "")
+    let start = std.perf.now_ns()
+    assert number(d, "i:has(~ i b)") == 0
+    assert number(d, "i:has(+ i b)") == 0
+    assert number(d, "i:has(~ b ~ i)") == 0
+    assert number(d, "i:has(~ i ~ i u)") == 39998
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "an expensive ancestor is not tested again for every descendant" {
+    let start = std.perf.now_ns()
+    let d = row_after("", "", 40000, "<p><a></a></p>")
+    assert number(d, "body:has(x) a") == 0
+    assert number(d, "body:not(:has(x)) a") == 40000
+    let gap = row_after("<b></b>", "<!---->", 40000, "")
+    let body = gap.document_element()
+    let div = gap.create_element("div")
+    let _ = gap.append_child(gap.last_child(body), div)
+    for _ in 0..40000 {
+        let a = gap.create_element("a")
+        let _ = gap.append_child(div, a)
+    }
+    assert number(gap, "div:first-child a") == 0
+    assert number(gap, "i + div a") == 0
+    let html: Vec<u8> = []
+    html.push_str("<div class='")
+    for i in 0..20000 {
+        html.push_str("w$i ")
+    }
+    html.push_str("'>")
+    for _ in 0..40000 {
+        html.push_str("<a></a>")
+    }
+    assert number(parse(html.view_of()), ".zz a") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "nested lists over a deep tree stay polynomial" {
+    let html = std.bytes.Bytes.new()
+    for _ in 0..400 {
+        html.push_str("<div>")
+    }
+    html.push_str("<a id=a>")
+    let start = std.perf.now_ns()
+    let d = parse(html.view_of())
+    assert number(d, "a:not(:is(:is(:is(:is(x div) div) div) div) div a)") == 1
+    assert number(d, "div:has(x div div a)") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}
+
+test "substring matches in attribute values" {
+    let html = "<p id=a title='0123456789abcdefghijNAVxyz'></p><p id=b title='nnnnnnnnnnnnnnnnnnnnnav'></p><p id=c title=na></p><p id=d title='caf\u{E9} [x]'></p>"
+    assert hits(html, "[title*=nav]") == "b"
+    assert hits(html, "[title*=NAV]") == "a"
+    assert hits(html, "[title*=nAv i]") == "ab"
+    assert hits(html, "[title*='0123456789abcdefghijNAVxyz']") == "a"
+    assert hits(html, "[title*='xyz0']") == ""
+    assert hits(html, "[title*=z]") == "a"
+    assert hits(html, "[title*='\u{E9} [' i]") == "d"
+    assert hits(html, "[title*='{x}' i]") == ""
+    assert hits(html, "[title*='']") == ""
+}

@@ -49,7 +49,8 @@ test('deeply nested selectors are refused', () => {
 
 test('a selector longer than anyone writes is refused', () => {
   assert.throws(() => load('<p>')('p~'.repeat(3000) + 'p'), SelectorError);
-  assert.equal(load('<p>'.repeat(20000))('p~'.repeat(2000) + 'p').length, 18000);
+  assert.throws(() => load('<p>')('p~'.repeat(256) + 'p'), SelectorError);
+  assert.equal(load('<p>'.repeat(20000))('p~'.repeat(255) + 'p').length, 19745);
 });
 
 test('sibling selectors over very many siblings stay linear', { timeout: 30000 }, () => {

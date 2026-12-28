@@ -2,12 +2,42 @@
 
 ## Unreleased
 
+Faster parsing and serializing, and fixes from a review of the whole library. Parsing gives the same
+trees as 0.2.1 on every conformance case and corpus page.
+
+**Added**
+
 - **`compile_jquery(css)`:** `compile` that also accepts jQuery's `:contains(text)`, which is not
   CSS. It matches an element whose `textContent` has the text in it. `compile` and
   `query_selector` refuse it as before.
 - **`Document.table()`:** the whole tree as flat arrays in document order (`Table`, 7 words per node
   as `TABLE_STRIDE` says), for a host that reads memory instead of calling back for every node.
   The JavaScript package in `packages/npm`, `aloha-html` on npm, is built on it.
+
+**What may change for you**
+
+- `[type=checkbox]` and the HTML standard's other case-insensitive attribute values now match in any
+  case. The `s` flag still asks for an exact match.
+- Attribute lookups by name on HTML elements ignore case, as `set_attribute` already did.
+- Selectors that CSS does not allow are refused: `-`, `#-1` and `[a=-1]`. So is a chain of more than
+  256 compounds, which could overflow the stack.
+- `set_inner_html` parses with the options the document was parsed with, not the defaults.
+- A document of more than 2 GiB of decoded text stops with an assertion. Its text could be wrong before.
+- The CLI refuses extra arguments, prints usage errors to stderr, and colours only a terminal.
+- `conform` exits 1 when a case fails, so `conform tree` exits 1 for its six known failures.
+
+**Fixed**
+
+- `Options.hash_seed` was ignored by `parse_with` and `parse_fragment_with`. If you set it because an
+  attacker can time you, upgrade.
+- `set_text_content(0, ..)` could hang after `append_child(0, ..)`, and `max_depth: 1` could trap.
+- `outer_html` of a processing instruction or doctype was empty, and it escaped text inside
+  `<script>` and `<style>`.
+- `set_inner_html` overwrote edited `<selectedcontent>` elements.
+- UTF-16 input lost a line feed after a carriage return and a character outside the basic plane.
+- `fibrin pretty` escaped the text of `<iframe>`, `<noembed>`, `<noframes>`, `<plaintext>` and `<xmp>`.
+- Input that took quadratic time or worse: `&` over and over, NULs in CDATA, long scripts and comments
+  fed in small chunks, `:last-of-type` and its family, and `:has()` with several parts.
 
 ## 0.2.1 (2026-12-27)
 

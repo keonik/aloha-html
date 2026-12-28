@@ -22,6 +22,131 @@ test "adoption agency and foster parenting" {
     assert body_of("<table>a<tr><td>b</table>") == "a<table><tbody><tr><td>b</td></tr></tbody></table>"
 }
 
+test "text that reopens formatting leaves foreign content" {
+    let d = parse_fragment("<i><nobr>2<nobr></i>3<![CDATA[z]]>", "svg foreignObject")
+    let html = d.inner_html(d.document_element())
+    assert html == "<i><nobr>2</nobr><nobr></nobr></i><nobr>3<!--[CDATA[z]]--></nobr>"
+}
+
+priv fn first(d: Document, css: str) -> u32 {
+    let found = d.query_selector(css) catch { SelectorError { .. } => .None }
+    found ?? 0
+}
+
+test "every kind of node serializes on its own as it does in its parent" {
+    let d = parse_str("<!DOCTYPE html><?foo bar?><!--c--><style>a>b</style><p>a>b")
+    let html = ""
+    let n = d.first_child(d.root())
+    while n != 0 {
+        html.push(d.outer_html(n))
+        n = d.next_sibling(n)
+    }
+    assert html == d.to_html()
+    assert html.starts_with("<!DOCTYPE html><?foo bar?><!--c--><html>")
+    assert d.outer_html(d.first_child(first(d, "style"))) == "a>b"
+    assert d.outer_html(d.first_child(first(d, "p"))) == "a&gt;b"
+}
+
+test "escaping finds every special character wherever it falls" {
+    let raw = ["&", "<", ">", "\"", "\u{A0}", "\u{A9}", "\u{2020}"]
+    let in_text = ["&amp;", "&lt;", "&gt;", "\"", "&nbsp;", "\u{A9}", "\u{2020}"]
+    let in_value = ["&amp;", "&lt;", "&gt;", "&quot;", "&nbsp;", "\u{A9}", "\u{2020}"]
+    let d = Document.new()
+    let p = d.create_element("p")
+    for before in 0u64..35 {
+        for after in [0u64, 1, 15, 16, 17] {
+            let x = "x".repeat(before)
+            let y = "y".repeat(after)
+            for i in 0u64..7 {
+                d.set_text_content(p, "$x${raw[i]}$y${raw[i]}")
+                d.set_attribute(p, "a", "$x${raw[i]}$y")
+                assert d.outer_html(p) == "<p a=\"$x${in_value[i]}$y\">$x${in_text[i]}$y${in_text[i]}</p>"
+            }
+        }
+    }
+}
+
+test "a void element has no inner markup" {
+    let d = parse_str("<br>")
+    let br = first(d, "br")
+    let text = d.create_text("x")
+    assert d.append_child(br, text)
+    assert d.inner_html(br) == ""
+    assert d.outer_html(br) == "<br>"
+}
+
+test "noscript text parsed with scripting on is not escaped" {
+    let html = "<html><head><noscript><p>x</p></noscript></head><body><noscript><b>y</b></noscript></body></html>"
+    let d = parse_with(html, Options { scripting: true })
+    assert d.to_html() == html
+}
+
+test "id 0 is no node to the mutators" {
+    let d = parse_str("<p>x")
+    let p = first(d, "p")
+    let before = d.to_html()
+    assert !d.append_child(0, p)
+    assert !d.append_child(p, 0)
+    d.remove(0)
+    d.set_text_content(0, "y")
+    d.set_inner_html(0, "y")
+    d.set_attribute(0, "a", "b")
+    assert d.first_child(0) == 0
+    d.set_text_content(d.root(), "y")
+    assert d.to_html() == before
+}
+
+test "a template cannot be moved into its own contents" {
+    let d = parse_str("<template><p><template><b></b></template></p></template>")
+    let outer = first(d, "template")
+    let p = d.first_child(d.template_contents(outer))
+    let inner = d.first_child(p)
+    let b = d.first_child(d.template_contents(inner))
+    let before = d.to_html()
+    assert !d.append_child(p, outer)
+    assert !d.append_child(b, outer)
+    assert !d.append_child(b, d.template_contents(outer))
+    assert !d.append_child(p, p)
+    assert d.to_html() == before
+    assert d.insert_before(d.template_contents(outer), inner, p)
+    assert d.inner_html(outer) == "<template><b></b></template><p></p>"
+}
+
+test "moving a node before itself or its neighbour" {
+    let d = parse_str("<i></i><b></b><u></u>")
+    let body = first(d, "body")
+    let b = first(d, "b")
+    assert d.insert_before(body, b, b)
+    assert d.insert_before(body, b, first(d, "u"))
+    assert d.inner_html(body) == "<i></i><b></b><u></u>"
+    assert d.insert_before(body, b, first(d, "i"))
+    assert d.inner_html(body) == "<b></b><i></i><u></u>"
+    assert !d.insert_before(b, first(d, "i"), first(d, "u"))
+}
+
+test "attributes past the last one are empty" {
+    let d = parse_str("<p a=1>x<b c=2>")
+    let p = first(d, "p")
+    assert d.attribute_name(p, 0) == "a"
+    assert d.attribute_name(p, 1) == ""
+    assert d.attribute_value(p, 1).len == 0
+    assert d.attribute_name(d.first_child(p), 0) == ""
+}
+
+test "attribute lookups ignore case on HTML elements only" {
+    let d = parse_str("<p Data-X=1></p><svg viewbox=2></svg>")
+    let p = first(d, "p")
+    assert (d.attribute(p, "DATA-x") ?? "") == "1"
+    assert d.has_attribute(p, "Data-X")
+    d.set_attribute(p, "Class", "k")
+    assert (d.attribute(p, "Class") ?? "") == "k"
+    d.remove_attribute(p, "DATA-X")
+    assert d.outer_html(p) == "<p class=\"k\"></p>"
+    let svg = first(d, "svg")
+    assert d.has_attribute(svg, "viewBox")
+    assert !d.has_attribute(svg, "viewbox")
+}
+
 test "character references" {
     assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
 }
@@ -102,6 +227,46 @@ test "clones share attributes until written" {
     assert (d.attribute(found[1], "class") ?? "") == "k"
 }
 
+test "rewriting an attribute adds no attribute storage" {
+    let d = parse_str("<p a=1 b=2></p><i c=3></i>")
+    let p = first(d, "p")
+    let size = d.st.attrs.len()
+    for i in 0..10 {
+        d.set_attribute(p, "a", "$i")
+    }
+    assert d.st.attrs.len() == size
+    assert d.outer_html(p) == "<p a=\"9\" b=\"2\"></p>"
+    assert d.outer_html(first(d, "i")) == "<i c=\"3\"></i>"
+}
+
+priv const PICKER: str = "<select><button><selectedcontent></selectedcontent></button><option><template><b>x</b></template>one</select><p>"
+
+test "a template mirrored into selectedcontent has contents of its own" {
+    let d = parse_str(PICKER)
+    let mirror = first(d, "selectedcontent > template")
+    let original = first(d, "option > template")
+    assert d.inner_html(mirror) == "<b>x</b>"
+    d.set_inner_html(mirror, "changed")
+    assert d.inner_html(original) == "<b>x</b>"
+    assert !d.append_child(d.template_contents(mirror), mirror)
+}
+
+test "later edits elsewhere leave selectedcontent alone" {
+    let d = parse_str(PICKER)
+    let mirror = first(d, "selectedcontent")
+    d.set_text_content(mirror, "mine")
+    d.set_inner_html(first(d, "p"), "<b>y</b>")
+    assert d.inner_html(mirror) == "mine"
+}
+
+test "end tags in foreign content" {
+    assert body_of("<svg><clipPath><g>a</CLIPPATH>b</svg>c") == "<svg><clipPath><g>a</g></clipPath>b</svg>c"
+    assert body_of("<div><svg><g>a</div>b") == "<div><svg><g>a</g></svg></div>b"
+    assert body_of("<math><x-y>a</X-Y>b</math>c") == "<math><x-y>a</x-y>b</math>c"
+    let d = parse_fragment("<b>a</b><g>b</i>c</g>d", "svg svg")
+    assert d.inner_html(d.document_element()) == "<b>a</b><g>bc</g>d"
+}
+
 test "selectors" {
     let d = parse_str("<ul id=nav class='a b'><li class=x>1</li><li lang=en-US>2<a href='http://e.com/a.pdf' rel='me next'>l</a></li><li></li></ul><div><p>p1</p><span></span><p>p2</p></div>")
     assert count(d, "li") == 3
@@ -151,6 +316,15 @@ test "hostile nesting stays shallow" {
     let d = parse(deep.view_of())
     assert count(d, "div") == 20000
     assert d.to_html().len() > 0
+}
+
+test "the smallest depth caps keep the root element" {
+    for depth in 1u64..4 {
+        for html in ["<table>x<tr>y", "<b><p></b>x<html a=1>", "<svg><g></p>x", "<frameset><frame></frameset>x"] {
+            let d = parse_with(html, Options { max_depth: depth })
+            assert d.name(d.document_element()) == "html"
+        }
+    }
 }
 
 test "a page as dense as the corpus gets fits the reservation" {

@@ -111,7 +111,7 @@ Bun, or want the input read as written rather than as a browser would repair it.
 
 Do not run a selector that a user typed. Matching cost grows with the selector's length times the
 size of the page, and `:has` and `:contains` can cost the square of the page. Selectors over 4,096
-characters are refused. Selectors you wrote yourself are fine to run on pages from strangers, apart
+characters, or with more than 256 compounds in one chain, are refused. Selectors you wrote yourself are fine to run on pages from strangers, apart
 from `:contains` and `:has()` with two or more parts on very large or deeply nested ones.
 
 ## Errors and memory

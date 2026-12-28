@@ -54,6 +54,7 @@ pub struct Simple {
     /// Attribute operator: 0 presence, else `=`, `~`, `|`, `^`, `$`, `*`.
     priv op: u8 = 0
     priv ci: bool = false
+    priv ci_in_html: bool = false
     priv a: i64 = 0
     priv b: i64 = 0
     priv from: u32 = 0
@@ -90,8 +91,11 @@ pub struct Source {
     priv text: str
     priv at: u64 = 0
     priv depth: u64 = 0
+    priv chain: u64 = 0
     priv jquery: bool = false
 }
+
+priv const MAX_CHAIN: u64 = 256
 
 priv fn sx_peek(s: Source) -> u8 {
     if s.at < s.text.len() { s.text.byte(s.at) } else { 0 }
@@ -103,20 +107,22 @@ priv fn sx_eat(mut s: Source, c: u8) -> bool {
     true
 }
 
-priv fn sx_space(mut s: Source) -> bool {
-    let start = s.at
-    loop {
-        while s.at < s.text.len() && is_ws(sx_peek(s)) {
-            s.at += 1
-        }
-        if sx_peek(s) == '/' && s.at + 1 < s.text.len() && s.text.byte(s.at + 1) == '*' {
-            let b: [u8] = s.text
-            s.at = std.num.min(std.bytes.find(b, s.at + 2, b.len, b"*/") + 2, b.len)
-            continue
-        }
-        break
+priv fn sx_comments(mut s: Source) {
+    let b: [u8] = s.text
+    while s.at + 1 < b.len && b[s.at] == '/' && b[s.at + 1] == '*' {
+        s.at = std.num.min(std.bytes.find(b, s.at + 2, b.len, b"*/") + 2, b.len)
     }
-    s.at != start
+}
+
+priv fn sx_space(mut s: Source) -> bool {
+    let spaced = false
+    sx_comments(mut s)
+    while s.at < s.text.len() && is_ws(sx_peek(s)) {
+        s.at += 1
+        spaced = true
+        sx_comments(mut s)
+    }
+    spaced
 }
 
 priv fn hex_value(c: u8) -> u32 {
@@ -127,6 +133,15 @@ priv fn hex_value(c: u8) -> u32 {
     } else {
         16
     }
+}
+
+priv fn is_newline(c: u8) -> bool {
+    c == '\n' || c == '\r' || c == 12
+}
+
+priv fn sx_newline(mut s: Source) {
+    let cr = sx_eat(mut s, '\r')
+    if !sx_eat(mut s, '\n') && !cr { s.at += 1 }
 }
 
 /// One CSS escape, the backslash already consumed.
@@ -147,7 +162,11 @@ priv fn sx_escape(mut s: Source, mut out: Vec<u8>) {
         s.at += 1
         n += 1
     }
-    if s.at < s.text.len() && is_ws(sx_peek(s)) { s.at += 1 }
+    if is_newline(sx_peek(s)) {
+        sx_newline(mut s)
+    } else if is_ws(sx_peek(s)) {
+        s.at += 1
+    }
     if cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) { cp = 0xFFFD }
     push_cp(mut out, cp)
 }
@@ -156,13 +175,19 @@ priv fn name_byte(c: u8) -> bool {
     is_alnum(c) || c == '-' || c == '_' || c >= 0x80
 }
 
+priv fn ident_start(c: u8) -> bool {
+    c == '\\' || (name_byte(c) && !is_digit(c))
+}
+
 priv fn sx_ident(mut s: Source) -> str fails { SelectorError } {
+    let next = if s.at + 1 < s.text.len() { s.text.byte(s.at + 1) } else { 0 }
+    if !ident_start(sx_peek(s)) || (sx_peek(s) == '-' && !ident_start(next)) { fail SelectorError { at: s.at } }
     let out: Vec<u8> = []
-    let start = s.at
     while s.at < s.text.len() {
         let c = sx_peek(s)
         if c == '\\' {
             s.at += 1
+            if is_newline(sx_peek(s)) { fail SelectorError { at: s.at } }
             sx_escape(mut s, mut out)
         } else if name_byte(c) {
             out.push(c)
@@ -171,7 +196,6 @@ priv fn sx_ident(mut s: Source) -> str fails { SelectorError } {
             break
         }
     }
-    if out.len() == 0 || is_digit(s.text.byte(start)) { fail SelectorError { at: start } }
     owned(out.view_of())
 }
 
@@ -181,10 +205,15 @@ priv fn sx_quoted(mut s: Source) -> str fails { SelectorError } {
     let out: Vec<u8> = []
     while s.at < s.text.len() {
         let c = sx_peek(s)
+        if is_newline(c) { fail SelectorError { at: s.at } }
         s.at += 1
         if c == q { return owned(out.view_of()) }
         if c == '\\' {
-            sx_escape(mut s, mut out)
+            if is_newline(sx_peek(s)) {
+                sx_newline(mut s)
+            } else {
+                sx_escape(mut s, mut out)
+            }
         } else {
             out.push(c)
         }
@@ -204,7 +233,7 @@ priv fn Selector.named(mut sel: Selector, kind: Test, move name: str) -> Simple 
     Simple { kind, name: index, folded }
 }
 
-priv fn sx_signed_number(mut s: Source, mut value: i64) -> bool {
+priv fn sx_digits(mut s: Source, mut value: i64) -> bool {
     value = 0
     let digits = false
     while s.at < s.text.len() && is_digit(sx_peek(s)) {
@@ -256,7 +285,7 @@ priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
         let _ = sx_eat(mut s, '+')
     }
     let value: i64 = 0
-    let digits = sx_signed_number(mut s, mut value)
+    let digits = sx_digits(mut s, mut value)
     if (sx_peek(s) | 32) == 'n' {
         s.at += 1
         a = sign * (if digits { value } else { 1i64 })
@@ -267,13 +296,24 @@ priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
             s.at += 1
             let _ = sx_space(mut s)
             let offset: i64 = 0
-            if !sx_signed_number(mut s, mut offset) { fail SelectorError { at: s.at } }
+            if !sx_digits(mut s, mut offset) { fail SelectorError { at: s.at } }
             b = if minus { -offset } else { offset }
         }
     } else {
         if !digits { fail SelectorError { at: s.at } }
         a = 0
         b = sign * value
+    }
+}
+
+priv fn ci_value_in_html(attribute: str) -> bool {
+    match attribute {
+        "accept" | "accept-charset" | "align" | "alink" | "axis" | "bgcolor" | "charset" | "checked" | "clear" => true,
+        "codetype" | "color" | "compact" | "declare" | "defer" | "dir" | "direction" | "disabled" | "enctype" => true,
+        "face" | "frame" | "hreflang" | "http-equiv" | "lang" | "language" | "link" | "media" | "method" => true,
+        "multiple" | "nohref" | "noresize" | "noshade" | "nowrap" | "readonly" | "rel" | "rev" | "rules" => true,
+        "scope" | "scrolling" | "selected" | "shape" | "target" | "text" | "type" | "valign" | "valuetype" | "vlink" => true,
+        _ => false,
     }
 }
 
@@ -296,9 +336,11 @@ priv fn sx_attribute(mut s: Source, mut sel: Selector) -> Simple fails { Selecto
     let value = if q == '"' || q == '\'' { sx_quoted(mut s)? } else { sx_ident(mut s)? }
     simple.value = sel.add_string(value)
     let _ = sx_space(mut s)
+    simple.ci_in_html = ci_value_in_html(sel.strings[simple.folded.to_u64()])
     let flag = sx_peek(s) | 32
     if flag == 'i' || flag == 's' {
         simple.ci = flag == 'i'
+        simple.ci_in_html = false
         s.at += 1
         let _ = sx_space(mut s)
     }
@@ -354,7 +396,6 @@ priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorEr
 /// One compound selector, appended to `sel`.
 priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fails { SelectorError } {
     let parts: Vec<Simple> = []
-    let start = s.at
     if sx_eat(mut s, '*') {
         parts.push(Simple { kind: .Universal })
     } else if name_byte(sx_peek(s)) || sx_peek(s) == '\\' {
@@ -362,6 +403,7 @@ priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fa
         parts.push(sel.named(.Type, name))
     }
     loop {
+        sx_comments(mut s)
         if sx_eat(mut s, '#') {
             let name = sx_ident(mut s)?
             parts.push(sel.named(.Id, name))
@@ -376,7 +418,7 @@ priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fa
             break
         }
     }
-    if s.at == start { fail SelectorError { at: start } }
+    if parts.len() == 0 { fail SelectorError { at: s.at } }
     let from = sel.simples.len().to_u32()
     for p in parts {
         sel.simples.push(p)
@@ -386,6 +428,7 @@ priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fa
 
 priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex fails { SelectorError } {
     let parts: Vec<Compound> = []
+    let outer = s.chain
     let _ = sx_space(mut s)
     let comb: Comb = .Start
     if relative {
@@ -393,6 +436,8 @@ priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex 
         let _ = sx_space(mut s)
     }
     loop {
+        s.chain += 1
+        if s.chain > MAX_CHAIN { fail SelectorError { at: s.at } }
         parts.push(sx_compound(mut s, mut sel, comb)?)
         let spaced = sx_space(mut s)
         if s.at >= s.text.len() || sx_peek(s) == ',' || sx_peek(s) == ')' { break }
@@ -409,6 +454,7 @@ priv fn sx_complex(mut s: Source, mut sel: Selector, relative: bool) -> Complex 
         }
         let _ = sx_space(mut s)
     }
+    s.chain = outer
     let from = sel.compounds.len().to_u32()
     for p in parts {
         sel.compounds.push(p)

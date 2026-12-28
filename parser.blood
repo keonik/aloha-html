@@ -30,12 +30,14 @@ pub struct Parser {
     /// Bytes held until there is enough to sniff the encoding.
     priv head: Vec<u8> = []
     priv decided: bool = false
-    /// Size of the unfinished token at the last stall, to avoid rescanning it per chunk.
     priv stalled: u64 = 0
     priv declared: Option<Encoding> = .None
 }
 
 priv fn tb_configure(mut t: Tree, opts: Options) {
+    if opts.hash_seed != 0 { t.d.st.names = nm_new(opts.hash_seed) }
+    t.d.options = opts
+    t.d.options.hash_seed = 0
     t.b.scripting = opts.scripting
     t.b.max_depth = opts.max_depth
     t.b.max_formatting = opts.max_formatting
@@ -48,7 +50,6 @@ pub fn Parser.new() -> Parser {
 
 pub fn Parser.with_options(opts: Options) -> Parser {
     let t = Tree { d: Document.new() }
-    if opts.hash_seed != 0 { nm_reseed(mut t.d.st.names, opts.hash_seed) }
     tb_configure(mut t, opts)
     Parser { t, declared: opts.encoding }
 }
@@ -63,13 +64,19 @@ priv fn tb_run(mut t: Tree) {
     }
 }
 
+priv fn offsets_fit(t: Tree) -> bool {
+    t.d.src.len() < AUX.to_u64() && t.d.st.aux.len() < AUX.to_u64()
+}
+
 @inline(always)
 priv fn tb_end(mut t: Tree) {
+    assert(offsets_fit(t))
     t.tok.eof = true
     tb_run(mut t)
+    assert(offsets_fit(t))
     tb_process(mut t, .Eof)
     tb_apply_merged(mut t)
-    if t.d.has_selectedcontent { dm_fill_selectedcontent(mut t.d) }
+    if t.d.has_selectedcontent && t.b.context == 0 { dm_fill_selectedcontent(mut t.d) }
 }
 
 priv fn Parser.decide(mut p: Parser) {
@@ -92,8 +99,7 @@ pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
     } else {
         dc_feed(mut p.decoder, chunk, false, mut p.t.d.src)
     }
-    let waiting = p.t.d.src.len() - p.t.tok.pos
-    if p.stalled != 0 && waiting < p.stalled * 2 && std.bytes.find_byte(chunk, 0, chunk.len, '>') >= chunk.len { return }
+    if p.t.d.src.len() - p.t.tok.pos < p.stalled * 2 { return }
     tb_run(mut p.t)
     p.stalled = p.t.d.src.len() - p.t.tok.pos
 }
@@ -248,7 +254,9 @@ pub fn parse_fragment(html: str, context: str) -> Document {
 /// Replace the children of element `id` with the fragment parse of `html` (`innerHTML =`).
 pub fn Document.set_inner_html(mut d: Document, id: u32, html: str) {
     if d.kind(id) != .Element { return }
+    let opts = d.options
     let t = Tree { d: std.mem.replace(mut d, move Document.new()) }
+    tb_configure(mut t, opts)
     let bytes: [u8] = html
     let root = tb_fragment(mut t, id, bytes)
     let target = dm_contents_of(t.d, id)

@@ -51,7 +51,7 @@ pub struct Attr {
 /// Everything the tokenizer writes into: decoded bytes, names and attributes.
 pub struct Store {
     priv aux: Vec<u8> = []
-    priv names: Names = Names {}
+    priv names: Names = nm_new(0)
     priv attrs: Vec<Attr> = []
 }
 
@@ -244,35 +244,55 @@ priv fn entity_find(src: [u8], from: u64, len: u64) -> u64 {
     NEED
 }
 
-priv fn push_entity(mut out: Vec<u8>, i: u64) {
-    push_cp(mut out, ENTITY_CODEPOINTS[i * 2])
-    let second = ENTITY_CODEPOINTS[i * 2 + 1]
-    if second != 0 { push_cp(mut out, second) }
+@derive(Copy)
+pub struct CharRef {
+    priv used: u64 = 0
+    priv first: u32 = 0
+    priv second: u32 = 0
 }
 
-/// Decode the character reference starting at the `&` at `at`. Answers the number of source
-/// bytes consumed (0: not a reference, keep the `&` literal) or `NEED`.
-priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool, mut out: Vec<u8>) -> u64 {
+priv fn push_ref(mut out: Vec<u8>, r: CharRef) {
+    push_cp(mut out, r.first)
+    if r.second != 0 { push_cp(mut out, r.second) }
+}
+
+priv fn entity_ref(i: u64, used: u64) -> CharRef {
+    CharRef { used, first: ENTITY_CODEPOINTS[i * 2], second: ENTITY_CODEPOINTS[i * 2 + 1] }
+}
+
+@inline(always)
+priv fn common_ref(src: [u8], p: u64) -> CharRef {
+    let word = std.bytes.load_u32_le(src, p)
+    let three = word & 0xFFFFFF
+    if word == 0x3B706D61 { return CharRef { used: 5, first: '&' } }
+    if three == 0x3B746C { return CharRef { used: 4, first: '<' } }
+    if three == 0x3B7467 { return CharRef { used: 4, first: '>' } }
+    if word == 0x746F7571 && src[p + 4] == ';' { return CharRef { used: 6, first: '"' } }
+    CharRef {}
+}
+
+priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool) -> CharRef {
     let n = src.len
     let p = at + 1
     if p >= n {
-        return if eof { 0 } else { NEED }
+        return CharRef { used: if eof { 0 } else { NEED } }
     }
-    if src[p] == '#' { return numeric_ref(src, at, eof, mut out) }
+    if p + 5 <= n {
+        let r = common_ref(src, p)
+        if r.used != 0 { return r }
+    }
+    if src[p] == '#' { return numeric_ref(src, at, eof) }
     let q = p
     while q < n && q - p < 33 && is_alnum(src[q]) {
         q += 1
     }
     let run = q - p
-    if q == n && !eof && run < 33 { return NEED }
-    if run == 0 { return 0 }
+    if q == n && !eof && run < 33 { return CharRef { used: NEED } }
+    if run == 0 { return CharRef {} }
     if q < n && src[q] == ';' {
         // the table holds "name;" and, for legacy names, "name" as separate entries
         let i = entity_find(src, p, run + 1)
-        if i != NEED {
-            push_entity(mut out, i)
-            return run + 2
-        }
+        if i != NEED { return entity_ref(i, run + 2) }
     }
     // the longest legacy (no semicolon) name is 6 letters
     let k = std.num.min(run, 6)
@@ -280,20 +300,19 @@ priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool, mut out: Vec<u8>)
         let i = entity_find(src, p, k)
         if i != NEED {
             let after = p + k
-            if in_attr && after < n && (src[after] == '=' || is_alnum(src[after])) { return 0 }
-            push_entity(mut out, i)
-            return k + 1
+            if in_attr && after < n && (src[after] == '=' || is_alnum(src[after])) { return CharRef {} }
+            return entity_ref(i, k + 1)
         }
         k -= 1
     }
-    0
+    CharRef {}
 }
 
-priv fn numeric_ref(src: [u8], at: u64, eof: bool, mut out: Vec<u8>) -> u64 {
+priv fn numeric_ref(src: [u8], at: u64, eof: bool) -> CharRef {
     let n = src.len
     let p = at + 2
     if p >= n {
-        return if eof { 0 } else { NEED }
+        return CharRef { used: if eof { 0 } else { NEED } }
     }
     let hex = src[p] == 'x' || src[p] == 'X'
     if hex { p += 1 }
@@ -311,16 +330,15 @@ priv fn numeric_ref(src: [u8], at: u64, eof: bool, mut out: Vec<u8>) -> u64 {
         if cp <= 0x10FFFF { cp = cp * (if hex { 16u32 } else { 10u32 }) + digit }
         q += 1
     }
-    if q == n && !eof { return NEED }
-    if q == p { return 0 }
+    if q == n && !eof { return CharRef { used: NEED } }
+    if q == p { return CharRef {} }
     if q < n && src[q] == ';' { q += 1 }
     if cp == 0 || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF) {
         cp = 0xFFFD
     } else if cp >= 0x80 && cp <= 0x9F {
         cp = c1_remap(cp)
     }
-    push_cp(mut out, cp)
-    q - at
+    CharRef { used: q - at, first: cp }
 }
 
 /// Produce the next token. Its payload is left in `t`.
@@ -431,20 +449,18 @@ priv fn tk_text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resu
             i = j + 1
             continue
         }
-        let before = st.aux.len()
-        st.aux.push_bytes(src[seg..j])
-        let used = char_ref(src, j, t.eof, false, mut st.aux)
-        if used == NEED {
-            st.aux.truncate(before)
+        let r = char_ref(src, j, t.eof, false)
+        if r.used == NEED {
             end = j
             break
         }
-        if used == 0 {
-            st.aux.truncate(before)
+        if r.used == 0 {
             i = j + 1
         } else {
+            st.aux.push_bytes(src[seg..j])
+            push_ref(mut st.aux, r)
             copied = true
-            seg = j + used
+            seg = j + r.used
             i = seg
         }
     }
@@ -546,7 +562,7 @@ priv fn tk_tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: b
                 if i == NEED { return tk_cut_off(mut t, src) }
             }
         }
-        if !tk_duplicate(mut t, st, first, attr_name) {
+        if st.attrs.len() == first || !tk_duplicate(mut t, st, first, attr_name) {
             st.attrs.push(Attr { name: attr_name, off: value.off, len: value.len })
         }
     }
@@ -585,82 +601,61 @@ priv fn tk_duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool
     false
 }
 
+@inline(always)
+priv fn tk_value(mut st: Store, src: [u8], from: u64, seg: u64, to: u64, at: u64) -> Str {
+    if seg == from { return src_str(from, to) }
+    st.aux.push_bytes(src[seg..to])
+    aux_str(at, st.aux.len())
+}
+
+priv fn tk_value_escape(t: Tokenizer, src: [u8], mut st: Store, seg: u64, j: u64) -> u64 {
+    let r = if src[j] == 0 { CharRef { used: 1, first: 0xFFFD } } else { char_ref(src, j, t.eof, true) }
+    if r.used == NEED { return NEED }
+    if r.used == 0 { return seg }
+    st.aux.push_bytes(src[seg..j])
+    push_ref(mut st.aux, r)
+    j + r.used
+}
+
 /// A quoted attribute value starting at `i`; answers the index after the closing quote.
 @inline(always)
 priv fn tk_quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
-    let n = src.len
-    let j = scan3(src, i, q, '&', 0)
-    if j >= n { return NEED }
-    if src[j] == q {
-        value = src_str(i, j)
-        return j + 1
-    }
     let at = st.aux.len()
     let seg = i
+    let j = i
     loop {
-        if j >= n { break NEED }
-        let c = src[j]
-        if c == q {
-            st.aux.push_bytes(src[seg..j])
-            value = aux_str(at, st.aux.len())
+        j = scan3(src, j, q, '&', 0)
+        if j >= src.len { break NEED }
+        if src[j] == q {
+            value = tk_value(mut st, src, i, seg, j, at)
             break j + 1
         }
-        if c == 0 {
-            st.aux.push_bytes(src[seg..j])
-            push_cp(mut st.aux, 0xFFFD)
-            seg = j + 1
-            j = scan3(src, seg, q, '&', 0)
-        } else {
-            st.aux.push_bytes(src[seg..j])
-            seg = j
-            let used = char_ref(src, j, t.eof, true, mut st.aux)
-            if used == NEED { break NEED }
-            seg = j + used
-            let next = if used == 0 { j + 1 } else { seg }
-            j = scan3(src, next, q, '&', 0)
-        }
+        seg = tk_value_escape(t, src, mut st, seg, j)
+        if seg == NEED { break NEED }
+        j = std.num.max(seg, j + 1)
     }
 }
 
 /// An unquoted value; answers the index of the terminating byte.
 priv fn tk_bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value: Str) -> u64 {
-    let n = src.len
-    let j = i
-    while j < n {
-        let c = src[j]
-        if is_ws(c) || c == '>' || c == '&' || c == 0 { break }
-        j += 1
-    }
-    if j >= n { return NEED }
-    if src[j] != '&' && src[j] != 0 {
-        value = src_str(i, j)
-        return j
-    }
     let at = st.aux.len()
     let seg = i
-    while j < n {
+    let j = scan_bare(src, i)
+    while j < src.len {
         let c = src[j]
-        if is_ws(c) || c == '>' { break }
-        if c == 0 {
-            st.aux.push_bytes(src[seg..j])
-            push_cp(mut st.aux, 0xFFFD)
-            j += 1
-            seg = j
-        } else if c == '&' {
-            st.aux.push_bytes(src[seg..j])
-            seg = j
-            let used = char_ref(src, j, t.eof, true, mut st.aux)
-            if used == NEED { return NEED }
-            seg = j + used
-            j = if used == 0 { j + 1 } else { seg }
+        if is_ws(c) || c == '>' {
+            value = tk_value(mut st, src, i, seg, j, at)
+            return j
+        }
+        if c == '&' || c == 0 {
+            seg = tk_value_escape(t, src, mut st, seg, j)
+            if seg == NEED { return NEED }
+            j = scan_bare(src, std.num.max(seg, j + 1))
         } else {
-            j += 1
+            j = scan_bare(src, j + 1)
         }
     }
-    if j >= n { return NEED }
-    st.aux.push_bytes(src[seg..j])
-    value = aux_str(at, st.aux.len())
-    j
+    NEED
 }
 
 /// Everything after `<!`.
@@ -759,17 +754,17 @@ priv fn tk_cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
         t.pos = start + 1
         return .Null
     }
-    let end = std.bytes.find(src, start, n, b"]]>")
-    let found = end < n
-    let nul = std.bytes.find_byte(src, start, end, 0)
-    if nul < end {
-        end = nul
-        found = false
-    } else if !found && !t.eof {
-        end = if n >= start + 2 { n - 2 } else { start }
-        if end == start { return .More }
+    let end = std.bytes.find_byte2(src, start, n, ']', 0)
+    while end < n && src[end] == ']' {
+        if end + 2 >= n {
+            if !t.eof { break }
+        } else if src[end + 1] == ']' && src[end + 2] == '>' {
+            break
+        }
+        end = std.bytes.find_byte2(src, end + 1, n, ']', 0)
     }
     if end == start {
+        if start + 2 >= n { return .More }
         t.pos = start + 3
         t.state = .Data
         return .Skip
@@ -838,20 +833,18 @@ priv fn tk_raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> 
             i = seg
             continue
         }
-        let before = st.aux.len()
-        st.aux.push_bytes(src[seg..j])
-        let used = char_ref(src, j, t.eof, false, mut st.aux)
-        if used == NEED {
-            st.aux.truncate(before)
+        let r = char_ref(src, j, t.eof, false)
+        if r.used == NEED {
             end = j
             break
         }
-        if used == 0 {
-            st.aux.truncate(before)
+        if r.used == 0 {
             i = j + 1
         } else {
+            st.aux.push_bytes(src[seg..j])
+            push_ref(mut st.aux, r)
             copied = true
-            seg = j + used
+            seg = j + r.used
             i = seg
         }
     }

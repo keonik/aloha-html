@@ -1,0 +1,67 @@
+namespace fibrin
+
+test "references that decode to nothing stay linear" {
+    for unit in ["& ", "&x ", "a&b=c;"] {
+        for head in ["<p>", "<title>", "<a b=\"", "<a b="] {
+            let input = repeated(head, unit, 500000)
+            assert(parses_quickly(input.view_of()) >= 4)
+        }
+    }
+}
+
+test "a literal ampersand leaves an attribute value in the source" {
+    let d = parse(b"<a href=\"?a=1&b=2&c\" id=x&y title=\"&&amp;&lt&gt;&quot;&quot&nope;\">&&amp;&lt;&gt&quot;&am</a>")
+    assert(d.to_html() == "<html><head></head><body><a href=\"?a=1&amp;b=2&amp;c\" id=\"x&amp;y\" title=\"&amp;&amp;&lt;&gt;&quot;&quot;&amp;nope;\">&amp;&amp;&lt;&gt;\"&amp;am</a></body></html>")
+    let plain = parse(b"<a href=\"?a=1&b=2&c\" id=x&y>1 & 2</a>")
+    assert(plain.st.aux.len() == 0)
+}
+
+test "unquoted values end where the standard says, at any length" {
+    let pad = ""
+    for _ in 0..40 {
+        let d = parse_str("<a b=$pad\u{1}\"'<=`/\u{E9} c=$pad/>")
+        let a = d.last_child(d.last_child(d.document_element()))
+        assert(d.attribute(a, "b") == .Some("$pad\u{1}\"'<=`/\u{E9}"))
+        assert(d.attribute(a, "c") == .Some("$pad/"))
+        pad.push("x")
+    }
+}
+
+test "a wide tag keeps the first of each attribute" {
+    let input: Vec<u8> = []
+    for width in [2000u64, 40, 33, 32, 31] {
+        input.push_str("<br")
+        input.push_bytes(numbered(" x", "=a", width).view_of())
+        input.push_str(" x7=b x${width - 1}=b last=c last=d>")
+    }
+    let d = parse(input.view_of())
+    let br = d.first_child(d.last_child(d.document_element()))
+    for width in [2000u64, 40, 33, 32, 31] {
+        assert(dm_node(d, br).b.to_u64() == width + 1)
+        assert(d.attribute(br, "x7") == .Some("a"))
+        assert(d.attribute(br, "x${width - 1}") == .Some("a"))
+        assert(d.attribute(br, "last") == .Some("c"))
+        br = d.next_sibling(br)
+    }
+}
+
+test "NULs in a CDATA section stay linear" {
+    let input = repeated("<svg><![CDATA[", "a\0", 400000)
+    assert(parses_quickly(input.view_of()) > 4)
+}
+
+test "CDATA sections end at the first ]]>, fed whole or a byte at a time" {
+    for html in [
+        "<svg><![CDATA[a]]>b", "<svg><![CDATA[]]>b", "<svg><![CDATA[]]]]>b", "<svg><![CDATA[a]b]]c]>]]]>b",
+        "<svg><![CDATA[a]", "<svg><![CDATA[a]]", "<svg><![CDATA[]]", "<svg><![CDATA[a\0]\0]]>b", "<svg><![CDATA[",
+    ] {
+        let bytes: [u8] = html
+        let p = Parser.new()
+        for i in 0..bytes.len {
+            p.feed(bytes[i..i + 1])
+        }
+        assert(p.finish().to_html() == parse(bytes).to_html())
+    }
+    let d = parse(b"<svg><![CDATA[a]b]]c]>]]]>d")
+    assert(d.text_content(d.root()) == "a]b]]c]>]d")
+}

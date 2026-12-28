@@ -6,29 +6,46 @@ priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {
     let n = s.len
     let done: u64 = 0
     let i: u64 = 0
-    while i < n {
+    loop {
+        i = scan_escape(s, i, in_attr)
+        if i >= n { break }
         let c = s[i]
-        if c != '&' && c != '<' && c != '>' && c != '"' && c != 0xC2 {
+        if c == 0xC2 && (i + 1 == n || s[i + 1] != 0xA0) {
             i += 1
             continue
         }
-        let rep = match c {
+        out.push_bytes(s[done..i])
+        out.push_str(match c {
             '&' => "&amp;",
             '<' => "&lt;",
             '>' => "&gt;",
-            '"' => if in_attr { "&quot;" } else { "" },
-            _ => if i + 1 < n && s[i + 1] == 0xA0 { "&nbsp;" } else { "" },
-        }
-        if !rep.is_empty() {
-            out.push_bytes(s[done..i])
-            out.push_str(rep)
-            done = if c == 0xC2 { i + 2 } else { i + 1 }
-            i = done
-        } else {
-            i += 1
-        }
+            '"' => "&quot;",
+            _ => "&nbsp;",
+        })
+        i += if c == 0xC2 { 2 } else { 1 }
+        done = i
     }
     out.push_bytes(s[done..n])
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn scan_escape(s: [u8], from: u64, in_attr: bool) -> u64 {
+    let n = s.len
+    let i = from
+    let quote: u8 = if in_attr { '"' } else { '&' }
+    while i + 16 <= n {
+        let v: simd<u8, 16> = std.simd.u8x16.load_slice(s, i)
+        let m: u32 = ((v == '&') | (v == '<') | (v == '>') | (v == quote) | (v == 0xC2)).bitmask()
+        if m != 0 { return i + m.trailing_zeros().to_u64() }
+        i += 16
+    }
+    while i < n {
+        let c = s[i]
+        if (c <= '>' && (c == '&' || c == '<' || c == '>' || c == quote)) || c == 0xC2 { break }
+        i += 1
+    }
+    i
 }
 
 priv fn Document.push_open_tag(d: Document, n: Node, mut out: Vec<u8>) {
@@ -50,79 +67,83 @@ priv fn Document.serializes_void(d: Document, n: Node) -> bool {
     n.ns == .Html && (atom_flags(n.name) & F_VOID) != 0
 }
 
-priv fn Document.literal_text(d: Document, parent: u32, scripting: bool) -> bool {
+priv fn Document.literal_text(d: Document, parent: u32) -> bool {
     let p = dm_node(d, parent)
     if p.kind != .Element || p.ns != .Html { return false }
-    (atom_flags(p.name) & F_RAW) != 0 || (scripting && p.name == N_NOSCRIPT)
+    (atom_flags(p.name) & F_RAW) != 0 || (d.raw_noscript && p.name == N_NOSCRIPT)
+}
+
+priv fn Document.push_leaf(d: Document, id: u32, mut out: Vec<u8>) {
+    let x = dm_node(d, id)
+    match x.kind {
+        .Text => {
+            if d.literal_text(x.parent) {
+                out.push_bytes(d.data(id))
+            } else {
+                push_escaped(mut out, d.data(id), false)
+            }
+        }
+        .Comment => {
+            out.push_str("<!--")
+            out.push_bytes(d.data(id))
+            out.push_str("-->")
+        }
+        .Pi => {
+            out.push_str("<?")
+            nm_push_to(d.st.names, x.name, mut out)
+            out.push(' ')
+            out.push_bytes(d.data(id))
+            out.push_str("?>")
+        }
+        .Doctype => {
+            out.push_str("<!DOCTYPE ")
+            out.push_str(d.doctypes[x.extra.to_u64()].name)
+            out.push('>')
+        }
+        _ => {}
+    }
 }
 
 /// Serialize the descendants of `root` (not `root` itself) into `out`, without recursion.
 priv fn Document.serialize_children(d: Document, root: u32, mut out: Vec<u8>) {
+    if d.serializes_void(dm_node(d, root)) { return }
     let scope = dm_contents_of(d, root)
     let n = d.first_child(scope)
     // templates whose contents we are inside of
     let hosts: Vec<u32> = []
-    loop {
-        while n != 0 {
-            let x = dm_node(d, n)
-            match x.kind {
-                .Element => {
-                    d.push_open_tag(x, mut out)
-                    if !d.serializes_void(x) {
-                        let inner = dm_contents_of(d, n)
-                        let c = d.first_child(inner)
-                        if c != 0 {
-                            if inner != n { hosts.push(n) }
-                            n = c
-                            continue
-                        }
-                        d.push_close_tag(n, mut out)
-                    }
+    while n != 0 {
+        let x = dm_node(d, n)
+        if x.kind == .Element {
+            d.push_open_tag(x, mut out)
+            if !d.serializes_void(x) {
+                let inner = dm_contents_of(d, n)
+                let c = d.first_child(inner)
+                if c != 0 {
+                    if inner != n { hosts.push(n) }
+                    n = c
+                    continue
                 }
-                .Text => {
-                    if d.literal_text(x.parent, false) {
-                        out.push_bytes(d.data(n))
-                    } else {
-                        push_escaped(mut out, d.data(n), false)
-                    }
-                }
-                .Comment => {
-                    out.push_str("<!--")
-                    out.push_bytes(d.data(n))
-                    out.push_str("-->")
-                }
-                .Pi => {
-                    out.push_str("<?")
-                    nm_push_to(d.st.names, x.name, mut out)
-                    out.push(' ')
-                    out.push_bytes(d.data(n))
-                    out.push_str("?>")
-                }
-                .Doctype => {
-                    out.push_str("<!DOCTYPE ")
-                    out.push_str(d.doctypes[x.extra.to_u64()].name)
-                    out.push('>')
-                }
-                _ => {}
-            }
-            // advance, closing every element we finish
-            loop {
-                let next = d.next_sibling(n)
-                if next != 0 {
-                    n = next
-                    break
-                }
-                let parent = d.parent(n)
-                if parent == scope {
-                    n = 0
-                    break
-                }
-                n = if d.kind(parent) == .Fragment { hosts.pop() ?? 0 } else { parent }
-                if n == 0 { break }
                 d.push_close_tag(n, mut out)
             }
+        } else {
+            d.push_leaf(n, mut out)
         }
-        break
+        // advance, closing every element we finish
+        loop {
+            let next = d.next_sibling(n)
+            if next != 0 {
+                n = next
+                break
+            }
+            let parent = d.parent(n)
+            if parent == scope {
+                n = 0
+                break
+            }
+            n = if d.kind(parent) == .Fragment { hosts.pop() ?? 0 } else { parent }
+            if n == 0 { break }
+            d.push_close_tag(n, mut out)
+        }
     }
 }
 
@@ -142,7 +163,7 @@ priv fn dm_contents_of(d: Document, n: u32) -> u32 {
 pub fn Document.inner_html(d: Document, id: u32) -> str {
     let out: Vec<u8> = []
     d.serialize_children(id, mut out)
-    owned(out.view_of())
+    std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move out))
 }
 
 /// Append `id` itself and everything under it (`outerHTML`).
@@ -155,20 +176,15 @@ pub fn Document.outer_html_into(d: Document, id: u32, mut out: Vec<u8>) {
             d.serialize_children(id, mut out)
             d.push_close_tag(id, mut out)
         }
-        .Text => push_escaped(mut out, d.data(id), false),
-        .Comment => {
-            out.push_str("<!--")
-            out.push_bytes(d.data(id))
-            out.push_str("-->")
-        }
-        _ => d.serialize_children(id, mut out),
+        .Document | .Fragment => d.serialize_children(id, mut out),
+        _ => d.push_leaf(id, mut out),
     }
 }
 
 pub fn Document.outer_html(d: Document, id: u32) -> str {
     let out: Vec<u8> = []
     d.outer_html_into(id, mut out)
-    owned(out.view_of())
+    std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move out))
 }
 
 /// The whole document, serialized.

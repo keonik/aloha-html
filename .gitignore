@@ -1,6 +1,6 @@
 .blood/
 *.o
-bench/corpus/
+/bench/corpus
 /fibrin
 tools/encdiff/target/
 packages/npm/node_modules/

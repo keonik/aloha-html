@@ -9,6 +9,12 @@ priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
     while pending.len() != 0 {
         let (from, to) = pending[pending.len() - 1]
         pending.truncate(pending.len() - 1)
+        let contents = d.template_contents(from)
+        if contents != 0 {
+            let copy = dm_alloc(mut d, Node { kind: .Fragment, extra: to })
+            d.nodes[to.to_u64()].extra = copy
+            pending.push((contents, copy))
+        }
         let c = d.first_child(from)
         while c != 0 {
             let copy = d.copy_node(c)
@@ -31,12 +37,12 @@ priv fn Document.copy_node(mut d: Document, id: u32) -> u32 {
         name: n.name,
         a: n.a,
         b: n.b,
-        extra: n.extra,
         bloom: n.bloom,
     })
 }
 
 priv fn dm_fill_selectedcontent(mut d: Document) {
+    d.has_selectedcontent = false
     let n = d.first_child(DOC)
     let selects: Vec<u32> = []
     while n != 0 {
