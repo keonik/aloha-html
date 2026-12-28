@@ -64,3 +64,47 @@ test "a chain of compounds long enough to exhaust the stack is refused" {
     assert hits(html, "p:not($chain)") == "error"
     assert hits(html, "$list, #b") == "ab"
 }
+
+test "positions within a type" {
+    let html = "<b id=a></b><i id=b></i><b id=c></b><svg id=d><g></g></svg><i id=e></i><b id=f></b>"
+    assert hits(html, "b:nth-of-type(2)") == "c"
+    assert hits(html, "body > :nth-last-of-type(2)") == "bc"
+    assert hits(html, "body > :first-of-type") == "abd"
+    assert hits(html, "body > :last-of-type") == "def"
+    assert hits(html, "body > :only-of-type") == "d"
+    assert hits(html, "body > :nth-last-child(-n+2)") == "ef"
+}
+
+test "a detached element is first and last" {
+    let d = Document.new()
+    let p = d.create_element("p")
+    for css in [":first-child", ":nth-child(1)", ":nth-last-child(1)", ":only-of-type", ":nth-last-of-type(1)"] {
+        let found = try { compile(css)?.matches(d, p) } catch { SelectorError { .. } => false }
+        assert found
+    }
+}
+
+priv fn long_row() -> Document {
+    let html: Vec<u8> = []
+    for i in 0..40000 {
+        html.push_str("<p></p><x$i></x$i>")
+    }
+    parse(html.view_of())
+}
+
+priv fn number(d: Document, css: str) -> u64 {
+    let found = d.query_selector_all(css) catch { SelectorError { .. } => [] }
+    found.len()
+}
+
+test "positions over very many siblings stay linear" {
+    let d = long_row()
+    let start = std.perf.now_ns()
+    assert number(d, "p:last-of-type") == 1
+    assert number(d, "p:only-of-type") == 0
+    assert number(d, "p:nth-last-of-type(2n)") == 20000
+    assert number(d, "body > :nth-of-type(2)") == 1
+    assert number(d, "p:nth-child(0) ~ x39999") == 0
+    assert number(d, "p:nth-of-type(0) ~ x39999") == 0
+    assert std.perf.now_ns() - start < 2_000_000_000
+}

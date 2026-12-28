@@ -2,6 +2,12 @@
 namespace fibrin
 
 /// Per-run state: names resolved to this document's atoms, filters and position caches.
+@derive(Copy)
+priv struct TypePosition {
+    priv front: u32
+    priv back: u32
+}
+
 pub struct Query {
     /// The atom of each selector string (0: the document never uses that name).
     priv atoms: Vec<u32> = []
@@ -10,7 +16,8 @@ pub struct Query {
     priv above: Vec<u64> = []
     /// 1-based position of a node among its element siblings; 0 = not computed.
     priv position: Vec<u32> = []
-    priv type_position: Vec<u32> = []
+    priv by_type: Vec<TypePosition> = []
+    priv type_counts: Vec<u32> = []
     /// Element-child count per parent; 0 = not computed.
     priv children: Vec<u32> = []
     priv scope: u32 = 0
@@ -89,61 +96,35 @@ priv fn Document.next_element(d: Document, n: u32) -> u32 {
     p
 }
 
-priv fn Document.same_type(d: Document, a: u32, b: u32) -> bool {
-    let x = dm_node(d, a)
-    let y = dm_node(d, b)
-    x.name == y.name && x.ns == y.ns
-}
-
-priv fn zeroed(mut v: Vec<u32>, n: u64) {
-    v.reserve(n)
-    while v.len() < n {
-        v.push(0)
-    }
-}
-
-/// Position of `n` among its element siblings (of its own type when `typed`), from 1.
-priv fn qy_index_of(mut q: Query, d: Document, n: u32, typed: bool) -> u32 {
-    let size = d.nodes.len()
-    if typed {
-        zeroed(mut q.type_position, size)
-    } else {
-        zeroed(mut q.position, size)
-    }
+/// Position of `n` among its element siblings, from 1.
+priv fn qy_index_of(mut q: Query, d: Document, n: u32) -> u32 {
+    if q.position.len() == 0 { q.position = Vec.filled(d.nodes.len(), 0) }
+    let start = n
     let count: u32 = 0
-    let p = n
-    while p != 0 {
-        if !typed || d.same_type(p, n) {
-            let known = if typed { q.type_position[p.to_u64()] } else { q.position[p.to_u64()] }
-            if known != 0 {
-                count += known
-                break
-            }
-            count += 1
-        }
-        p = d.prev_element(p)
+    loop {
+        count = q.position[start.to_u64()]
+        if count != 0 { break }
+        let p = d.prev_element(start)
+        if p == 0 { break }
+        start = p
     }
-    if typed {
-        q.type_position[n.to_u64()] = count
-    } else {
-        q.position[n.to_u64()] = count
+    if count == 0 {
+        count = 1
+        q.position[start.to_u64()] = 1
+    }
+    while start != n {
+        start = d.next_element(start)
+        count += 1
+        q.position[start.to_u64()] = count
     }
     count
 }
 
 /// Position of `n` counting from the last element sibling, from 1.
-priv fn qy_index_from_end(mut q: Query, d: Document, n: u32, typed: bool) -> u32 {
-    if typed {
-        let count: u32 = 1
-        let p = d.next_element(n)
-        while p != 0 {
-            if d.same_type(p, n) { count += 1 }
-            p = d.next_element(p)
-        }
-        return count
-    }
+priv fn qy_index_from_end(mut q: Query, d: Document, n: u32) -> u32 {
     let parent = d.parent(n)
-    zeroed(mut q.children, d.nodes.len())
+    if parent == 0 { return 1 }
+    if q.children.len() == 0 { q.children = Vec.filled(d.nodes.len(), 0) }
     let total = q.children[parent.to_u64()]
     if total == 0 {
         let c = d.first_child(parent)
@@ -153,7 +134,43 @@ priv fn qy_index_from_end(mut q: Query, d: Document, n: u32, typed: bool) -> u32
         }
         q.children[parent.to_u64()] = total
     }
-    total + 1 - qy_index_of(mut q, d, n, false)
+    total + 1 - qy_index_of(mut q, d, n)
+}
+
+priv fn Document.type_index(d: Document, n: u32) -> u64 {
+    let x = dm_node(d, n)
+    x.name.to_u64() * 3 + (match x.ns { .Html => 0u64, .Svg => 1, .MathMl => 2 })
+}
+
+/// Position of `n` among the siblings of its own type, counted from each end, from 1.
+priv fn qy_type_position(mut q: Query, d: Document, n: u32) -> TypePosition {
+    let parent = d.parent(n)
+    if parent == 0 { return TypePosition { front: 1, back: 1 } }
+    if q.by_type.len() == 0 {
+        q.by_type = Vec.filled(d.nodes.len(), TypePosition { front: 0, back: 0 })
+        q.type_counts = Vec.filled((KNOWN_COUNT.to_u64() + d.st.names.dynamic.len() + 1) * 3, 0)
+    }
+    if q.by_type[n.to_u64()].front == 0 {
+        let c = d.first_child(parent)
+        while c != 0 {
+            if d.kind(c) == .Element {
+                let t = d.type_index(c)
+                q.type_counts[t] += 1
+                q.by_type[c.to_u64()].front = q.type_counts[t]
+            }
+            c = d.next_sibling(c)
+        }
+        c = d.first_child(parent)
+        while c != 0 {
+            if d.kind(c) == .Element {
+                let t = d.type_index(c)
+                q.by_type[c.to_u64()].back = q.type_counts[t]
+                q.type_counts[t] -= 1
+            }
+            c = d.next_sibling(c)
+        }
+    }
+    q.by_type[n.to_u64()]
 }
 
 /// Is `position` = a*k + b for some k >= 0?
@@ -250,13 +267,16 @@ priv fn Selector.simple_matches(sel: Selector, d: Document, mut q: Query, s: Sim
         .FirstChild => d.prev_element(n) == 0,
         .LastChild => d.next_element(n) == 0,
         .OnlyChild => d.prev_element(n) == 0 && d.next_element(n) == 0,
-        .FirstOfType => qy_index_of(mut q, d, n, true) == 1,
-        .LastOfType => qy_index_from_end(mut q, d, n, true) == 1,
-        .OnlyOfType => qy_index_of(mut q, d, n, true) == 1 && qy_index_from_end(mut q, d, n, true) == 1,
-        .Nth => nth_matches(s.a, s.b, qy_index_of(mut q, d, n, false)),
-        .NthLast => nth_matches(s.a, s.b, qy_index_from_end(mut q, d, n, false)),
-        .NthOfType => nth_matches(s.a, s.b, qy_index_of(mut q, d, n, true)),
-        .NthLastOfType => nth_matches(s.a, s.b, qy_index_from_end(mut q, d, n, true)),
+        .FirstOfType => qy_type_position(mut q, d, n).front == 1,
+        .LastOfType => qy_type_position(mut q, d, n).back == 1,
+        .OnlyOfType => {
+            let p = qy_type_position(mut q, d, n)
+            p.front == 1 && p.back == 1
+        },
+        .Nth => nth_matches(s.a, s.b, qy_index_of(mut q, d, n)),
+        .NthLast => nth_matches(s.a, s.b, qy_index_from_end(mut q, d, n)),
+        .NthOfType => nth_matches(s.a, s.b, qy_type_position(mut q, d, n).front),
+        .NthLastOfType => nth_matches(s.a, s.b, qy_type_position(mut q, d, n).back),
         .Is => sel.any_of(d, mut q, s.from, s.to, n),
         .Not => !sel.any_of(d, mut q, s.from, s.to, n),
         .Has => sel.has(d, mut q, s.from, s.to, n),
@@ -426,14 +446,14 @@ priv fn Selector.has_later(sel: Selector, d: Document, mut q: Query, c: u64, anc
         let n = d.last_child(parent)
         while n != 0 {
             if d.kind(n) == .Element && sel.complex_matches(d, mut q, c, n, anchor) {
-                last = qy_index_of(mut q, d, n, false)
+                last = qy_index_of(mut q, d, n)
                 break
             }
             n = d.prev_sibling(n)
         }
         q.last_match.insert(key, last)
     }
-    last > qy_index_of(mut q, d, anchor, false)
+    last > qy_index_of(mut q, d, anchor)
 }
 
 priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, above: u64) -> bool {
