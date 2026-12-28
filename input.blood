@@ -9,19 +9,15 @@ pub fn encoding_for_label(label: str) -> Option<Encoding> {
     let b: [u8] = label
     let from: u64 = 0
     let to = b.len
-    while from < to && is_ws_or_cr(b[from]) {
+    while from < to && is_ws(b[from]) {
         from += 1
     }
-    while to > from && is_ws_or_cr(b[to - 1]) {
+    while to > from && is_ws(b[to - 1]) {
         to -= 1
     }
     // the longest label is 19 bytes, and every label is ASCII
     if to - from > 19 || std.bytes.find_non_ascii(b, from, to) < to { return .None }
     label_encoding(lowered(label[from..to]))
-}
-
-priv fn is_ws_or_cr(c: u8) -> bool {
-    is_ws(c) || c == '\r'
 }
 
 /// What a declaration inside the document may name: bytes that could be read that far are not

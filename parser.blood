@@ -30,7 +30,8 @@ pub struct Parser {
     /// Bytes held until there is enough to sniff the encoding.
     priv head: Vec<u8> = []
     priv decided: bool = false
-    /// Size of the unfinished token at the last stall, to avoid rescanning it per chunk.
+    /// Size of the unfinished token at the last stall. It is scanned again only once the input
+    /// waiting has doubled, so that a long token costs linear time however it is chopped up.
     priv stalled: u64 = 0
     priv declared: Option<Encoding> = .None
 }
@@ -93,8 +94,7 @@ pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
     } else {
         dc_feed(mut p.decoder, chunk, false, mut p.t.d.src)
     }
-    let waiting = p.t.d.src.len() - p.t.tok.pos
-    if p.stalled != 0 && waiting < p.stalled * 2 && std.bytes.find_byte(chunk, 0, chunk.len, '>') >= chunk.len { return }
+    if p.t.d.src.len() - p.t.tok.pos < p.stalled * 2 { return }
     tb_run(mut p.t)
     p.stalled = p.t.d.src.len() - p.t.tok.pos
 }
