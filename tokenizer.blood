@@ -567,7 +567,7 @@ priv fn tk_tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: b
                 if i == NEED { return tk_cut_off(mut t, src) }
             }
         }
-        if !tk_duplicate(mut t, st, first, attr_name) {
+        if st.attrs.len() == first || !tk_duplicate(mut t, st, first, attr_name) {
             st.attrs.push(Attr { name: attr_name, off: value.off, len: value.len })
         }
     }
