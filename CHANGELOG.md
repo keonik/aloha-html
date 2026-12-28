@@ -7,7 +7,7 @@
   `query_selector` refuse it as before.
 - **`Document.table()`:** the whole tree as flat arrays in document order (`Table`, 7 words per node
   as `TABLE_STRIDE` says), for a host that reads memory instead of calling back for every node.
-  The JavaScript package in `packages/npm` is built on it.
+  The JavaScript package in `packages/npm`, `aloha-html` on npm, is built on it.
 
 ## 0.2.1 (2026-12-27)
 

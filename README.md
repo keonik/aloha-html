@@ -16,6 +16,8 @@ don't have to, and recovers from your markup without comment.
 blood pkg add github:keonik/fibrin@v0.2.1
 ```
 
+JavaScript developers: `npm install aloha-html` ([packages/npm](packages/npm)).
+
 Built, tested and measured with Blood 0.0.23.
 
 ## Results
