@@ -1,20 +1,20 @@
-# fibrin
+# Fibrin
 
 **Read the links and text out of many or large HTML pages, in Node or Bun.** That is the job fibrin
 suits: a crawler, a link checker or a text extractor that loads a page, picks things out of it and
 throws it away. It has a cheerio-style API, parses HTML by the WHATWG standard, runs as one
-WebAssembly file, and has no dependencies, no install script and nothing to compile.
+WebAssembly file, and has no dependencies, no install script and nothing to compile. The npm package is `aloha-html`.
 
 **It is read-only.** It cannot change a document.
 
 ```sh
-npm install fibrin
+npm install aloha-html
 ```
 
 Save this as `links.mjs` and run `node links.mjs` or `bun links.mjs`:
 
 ```js
-import { load } from 'fibrin';
+import { load } from 'aloha-html';
 
 // Your pages: from fetch(), readFileSync() or a crawl.
 const pages = [
@@ -41,7 +41,7 @@ Blog
 
 `load` takes a string, or a `Buffer`, `Uint8Array` or `ArrayBuffer`, whose encoding is then worked
 out as a browser would (byte order mark, `<meta charset>`, and so on). Nothing needs freeing.
-TypeScript types are included. It is ESM; on the Node versions supported, `require('fibrin')` works
+TypeScript types are included. It is ESM; on the Node versions supported, `require('aloha-html')` works
 too.
 
 ## Stay with cheerio when
@@ -122,10 +122,10 @@ so after a very large page the parser replaces its instance on a later `load`.
 
 ## Browsers, bundlers and edge runtimes
 
-Use `fibrin/web` and call `init` once:
+Use `aloha-html/web` and call `init` once:
 
 ```js
-import { init, load } from 'fibrin/web';
+import { init, load } from 'aloha-html/web';
 await init();
 ```
 
@@ -133,18 +133,18 @@ await init();
 - **esbuild** does not copy the `.wasm` file. Ask it to, and pass the URL:
 
   ```js
-  import { init, load } from 'fibrin/web';
-  import wasm from 'fibrin/parser.wasm'; // esbuild --loader:.wasm=file
+  import { init, load } from 'aloha-html/web';
+  import wasm from 'aloha-html/parser.wasm'; // esbuild --loader:.wasm=file
   await init(new URL(wasm, import.meta.url));
   ```
 
-- **Bundling for Node:** leave fibrin external (esbuild `--packages=external`). Inlined, it looks for
+- **Bundling for Node:** leave `aloha-html` external (esbuild `--packages=external`). Inlined, it looks for
   `parser.wasm` next to your bundle.
 - **Cloudflare Workers:** hand `init` the module, and call `load` inside a request handler.
 
   ```js
-  import { init, load } from 'fibrin/web';
-  import wasm from 'fibrin/parser.wasm';
+  import { init, load } from 'aloha-html/web';
+  import wasm from 'aloha-html/parser.wasm';
   await init(wasm);
   ```
 
