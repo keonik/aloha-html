@@ -1,8 +1,5 @@
-/// `<selectedcontent>` mirrors the chosen `<option>` of its `<select>`. A browser does this as
-/// parsing goes; here it is one pass at the end, and only for documents that use the element.
 namespace fibrin
 
-/// A detached deep copy of `id`.
 priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
     let top = d.copy_node(id)
     let pending: Vec<(u32, u32)> = [(id, top)]

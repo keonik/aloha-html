@@ -1,8 +1,5 @@
-/// The hot byte scanners. Inline, because most runs are only a few bytes long and a call
-/// costs more than the search.
 namespace fibrin
 
-/// First index at or after `from` holding `a`, `b` or `c`, else `src.len`.
 @inline(always)
 @overflow(wrap)
 priv fn scan3(src: [u8], from: u64, a: u8, b: u8, c: u8) -> u64 {

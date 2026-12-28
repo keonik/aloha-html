@@ -1,4 +1,3 @@
-/// `scan.blood` with its SIMD taken out, for the benchmark's scalar row. Not part of the library.
 namespace fibrin
 
 @inline(always)

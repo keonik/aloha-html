@@ -1,4 +1,3 @@
-// Same protocol as bench/engines/fibrin/main.blood: golang.org/x/net/html, with cascadia for selectors.
 package main
 
 import (

@@ -19,6 +19,13 @@ Everything here was read from the code on 2026-12-27 at `keonik/fibrin@801c613`,
 
 The tokenizer and builder affect each other. The builder sets `tok.state` for raw text elements, and `allow_cdata` after the tokens it processes, so the tokenizer can't run ahead of the builder.
 
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
+
+- **Decoders mirror the standard.** Each legacy decoder in `decode.blood` follows the WHATWG handler step by step, so check one against the other. `DecodeState.restored` is the standard's "restore": bytes to read again before the next input byte.
+- **The tokenizer is not a per-byte state machine.** It scans each construct (text run, tag, comment, doctype) in one pass over the source buffer, which is why a construct cut off by the end of the input has to be rewound.
+- **Four references skip the table search.** `common_ref` tests for `&amp;`, `&lt;`, `&gt;` and `&quot;` first, because nearly all references in real pages are one of them.
+- **`<selectedcontent>` departs from browsers.** They mirror the chosen `<option>` as parsing goes. Fibrin does it in one pass at the end, and only when the document used the element.
+
 ## Rules to keep
 
 **Strings.** A `Str` is a 32-bit offset and length. The top bit of the offset (`AUX`) picks the side buffer `st.aux`, which holds text that differs from the source, such as decoded character references and anything set through the API. Read one with `dm_str_view`, never by indexing `src`.
@@ -38,6 +45,12 @@ The tokenizer and builder affect each other. The builder sets `tok.state` for ra
 
 **Names.** Names in the standard have fixed ids from a generated perfect hash. Others are interned per document, in a SipHash table with a small cache in front (`26babc4`). A name id means nothing in another document.
 
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
+
+- The tokenizer hashes a name while it scans it (`hash_step`, FNV-1a) and passes the hash on, so a lookup does not read the name a second time to hash it. `key` in `tools/gen.py` is the same function and builds the table of known names from it: change both or neither.
+- The cache keeps the last id seen in each of 64 buckets, so a repeated `data-` name skips SipHash. A page's author can craft collisions there, but that only empties the cache: a miss falls through to the keyed table.
+- 0 is never a name id. `tb_merge_attrs` relies on it: name 0 in `merged_names` marks an element whose own names are already in the set.
+
 **Templates.** A `<template>`'s children hang from a separate fragment node, found through `template_contents`. Builder code that adds children goes through `tb_inside`. A search that starts outside the fragment does not enter it.
 
 ## Privacy
@@ -47,5 +60,7 @@ Blood 0.0.22 had package privacy only for free functions; methods and types were
 ## Options stop at the first parse
 
 `set_inner_html` builds a new `Builder` with defaults. A document parsed with `scripting: true` or `max_formatting: 0` therefore gets the default for both when its content is replaced.
+
+Superseded 2026-12-28: since `fe830a3` the document keeps the options it was parsed with, and `set_inner_html` uses them. Only the hash seed is not kept, because it has been used up by then.
 
 See also [Lost inlining](problem-lost-inlining.md) and [Quadratic input](problem-quadratic-input.md).

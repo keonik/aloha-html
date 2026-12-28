@@ -17,6 +17,8 @@ All on 2026-12-25 with Blood 0.0.22, on the way to v0.1.0:
 - **Legacy encodings, `7575328`.** Parsing got 12% slower, although UTF-8 input never runs those decoders (`bench/RESULTS.md`, "What v0.1.0's hardening cost").
 - **Methods turned into free functions, `7313ecc`.** Together with the encodings, 9% under the starting build (same table).
 
+Added 2026-12-28: the scanners in `scan.blood` must stay inlined because most runs they search are only a few bytes long, so a call costs more than the search.
+
 The fix for the last two was `@inline(always)`, first on the parse loop in `7313ecc` and then on the tree-building and selector functions in `5cc7eaf`. Uses in `.blood` files went from 4 to 12 to 41, and were still 41 at `keonik/fibrin@801c613`.
 
 ## How to notice it

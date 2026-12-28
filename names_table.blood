@@ -1,19 +1,11 @@
-/// Interned element and attribute names. Known names have fixed ids (`names.blood`);
-/// anything else gets a per-document id above `KNOWN_COUNT`.
 namespace fibrin
 
-/// Names the standard knows go through a fixed perfect hash, which nothing can collide with.
-/// The rest come from the document's author, so they go in a SipHash table with a key the
-/// author cannot know.
 pub struct Names {
     priv key: std.crypto.SipKey
     priv dynamic: std.SecureMap<Vec<u8>, bool>
-    /// The last atom seen in each bucket of the scan hash, so a repeated `data-` name skips
-    /// SipHash. Crafting collisions only empties it: a miss falls through to the keyed table.
     priv recent: [u32; 64] = [0; 64]
 }
 
-/// A table key from `seed`, or from the nanosecond clock when `seed` is 0.
 priv fn fresh_key(seed: u64) -> std.crypto.SipKey {
     let rng = std.rand.seeded(if seed != 0 { seed } else { std.perf.now_ns() })
     let bytes: [u8; 16] = [0; 16]
@@ -28,7 +20,6 @@ priv fn fresh_key(seed: u64) -> std.crypto.SipKey {
 
 priv const HASH_SEED: u64 = 0xcbf29ce484222325
 
-/// One byte of FNV-1a, so names can be hashed while they are being scanned.
 @inline(always)
 @overflow(wrap)
 priv fn hash_step(h: u64, c: u8) -> u64 {
@@ -67,13 +58,11 @@ priv fn same_bytes(a: [u8], b: [u8]) -> bool {
     true
 }
 
-/// The id of a known name, or 0.
 priv fn known_atom(s: [u8], h: u64) -> u32 {
     let id = KNOWN_SLOTS[known_slot(h)].to_u32()
     if id != 0 && bytes_eq_str(s, KNOWN_NAMES[id.to_u64()]) { id } else { 0 }
 }
 
-/// An empty table keyed from `seed`, as `fresh_key` takes it.
 priv fn nm_new(seed: u64) -> Names {
     let key = fresh_key(seed)
     Names { key, dynamic: std.SecureMap.with_key(key) }
@@ -83,7 +72,6 @@ priv fn nm_find(n: Names, s: [u8]) -> u32 {
     nm_find_hashed(n, s, name_hash(s))
 }
 
-/// `h` is `name_hash(s)`, which the tokenizer works out while scanning.
 @inline(always)
 priv fn nm_find_hashed(n: Names, s: [u8], h: u64) -> u32 {
     let k = known_atom(s, h)
@@ -112,7 +100,6 @@ priv fn nm_add(mut n: Names, s: [u8]) -> u32 {
     n.dynamic.put(key, true).to_u32() + 1 + KNOWN_COUNT
 }
 
-/// Append the spelling of atom `id` to `out`.
 priv fn nm_push_to(n: Names, id: u32, mut out: Vec<u8>) {
     if id <= KNOWN_COUNT {
         out.push_str(KNOWN_NAMES[id.to_u64()])

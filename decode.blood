@@ -1,8 +1,5 @@
-/// The legacy decoders of the WHATWG Encoding Standard: bytes to newline-normalized UTF-8. Each
-/// follows the standard's handler step for step; "restore" is its word for reading a byte again.
 namespace fibrin
 
-/// What the multi-byte decoders remember between bytes, and so between chunks.
 pub struct DecodeState {
     priv first: u32 = 0
     priv second: u32 = 0
@@ -12,7 +9,6 @@ pub struct DecodeState {
     priv iso_output: Iso = .Ascii
     priv iso_out: bool = false
     priv replaced: bool = false
-    /// Bytes to be read again before the next one from the input.
     priv restored: Vec<u8> = []
 }
 
@@ -29,7 +25,6 @@ pub enum Iso {
 
 priv const BAD: u32 = 0xFFFD
 
-/// Append one decoded code point, turning CR and CRLF into LF.
 priv fn put(mut c: Decoder, cp: u32, mut out: Vec<u8>) {
     if cp == 10 && c.after_cr {
         c.after_cr = false
@@ -45,13 +40,11 @@ priv fn put(mut c: Decoder, cp: u32, mut out: Vec<u8>) {
     }
 }
 
-/// An error, after which an ASCII `b` is read again so that markup cannot be swallowed.
 priv fn fail_at(mut c: Decoder, b: u32, mut out: Vec<u8>) {
     if b < 0x80 { c.state.restored.push((b & 0x7F).to_u8()) }
     put(mut c, BAD, mut out)
 }
 
-/// Encodings in which a byte below 0x80 always means itself when no character is half read.
 priv fn ascii_transparent(e: Encoding) -> bool {
     e != .Iso2022Jp && e != .Replacement
 }
@@ -88,7 +81,6 @@ priv fn decode_legacy(mut c: Decoder, chunk: [u8], last: bool, mut out: Vec<u8>)
     }
 }
 
-/// Flush a half-read character. True when that left bytes to read again.
 priv fn end_of_input(mut c: Decoder, mut out: Vec<u8>) -> bool {
     if c.encoding == .Iso2022Jp {
         match c.state.iso {
@@ -231,7 +223,6 @@ priv fn big5_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
         if (b >= 0x40 && b <= 0x7E) || (b >= 0xA1 && b <= 0xFE) {
             let offset: u32 = if b < 0x7F { 0x40 } else { 0x62 }
             let pointer = ((lead - 0x81) * 157 + b - offset).to_u64()
-            // four pointers stand for a letter and a combining mark
             if pointer == 1133 || pointer == 1135 || pointer == 1164 || pointer == 1166 {
                 put(mut c, if pointer < 1164 { 0xCAu32 } else { 0xEAu32 }, mut out)
                 put(mut c, if pointer == 1133 || pointer == 1164 { 0x304u32 } else { 0x30Cu32 }, mut out)
@@ -298,7 +289,6 @@ priv fn shift_jis_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
             let offset: u32 = if b < 0x7F { 0x40 } else { 0x41 }
             let lead_offset: u32 = if lead < 0xA0 { 0x81 } else { 0xC1 }
             let pointer = ((lead - lead_offset) * 188 + b - offset).to_u64()
-            // the end-user-defined area
             if pointer >= 8836 && pointer <= 10715 {
                 put(mut c, 0xE000 + pointer.to_u32() - 8836, mut out)
                 return
@@ -430,7 +420,6 @@ priv fn iso2022jp_byte(mut c: Decoder, b: u32, mut out: Vec<u8>) {
                 c.state.iso_output = s
                 let had = c.state.iso_out
                 c.state.iso_out = true
-                // two escapes in a row hide nothing and are an error
                 if had { put(mut c, BAD, mut out) }
                 return
             }

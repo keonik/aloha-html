@@ -1,8 +1,5 @@
-/// Debug views of the parser, used by the html5lib conformance runner: a token stream and the
-/// html5lib tree dump format.
 namespace fibrin
 
-/// Separators in `dump_tokens` output: bytes that UTF-8 never uses.
 priv const FIELD: u8 = 0xFF
 priv const RECORD: u8 = 0xFE
 
@@ -16,9 +13,6 @@ priv fn Tokenizer.push_name(t: Tokenizer, st: Store, id: u32, mut out: Vec<u8>) 
     nm_push_to(st.names, id, mut out)
 }
 
-/// Run only the tokenizer, from `state`, with `last_start_tag` as the appropriate end tag.
-/// Tokens are records ended by 0xFE with fields separated by 0xFF; adjacent characters are
-/// joined. Attributes come in source order.
 pub fn dump_tokens(input: str, state: TextState, last_start_tag: str) -> Vec<u8> {
     let src: Vec<u8> = []
     let decoder = Decoder {}
@@ -211,8 +205,6 @@ priv fn Document.dump_children(d: Document, id: u32, depth: u64, mut out: Vec<u8
     }
 }
 
-/// The children of `id` in the html5lib tree-construction dump format. Recursive: meant for
-/// tests, not for hostile input with `max_depth` removed.
 pub fn Document.dump(d: Document, id: u32) -> str {
     let out: Vec<u8> = []
     d.dump_children(id, 0, mut out)

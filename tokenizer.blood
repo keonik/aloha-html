@@ -1,10 +1,5 @@
-/// The WHATWG tokenizer. Rather than stepping a state machine per byte, each construct
-/// (text run, tag, comment, doctype...) is scanned in one pass over the source buffer.
-/// When a construct is cut off by the end of the buffered input and more may come, the
-/// tokenizer rewinds to its start and answers `.More`.
 namespace fibrin
 
-/// The content model the tokenizer is in; the tree builder switches it.
 @derive(Copy, Eq, Show)
 pub enum TextState {
     Data
@@ -29,8 +24,6 @@ pub enum Kind {
     Skip
 }
 
-/// A byte range in the document source, or in the decoded side buffer when the top bit of
-/// `off` is set.
 @derive(Copy, Eq, Show)
 pub struct Str {
     priv off: u32 = 0
@@ -48,7 +41,6 @@ pub struct Attr {
     priv ns: u8 = 0
 }
 
-/// Everything the tokenizer writes into: decoded bytes, names and attributes.
 pub struct Store {
     priv aux: Vec<u8> = []
     priv names: Names = nm_new(0)
@@ -77,7 +69,6 @@ pub struct Tokenizer {
     priv seen: std.SecureMap<u32, bool> = std.SecureMap.with_key(fresh_key(0))
 }
 
-/// What a byte means inside a tag or attribute name.
 priv const C_DELIM: u8 = 1
 priv const C_FOLD: u8 = 2
 
@@ -111,7 +102,6 @@ priv fn is_tag_delim(c: u8) -> bool {
     is_ws(c) || c == '/' || c == '>'
 }
 
-/// Does `src` at `at` spell `lit` (lower-case ASCII), ignoring case? Partial input does not match.
 priv fn starts_ci(src: [u8], at: u64, lit: str) -> bool {
     let n = lit.len()
     if at + n > src.len { return false }
@@ -122,7 +112,6 @@ priv fn starts_ci(src: [u8], at: u64, lit: str) -> bool {
     true
 }
 
-/// Is what remains of `src` from `at` a proper prefix of `lit`, ignoring case?
 priv fn partial_ci(src: [u8], at: u64, lit: str) -> bool {
     let left = src.len - at
     if left >= lit.len() { return false }
@@ -151,7 +140,6 @@ priv fn push_cp(mut out: Vec<u8>, cp: u32) {
     }
 }
 
-/// Copy `src[from..to]`, turning NUL into U+FFFD and optionally lower-casing ASCII.
 priv fn push_clean(mut out: Vec<u8>, src: [u8], from: u64, to: u64, fold: bool) {
     for i in from..to {
         let c = src[i]
@@ -175,7 +163,6 @@ priv fn aux_str(from: u64, to: u64) -> Str {
     Str { off: from.to_u32() | AUX, len: (to - from).to_u32() }
 }
 
-/// `src[from..to]` as is, or a NUL-free copy.
 priv fn clean_str(mut st: Store, src: [u8], from: u64, to: u64) -> Str {
     if std.bytes.find_byte(src, from, to, 0) == to { return src_str(from, to) }
     let at = st.aux.len()
@@ -216,7 +203,6 @@ priv fn c1_remap(cp: u32) -> u32 {
     }
 }
 
-/// The index of the named reference spelled `src[from..from+len]`, or `ENTITY_COUNT`.
 priv fn entity_find(src: [u8], from: u64, len: u64) -> u64 {
     let names: [u8] = ENTITY_NAMES
     let first = src[from]
@@ -290,11 +276,9 @@ priv fn char_ref(src: [u8], at: u64, eof: bool, in_attr: bool) -> CharRef {
     if q == n && !eof && run < 33 { return CharRef { used: NEED } }
     if run == 0 { return CharRef {} }
     if q < n && src[q] == ';' {
-        // the table holds "name;" and, for legacy names, "name" as separate entries
         let i = entity_find(src, p, run + 1)
         if i != NEED { return entity_ref(i, run + 2) }
     }
-    // the longest legacy (no semicolon) name is 6 letters
     let k = std.num.min(run, 6)
     while k >= 2 {
         let i = entity_find(src, p, k)
@@ -341,7 +325,6 @@ priv fn numeric_ref(src: [u8], at: u64, eof: bool) -> CharRef {
     CharRef { used: q - at, first: cp }
 }
 
-/// Produce the next token. Its payload is left in `t`.
 @inline(always)
 priv fn tk_next(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     loop {
@@ -413,7 +396,6 @@ priv fn tk_data_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     tk_text_run(mut t, src, mut st, start, i)
 }
 
-/// Character data from `start`; `i` is where scanning resumes.
 @inline(always)
 priv fn tk_text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resume: u64) -> Kind {
     let i = resume
@@ -475,14 +457,12 @@ priv fn tk_text_run(mut t: Tokenizer, src: [u8], mut st: Store, start: u64, resu
     .Text
 }
 
-/// A tag cut off by the end of input is dropped.
 priv fn tk_cut_off(mut t: Tokenizer, src: [u8]) -> Kind {
     if !t.eof { return .More }
     t.pos = src.len
     .Eof
 }
 
-/// Intern a name that needs lower-casing or NUL replacement first.
 priv fn tk_intern_folded(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, to: u64) -> u32 {
     t.scratch.clear()
     push_clean(mut t.scratch, src, from, to, true)
@@ -525,7 +505,6 @@ priv fn tk_tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: b
             }
             continue
         }
-        // attribute name; a leading '=' is part of it
         let a = i
         let simple = true
         let h = HASH_SEED
@@ -581,7 +560,6 @@ priv fn tk_tag(mut t: Tokenizer, src: [u8], mut st: Store, from: u64, closing: b
     .Start
 }
 
-/// Is `name` already among this tag's attributes? Switches to a set for very wide tags.
 priv fn tk_duplicate(mut t: Tokenizer, st: Store, first: u64, name: u32) -> bool {
     let count = st.attrs.len() - first
     if count < 32 {
@@ -617,7 +595,6 @@ priv fn tk_value_escape(t: Tokenizer, src: [u8], mut st: Store, seg: u64, j: u64
     j + r.used
 }
 
-/// A quoted attribute value starting at `i`; answers the index after the closing quote.
 @inline(always)
 priv fn tk_quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, mut value: Str) -> u64 {
     let at = st.aux.len()
@@ -636,7 +613,6 @@ priv fn tk_quoted_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, q: u8, m
     }
 }
 
-/// An unquoted value; answers the index of the terminating byte.
 priv fn tk_bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value: Str) -> u64 {
     let at = st.aux.len()
     let seg = i
@@ -658,7 +634,6 @@ priv fn tk_bare_value(t: Tokenizer, src: [u8], mut st: Store, i: u64, mut value:
     NEED
 }
 
-/// Everything after `<!`.
 priv fn tk_declaration(mut t: Tokenizer, src: [u8], mut st: Store, i: u64) -> Kind {
     if starts_ci(src, i, "--") { return tk_comment(mut t, src, mut st, i + 2) }
     if starts_ci(src, i, "doctype") { return tk_doctype(mut t, src, mut st, i + 7) }
@@ -710,7 +685,6 @@ priv fn tk_comment(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kin
     tk_comment_done(mut t, src, mut st, from, end, n)
 }
 
-/// Processing instructions: `<?target data?>`.
 priv fn tk_instruction(mut t: Tokenizer, src: [u8], mut st: Store, from: u64) -> Kind {
     let n = src.len
     if from >= n { return tk_cut_off(mut t, src) }
@@ -774,7 +748,6 @@ priv fn tk_cdata_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     .Text
 }
 
-/// Is there an end tag for `last_tag` at the `<` at `j`? 1 yes, 0 no, 2 need more input.
 priv fn tk_end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u8 {
     let n = src.len
     if t.last_tag == 0 { return 0 }
@@ -798,7 +771,6 @@ priv fn tk_end_tag_at(mut t: Tokenizer, src: [u8], st: Store, j: u64) -> u8 {
     if is_tag_delim(src[j + want]) { 1 } else { 0 }
 }
 
-/// RCDATA (`refs`) and RAWTEXT content.
 priv fn tk_raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> Kind {
     let n = src.len
     let start = t.pos
@@ -859,12 +831,10 @@ priv fn tk_raw_token(mut t: Tokenizer, src: [u8], mut st: Store, refs: bool) -> 
     .Text
 }
 
-/// `<script` or `</script` followed by a delimiter at `j`?
 priv fn script_word(src: [u8], j: u64, lit: str) -> bool {
     starts_ci(src, j, lit) && j + lit.len() < src.len && is_tag_delim(src[j + lit.len()])
 }
 
-/// Script data, including the escaped and double-escaped states.
 priv fn tk_script_token(mut t: Tokenizer, src: [u8], mut st: Store) -> Kind {
     let n = src.len
     let start = t.pos

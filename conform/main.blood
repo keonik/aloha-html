@@ -1,5 +1,3 @@
-/// The conformance runner: `conform tree DIR` over `*.dat`, `conform tokenizer DIR` over
-/// `*.test` (JSON), `conform decoders FILE` against `encoding_rs`.
 namespace conform
 
 @derive(Copy)
@@ -12,14 +10,12 @@ priv struct Score {
 @derive(Copy)
 priv struct Mode {
     priv verbose: bool = false
-    /// Feed documents in chunks of this many bytes; 0 means all at once.
     priv chunk: u64 = 0
 }
 
 priv struct Case {
     priv data: Vec<u8> = []
     priv context: str = ""
-    /// 0 both, 1 scripting on only, 2 off only.
     priv script: u8 = 0
     priv want: Vec<u8> = []
     priv number: u64 = 0
@@ -35,7 +31,6 @@ priv fn actual_tree(case: Case, scripting: bool, chunk: u64) -> str {
     let bytes: [u8] = html
     if case.context.is_empty() {
         let p = fibrin.Parser.with_options(opts)
-        // the test data is text already: feed it with a byte order mark so nothing is sniffed
         p.feed(b"\xEF\xBB\xBF")
         if chunk == 0 {
             p.feed(bytes)
@@ -73,7 +68,6 @@ priv fn check_case(file: str, case: Case, mode: Mode, mut score: Score) needs { 
 
 priv fn run_dat(file: str, text: [u8], mode: Mode, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let case = Case {}
-    // 0 none, 1 data, 2 errors, 3 fragment, 4 document
     let section: u8 = 0
     let at: u64 = 0
     let number: u64 = 0
@@ -146,7 +140,6 @@ priv fn run_dat(file: str, text: [u8], mode: Mode, mut score: Score) needs { std
     }
 }
 
-/// Drop the blank line that separates cases.
 priv fn trim_want(mut case: Case) {
     let n = case.want.len()
     while n >= 2 && case.want[n - 1] == '\n' && case.want[n - 2] == '\n' {
@@ -154,8 +147,6 @@ priv fn trim_want(mut case: Case) {
     }
     case.want.truncate(n)
 }
-
-// ---- tokenizer tests ----
 
 priv fn hex4(b: [u8], at: u64) -> u32 {
     let v: u32 = 0
@@ -167,7 +158,6 @@ priv fn hex4(b: [u8], at: u64) -> u32 {
     v
 }
 
-/// Undo `doubleEscaped`; `false` if the result cannot be UTF-8 (a lone surrogate).
 priv fn unescape(s: str, double: bool, mut out: Vec<u8>) -> bool {
     out.clear()
     if !double {
@@ -215,7 +205,6 @@ priv fn add(mut out: Vec<u8>, v: std.json.Value, i: u64, double: bool, mut scrat
     true
 }
 
-/// The expected tokens in `dump_tokens` form, attributes sorted.
 priv fn expected(tokens: std.json.Value, double: bool, mut out: Vec<u8>) -> bool {
     let chars: Vec<u8> = []
     let scratch: Vec<u8> = []
@@ -278,7 +267,6 @@ priv fn flush_chars(mut out: Vec<u8>, mut chars: Vec<u8>) {
     chars.clear()
 }
 
-/// `std.json.Value` cannot list an object's keys, so read them back out of its encoding.
 priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<Vec<u8>>) -> bool {
     let encoded = v.encode()
     let b: [u8] = encoded
@@ -311,7 +299,6 @@ priv fn object_entries(v: std.json.Value, double: bool, mut pairs: Vec<Vec<u8>>)
     true
 }
 
-/// Sort the attribute pairs of start-tag records so both sides compare order-free.
 priv fn sorted_attrs(dump: [u8]) -> Vec<u8> {
     let out: Vec<u8> = []
     let at: u64 = 0
@@ -355,7 +342,6 @@ priv fn sorted_attrs(dump: [u8]) -> Vec<u8> {
     out
 }
 
-/// A token dump made readable for failure reports.
 priv fn legible(dump: [u8]) -> str {
     let out: Vec<u8> = []
     for c in dump {
@@ -431,7 +417,6 @@ priv const PIECES: [str; 80] = [
     "?>", "selectedcontent", "<meta charset=",
 ]
 
-/// Random markup: chunked parsing must agree with one-shot, and nothing may trap.
 priv fn fuzz(rounds: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     let rng = std.rand.seeded(7)
     let input = std.bytes.Bytes.new()
@@ -480,7 +465,6 @@ priv fn fuzz(rounds: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError 
     if bad == 0 { 0 } else { 1 }
 }
 
-/// html5lib `encoding/*.dat`: `#data`, then `#encoding` naming what the sniffer should say.
 priv fn run_encoding(name: str, bytes: [u8], verbose: bool, mut score: Score) needs { std.sys.Stdio } fails { std.sys.IoError } {
     let at = std.bytes.find(bytes, 0, bytes.len, b"#data\n")
     let case: u64 = 0
@@ -494,8 +478,6 @@ priv fn run_encoding(name: str, bytes: [u8], verbose: bool, mut score: Score) ne
         let got = fibrin.parse(bytes[from..mark]).encoding()
         score.run += 1
         match fibrin.encoding_for_label(label) {
-            // ASCII with no declaration: these tests expect the windows-1252 default, and an
-            // ASCII file reads the same as UTF-8
             .Some(want) if want == got || (want == .Windows1252 && got == .Utf8) => score.pass += 1,
             _ => {
                 if verbose { say("FAIL $name #$case: want $label, got ${got.name()}\n")? }
@@ -505,8 +487,6 @@ priv fn run_encoding(name: str, bytes: [u8], verbose: bool, mut score: Score) ne
     }
 }
 
-/// `decode LABEL FILE`: the file decoded from that encoding, for comparing with other decoders.
-/// `decode-chunked` answers whether the streaming parser agrees when fed a few bytes at a time.
 priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let .Some(encoding) = fibrin.encoding_for_label(label) else { return 2 }
     let bytes = std.sys.Fs.read(path)?
@@ -519,7 +499,6 @@ priv fn decode_command(cmd: str, label: str, path: str) -> u8 needs { std.sys.Fs
     1
 }
 
-/// Does feeding the streaming parser a few bytes at a time give the document a single parse does?
 priv fn same_in_pieces(all: [u8], encoding: fibrin.Encoding) -> bool {
     let p = fibrin.Parser.with_options(fibrin.Options { encoding: .Some(encoding) })
     let i: u64 = 0
@@ -529,7 +508,6 @@ priv fn same_in_pieces(all: [u8], encoding: fibrin.Encoding) -> bool {
         i = end
     }
     let streamed = p.finish().to_html()
-    // `parse_with` lets a byte order mark overrule `encoding`, as the streaming parser does
     streamed == fibrin.parse_with(all, fibrin.Options { encoding: .Some(encoding) }).to_html()
 }
 
@@ -537,7 +515,6 @@ priv fn u32_at(b: [u8], at: u64) -> u64 {
     b[at].to_u64() | (b[at + 1].to_u64() << 8) | (b[at + 2].to_u64() << 16) | (b[at + 3].to_u64() << 24)
 }
 
-/// `decoders FILE`: the cases `tools/encdiff` wrote, each with what `encoding_rs` makes of it.
 priv fn decoders_command(path: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let data = std.sys.Fs.read(path)?
     let all: [u8] = data

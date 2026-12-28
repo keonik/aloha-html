@@ -92,6 +92,7 @@ d.set_text_content(li, "hi")
 d.append_child(ul, li)                            // insert_before, remove
 d.set_inner_html(li, "<b>bold</b>")
 d.inner_html(n)  d.outer_html(n)  d.to_html()
+d.outer_html_into(n, out)                         // appends to a Vec<u8>
 
 fibrin.parse_fragment("<td>cell", "tr")
 fibrin.decode(bytes, .EucKr)                      // just the decoder
@@ -99,6 +100,15 @@ fibrin.decode(bytes, .EucKr)                      // just the decoder
 
 `Options`: `encoding` (from your HTTP header), `scripting`, `processing_instructions`, `max_depth`
 (512), `max_formatting` (32), `hash_seed`.
+
+Two debug views serve the conformance runner:
+
+- `d.dump(n)` writes the children of `n` in the html5lib tree format. It recurses, so keep it away from
+  hostile input parsed with `max_depth: 0`.
+- `fibrin.dump_tokens(text, state, last_start_tag)` runs only the tokenizer, starting in `state` (`.Data`
+  for ordinary HTML), with `last_start_tag` as the tag that closes raw text. Each token ends with byte
+  0xFE and its fields are separated by 0xFF, which UTF-8 never uses. Adjacent characters are joined, and
+  attributes keep their source order.
 
 A few other type names are visible (`Tree`, `Tokenizer` and friends). Blood has no package-private
 types. They have no public fields or functions; ignore them.
@@ -162,7 +172,7 @@ Every encoding in the WHATWG Encoding Standard, decode only: UTF-8, UTF-16, the 
 GBK, gb18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR. A byte order mark wins, then
 `Options.encoding`, then `<meta>` or `<?xml`, then UTF-8 if the bytes are valid UTF-8, else
 windows-1252. A `<meta charset>` found late restarts `parse`; a streaming `Parser` cannot restart and
-keeps its first guess.
+keeps its first guess. Decoding also turns CR and CRLF into LF, in `fibrin.decode` too.
 
 ## Hostile input
 
@@ -175,7 +185,8 @@ Somebody will send you 80,000 unclosed `<b>` tags. Fibrin parses them and moves 
   this, some markup costs quadratic time and memory. None of the conformance cases or benchmark pages
   parses differently. `max_formatting: 0` turns both limits off.
 - Names the standard does not know are hashed with SipHash. The key comes from the nanosecond clock
-  unless you pass `hash_seed`; pass bytes from your operating system if an attacker can time you.
+  unless you pass a `hash_seed` other than 0; pass bytes from your operating system if an attacker can
+  time you.
 - The tests in `bounds_tests.blood` hold pathological inputs to a time limit.
 
 This is not a security audit. Blood is pre-alpha and so is this.
@@ -200,7 +211,7 @@ just works, and default release flags beat lexbor without tuning. The rough edge
 - **Privacy is per file for methods and types, per package only for free functions.** So the internals
   are free functions, and their types are public but hollow.
 - **A dependency may only declare its own namespace**, so the CLI and test tools are separate
-  workspace members.
+  workspace members. That also keeps them out of installs.
 - **No borrowed `str` from validated bytes.** Text accessors return `[u8]` or an owned `str`.
 - **`std.json.Value` cannot list an object's keys.** The test runner re-encodes and reads the string.
 - **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. Fibrin
