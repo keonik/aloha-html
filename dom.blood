@@ -234,6 +234,7 @@ pub fn Document.attribute_count(d: Document, id: u32) -> u64 {
 
 /// The qualified name of the `i`th attribute.
 pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
+    if i >= d.attribute_count(id) { return "" }
     let out: Vec<u8> = []
     let n = dm_node(d, id)
     nm_push_to(d.st.names, d.st.attrs[n.a.to_u64() + i].name, mut out)
@@ -242,6 +243,7 @@ pub fn Document.attribute_name(d: Document, id: u32, i: u64) -> str {
 
 /// The value bytes of the `i`th attribute, borrowed from the document.
 pub fn Document.attribute_value(d: Document, id: u32, i: u64) -> [u8] {
+    if i >= d.attribute_count(id) { return d.src.view_of()[0..0] }
     let n = dm_node(d, id)
     dm_attr_value(d, n.a.to_u64() + i)
 }
@@ -314,7 +316,7 @@ priv fn dm_new_element(mut d: Document, name: u32, ns: Ns, attr_at: u32, attr_le
     if attr_len != 0 { dm_refresh_bloom(mut d, id) }
     if name == N_SELECTEDCONTENT { d.has_selectedcontent = true }
     if name == N_TEMPLATE && ns == .Html {
-        let contents = dm_alloc(mut d, Node { kind: .Fragment })
+        let contents = dm_alloc(mut d, Node { kind: .Fragment, extra: id })
         d.nodes[id.to_u64()].extra = contents
     }
     id
@@ -385,13 +387,26 @@ pub fn Document.is_inclusive_ancestor(d: Document, a: u32, n: u32) -> bool {
     false
 }
 
+priv fn dm_would_cycle(d: Document, child: u32, parent: u32) -> bool {
+    let c = dm_node(d, child)
+    if child != parent && c.first == 0 && c.extra == 0 { return false }
+    let x = parent
+    while x != 0 {
+        if x == child { return true }
+        let n = dm_node(d, x)
+        x = if n.kind == .Fragment { n.extra } else { n.parent }
+    }
+    false
+}
+
 /// Insert `child` (moving it if attached) under `parent` before `before` (0: append). Returns
 /// `false`, changing nothing, when that would break the tree.
 pub fn Document.insert_before(mut d: Document, parent: u32, child: u32, before: u32) -> bool {
+    if parent == 0 { return false }
     let pk = d.kind(parent)
     let ck = d.kind(child)
     if pk != .Element && pk != .Document && pk != .Fragment { return false }
-    if ck == .Document || d.is_inclusive_ancestor(child, parent) { return false }
+    if ck == .Document || dm_would_cycle(d, child, parent) { return false }
     if before != 0 && d.parent(before) != parent { return false }
     let target = if before == child { d.next_sibling(child) } else { before }
     if ck == .Fragment {
@@ -536,6 +551,7 @@ pub fn Document.set_text_content(mut d: Document, id: u32, text: str) {
         d.nodes[id.to_u64()].b = s.len
         return
     }
+    if k == .Document || k == .Doctype { return }
     dm_detach_children(mut d, id)
     if !text.is_empty() {
         let t = d.create_text(text)

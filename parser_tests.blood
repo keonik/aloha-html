@@ -62,6 +62,58 @@ test "noscript text parsed with scripting on is not escaped" {
     assert d.to_html() == html
 }
 
+test "id 0 is no node to the mutators" {
+    let d = parse_str("<p>x")
+    let p = first(d, "p")
+    let before = d.to_html()
+    assert !d.append_child(0, p)
+    assert !d.append_child(p, 0)
+    d.remove(0)
+    d.set_text_content(0, "y")
+    d.set_inner_html(0, "y")
+    d.set_attribute(0, "a", "b")
+    assert d.first_child(0) == 0
+    d.set_text_content(d.root(), "y")
+    assert d.to_html() == before
+}
+
+test "a template cannot be moved into its own contents" {
+    let d = parse_str("<template><p><template><b></b></template></p></template>")
+    let outer = first(d, "template")
+    let p = d.first_child(d.template_contents(outer))
+    let inner = d.first_child(p)
+    let b = d.first_child(d.template_contents(inner))
+    let before = d.to_html()
+    assert !d.append_child(p, outer)
+    assert !d.append_child(b, outer)
+    assert !d.append_child(b, d.template_contents(outer))
+    assert !d.append_child(p, p)
+    assert d.to_html() == before
+    assert d.insert_before(d.template_contents(outer), inner, p)
+    assert d.inner_html(outer) == "<template><b></b></template><p></p>"
+}
+
+test "moving a node before itself or its neighbour" {
+    let d = parse_str("<i></i><b></b><u></u>")
+    let body = first(d, "body")
+    let b = first(d, "b")
+    assert d.insert_before(body, b, b)
+    assert d.insert_before(body, b, first(d, "u"))
+    assert d.inner_html(body) == "<i></i><b></b><u></u>"
+    assert d.insert_before(body, b, first(d, "i"))
+    assert d.inner_html(body) == "<b></b><i></i><u></u>"
+    assert !d.insert_before(b, first(d, "i"), first(d, "u"))
+}
+
+test "attributes past the last one are empty" {
+    let d = parse_str("<p a=1>x<b c=2>")
+    let p = first(d, "p")
+    assert d.attribute_name(p, 0) == "a"
+    assert d.attribute_name(p, 1) == ""
+    assert d.attribute_value(p, 1).len == 0
+    assert d.attribute_name(d.first_child(p), 0) == ""
+}
+
 test "character references" {
     assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
 }
