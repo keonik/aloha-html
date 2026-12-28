@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 test "references that decode to nothing stay linear" {
     for unit in ["& ", "&x ", "a&b=c;"] {

@@ -7,16 +7,16 @@ mkdir -p "$R" "$W/bin"
 "$compat/waitload.sh"
 "$compat/adapters/lexbor/build.sh"
 
-for side in original fibrin; do
+for side in original aloha; do
     d="$W/lexbor-$side"
     rm -rf "$d" "$d-build" && cp -R "$W/src/lexbor" "$d"
     python3 -I "$compat/adapters/lexbor/count.py" "$d"
     flags=""
     link=""
-    if [ "$side" = fibrin ]; then
+    if [ "$side" = aloha ]; then
         python3 -I "$compat/adapters/lexbor/swap.py" "$d" "$compat/adapters/lexbor"
         flags="-I$W/lib"
-        link="-L$W/lib -lfibrin -Wl,-rpath,$W/lib"
+        link="-L$W/lib -laloha -Wl,-rpath,$W/lib"
     fi
     "$compat/waitload.sh"
     cmake -S "$d" -B "$d-build" -DCMAKE_BUILD_TYPE=Release -DLEXBOR_BUILD_TESTS=ON \
@@ -32,7 +32,7 @@ run() {
     env "$@" "$b/test/lexbor/html/tree_builder" "$W/lexbor-$side/test/files/lexbor/html/html5_test" \
         >"$R/lexbor.$name.tree.log" 2>&1 || true
 }
-run original original FIBRIN_X=0
-run fibrin fibrin FIBRIN_X=0
-run fibrin-poison fibrin FIBRIN_POISON=1
-run fibrin-match fibrin FIBRIN_MATCH=1
+run original original ALOHA_X=0
+run aloha aloha ALOHA_X=0
+run aloha-poison aloha ALOHA_POISON=1
+run aloha-match aloha ALOHA_MATCH=1

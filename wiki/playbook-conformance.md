@@ -56,7 +56,7 @@ Both should be byte for byte the same as before. The last argument is required b
 
 Read from `conform/main.blood` at `801c613`:
 
-- **Parse errors.** The tree runner skips the `#errors` sections. Fibrin does not report parse errors.
+- **Parse errors.** The tree runner skips the `#errors` sections. aloha-html does not report parse errors.
 - **New fuzz documents on a repeat run.** The random seed is fixed at 7, so the same count always gives the same documents. A larger count adds new ones.
 - **Encoding sniffing under fuzz.** Every fuzz document starts with a UTF-8 byte order mark.
 - **Encoding sniffing in the tree suite.** Added 2026-12-28, read at `keonik/fibrin@7a9898d`: the test data is already text, so the runner feeds a byte order mark first and nothing is sniffed.

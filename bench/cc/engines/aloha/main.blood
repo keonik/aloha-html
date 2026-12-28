@@ -1,9 +1,9 @@
 namespace ccbench
 
 priv struct Queries {
-    priv links: fibrin.Selector
-    priv rows: fibrin.Selector
-    priv five: Vec<fibrin.Selector>
+    priv links: aloha.Selector
+    priv rows: aloha.Selector
+    priv five: Vec<aloha.Selector>
 }
 
 priv struct Tally {
@@ -11,21 +11,21 @@ priv struct Tally {
     priv bytes: u64 = 0
 }
 
-priv fn queries() -> Queries fails { fibrin.SelectorError } {
-    let five: Vec<fibrin.Selector> = []
-    five.push(fibrin.compile("title")?)
-    five.push(fibrin.compile("meta[property^=\"og:\"]")?)
-    five.push(fibrin.compile("h1, h2, h3")?)
-    five.push(fibrin.compile("img[src]")?)
-    five.push(fibrin.compile("script[type=\"application/ld+json\"]")?)
-    Queries { links: fibrin.compile("a[href]")?, rows: fibrin.compile("table tr")?, five }
+priv fn queries() -> Queries fails { aloha.SelectorError } {
+    let five: Vec<aloha.Selector> = []
+    five.push(aloha.compile("title")?)
+    five.push(aloha.compile("meta[property^=\"og:\"]")?)
+    five.push(aloha.compile("h1, h2, h3")?)
+    five.push(aloha.compile("img[src]")?)
+    five.push(aloha.compile("script[type=\"application/ld+json\"]")?)
+    Queries { links: aloha.compile("a[href]")?, rows: aloha.compile("table tr")?, five }
 }
 
-priv fn utf8() -> fibrin.Options {
-    fibrin.Options { encoding: .Some(.Utf8) }
+priv fn utf8() -> aloha.Options {
+    aloha.Options { encoding: .Some(.Utf8) }
 }
 
-priv fn links(d: fibrin.Document, q: Queries) -> Tally {
+priv fn links(d: aloha.Document, q: Queries) -> Tally {
     let found: Vec<str> = []
     for id in q.links.select_all(d, d.root()) {
         if d.attribute(id, "href") is .Some(href) { found.push(href) }
@@ -37,7 +37,7 @@ priv fn links(d: fibrin.Document, q: Queries) -> Tally {
     t
 }
 
-priv fn tables(d: fibrin.Document, q: Queries) -> Tally {
+priv fn tables(d: aloha.Document, q: Queries) -> Tally {
     let rows: Vec<Vec<str>> = []
     let t = Tally {}
     for tr in q.rows.select_all(d, d.root()) {
@@ -57,11 +57,11 @@ priv fn tables(d: fibrin.Document, q: Queries) -> Tally {
     t
 }
 
-priv fn attr_of(d: fibrin.Document, id: u32, name: str) -> str {
+priv fn attr_of(d: aloha.Document, id: u32, name: str) -> str {
     d.attribute(id, name) ?? ""
 }
 
-priv fn select(d: fibrin.Document, q: Queries) -> Tally {
+priv fn select(d: aloha.Document, q: Queries) -> Tally {
     let found: Vec<str> = []
     for k in 0..5 {
         for id in q.five[k].select_all(d, d.root()) {
@@ -77,7 +77,7 @@ priv fn select(d: fibrin.Document, q: Queries) -> Tally {
 
 @inline(never)
 priv fn parse_once(bytes: [u8]) -> u64 {
-    fibrin.parse_with(bytes, utf8()).node_count()
+    aloha.parse_with(bytes, utf8()).node_count()
 }
 
 priv fn emit(mut out: Vec<u8>) needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -107,17 +107,17 @@ priv fn dump(path: str, variant: str) needs { std.sys.Fs, std.sys.Stdio } fails 
     }
     if variant == "nopi" || variant == "nolimits-nopi" { opts.processing_instructions = false }
     if variant.starts_with("raw:") {
-        opts.encoding = fibrin.encoding_for_label(variant[4..variant.len()])
+        opts.encoding = aloha.encoding_for_label(variant[4..variant.len()])
     }
-    let d = fibrin.parse_with(bytes.view_of(), opts)
+    let d = aloha.parse_with(bytes.view_of(), opts)
     std.sys.Stdio.write_out(std.bytes.of_str(d.dump(d.root())).view_of())?
 }
 
-priv fn once(path: str, what: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, fibrin.SelectorError } {
+priv fn once(path: str, what: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, aloha.SelectorError } {
     let bytes = std.sys.Fs.read(path)?
     let q = queries()?
     let start = std.perf.now_ns()
-    let d = fibrin.parse_with(bytes.view_of(), utf8())
+    let d = aloha.parse_with(bytes.view_of(), utf8())
     let parsed = std.perf.now_ns()
     let t = if what == "links" { links(d, q) } else if what == "tables" { tables(d, q) } else if what == "select" { select(d, q) } else { Tally {} }
     let done = std.perf.now_ns()
@@ -126,7 +126,7 @@ priv fn once(path: str, what: str) needs { std.sys.Fs, std.sys.Stdio } fails { s
     emit(mut out)?
 }
 
-priv fn passes(mode: str, list: str, warm: u64, timed: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, fibrin.SelectorError } {
+priv fn passes(mode: str, list: str, warm: u64, timed: u64) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, aloha.SelectorError } {
     let inputs = pages(list)?
     let q = queries()?
     let out: Vec<u8> = []
@@ -139,7 +139,7 @@ priv fn passes(mode: str, list: str, warm: u64, timed: u64) needs { std.sys.Fs, 
                 out.push_str("$tag $i ${std.perf.now_ns() - start}\n")
             } else {
                 let t0 = std.perf.now_ns()
-                let d = fibrin.parse_with(inputs[i].view_of(), utf8())
+                let d = aloha.parse_with(inputs[i].view_of(), utf8())
                 let t1 = std.perf.now_ns()
                 let a = links(d, q)
                 let t2 = std.perf.now_ns()
@@ -154,7 +154,7 @@ priv fn passes(mode: str, list: str, warm: u64, timed: u64) needs { std.sys.Fs, 
     }
 }
 
-priv fn run(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, fibrin.SelectorError, std.Malformed, std.Overflow } {
+priv fn run(args: Vec<str>) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, aloha.SelectorError, std.Malformed, std.Overflow } {
     let mode = args[0].clone()
     if mode == "dump" {
         dump(args[1], if args.len() > 2 { args[2].clone() } else { "" })?

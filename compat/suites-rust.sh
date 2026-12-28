@@ -12,13 +12,13 @@ export CARGO_HOME="$W/cargo" CARGO_BUILD_JOBS=4 RUST_TEST_THREADS=1 CARGO_TARGET
 rm -rf "$W/rust" && mkdir -p "$W/rust" && cp -R "$compat/adapters/rust/Cargo.toml" "$compat/adapters/rust/src" "$W/rust/"
 (cd "$W/rust" && cargo build --release -q && cp "$W/target/release/html5ever-engine" "$W/bin/")
 
-rm -rf "$W/html5ever-fibrin" && cp -R "$W/src/html5ever" "$W/html5ever-fibrin"
-python3 -I "$compat/adapters/rust/swap.py" "$W/html5ever-fibrin" "$compat/adapters/rust"
+rm -rf "$W/html5ever-aloha" && cp -R "$W/src/html5ever" "$W/html5ever-aloha"
+python3 -I "$compat/adapters/rust/swap.py" "$W/html5ever-aloha" "$compat/adapters/rust"
 
-for side in original fibrin; do
+for side in original aloha; do
     rm -rf "$W/scraper-$side" && cp -R "$W/src/scraper" "$W/scraper-$side"
     h="$W/src/html5ever"
-    [ "$side" = fibrin ] && h="$W/html5ever-fibrin"
+    [ "$side" = aloha ] && h="$W/html5ever-aloha"
     printf '\n[patch.crates-io]\nhtml5ever = { path = "%s/html5ever" }\nmarkup5ever = { path = "%s/markup5ever" }\n' "$h" "$h" >>"$W/scraper-$side/Cargo.toml"
 done
 
@@ -33,12 +33,12 @@ run() {
     (cd "$dir" && env $vars cargo test --no-fail-fast "$@" >"$R/$name.log" 2>&1) || true
     grep -q '^test ' "$R/$name.log" || { echo "$name did not run:" >&2; tail -30 "$R/$name.log" >&2; exit 1; }
 }
-for side in original fibrin fibrin-poison fibrin-match; do
-    h="$W/src/html5ever"; s="$W/scraper-original"; flags=""; extra="FIBRIN_X=0"
+for side in original aloha aloha-poison aloha-match; do
+    h="$W/src/html5ever"; s="$W/scraper-original"; flags=""; extra="ALOHA_X=0"
     case "$side" in
-        fibrin) h="$W/html5ever-fibrin"; s="$W/scraper-fibrin"; flags="$link" ;;
-        fibrin-poison) h="$W/html5ever-fibrin"; s="$W/scraper-fibrin"; flags="$link"; extra="FIBRIN_POISON=1" ;;
-        fibrin-match) h="$W/html5ever-fibrin"; s="$W/scraper-fibrin"; flags="$link"; extra="FIBRIN_MATCH=1" ;;
+        aloha) h="$W/html5ever-aloha"; s="$W/scraper-aloha"; flags="$link" ;;
+        aloha-poison) h="$W/html5ever-aloha"; s="$W/scraper-aloha"; flags="$link"; extra="ALOHA_POISON=1" ;;
+        aloha-match) h="$W/html5ever-aloha"; s="$W/scraper-aloha"; flags="$link"; extra="ALOHA_MATCH=1" ;;
     esac
     export RUSTFLAGS="$flags" RUSTDOCFLAGS="$flags"
     run "html5ever-tree.$side" "$h" "$extra" -- $html5ever_tests

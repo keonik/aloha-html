@@ -1,5 +1,5 @@
 {
-  "name": "fibrin-compat",
+  "name": "aloha-html-compat",
   "private": true,
   "dependencies": {
     "encoding-sniffer": "0.2.1",

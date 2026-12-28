@@ -1,6 +1,6 @@
-# Fibrin
+# aloha-html
 
-**Read the links and text out of many or large HTML pages, in Node or Bun.** That is the job fibrin
+**Read the links and text out of many or large HTML pages, in Node or Bun.** That is the job aloha-html
 suits: a crawler, a link checker or a text extractor that loads a page, picks things out of it and
 throws it away. It has a cheerio-style API, parses HTML by the WHATWG standard, runs as one
 WebAssembly file, and has no dependencies, no install script and nothing to compile. The npm package is `aloha-html`.
@@ -52,15 +52,15 @@ you change documents or build HTML, need XML, or use plugins or
 ## Speed
 
 On 22 real web pages (39.9 MB), parsing each page and reading the text and href of every link took
-fibrin 183 ms in Node 26.15.1 and 178 ms in Bun 1.5.0. cheerio 1.2.0 took 1,148 ms and 689 ms, and
-htmlparser2 12.0.0 (with css-select) 524 ms and 269 ms. In Bun, grovedom 0.1.4 matched fibrin at
-178 ms. Medians of warm runs on a shared Apple M4 Max, 28 December 2026, pages passed as strings,
+aloha-html 183 ms in Node 26.15.1 and 178 ms in Bun 1.5.0. cheerio 1.2.0 took 1,148 ms and 689 ms, and
+htmlparser2 12.0.0 (with css-select) 524 ms and 269 ms. In Bun, grovedom 0.1.4 matched aloha-html at
+178 ms. Medians of warm runs on a shared Apple M4 Max, 28 December 2026, package 0.1.0, pages passed as strings,
 parsed with scripting off.
 
 On that job, that is 6.3x faster than cheerio and 2.9x faster than htmlparser2 in Node, and 3.9x
 and 1.5x in Bun.
 
-fibrin is not the best at everything. In these tests it used more memory than htmlparser2 on the
+aloha-html is not the best at everything. In these tests it used more memory than htmlparser2 on the
 largest page (16 MB), visiting every node as an object was slower than htmlparser2 in Bun and used
 about twice the memory, and a short-lived Node process could take about twice as long as with
 htmlparser2, start to exit.

@@ -1,4 +1,4 @@
-"""Fibrin against the other new HTML parsers, over bench/corpus. Parsing only.
+"""aloha-html against the other new HTML parsers, over bench/corpus. Parsing only.
 
 Build first: bench/engines/build.sh and bench/blood-parsers/build.sh.
 Usage: python3 -I bench/blood-parsers/run.py OUT.json [RIVALS_DIR] [OTHERS_DIR]
@@ -15,12 +15,12 @@ O = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else "/tmp/bh-others") / "bin"
 ROUNDS, TOOLCHAIN = 5, "0.0.23"
 SANDBOX = '(version 1)(allow default)(deny network*)(deny file-write*)(allow file-write* (literal "/dev/null"))'
 OTHERS = ["parsec", "blood-html5", "blood-browser", "blood-web", "whatwg"]
-ENGINES = ["fibrin", "lexbor", "html5ever", *OTHERS]
+ENGINES = ["aloha", "lexbor", "html5ever", *OTHERS]
 DUMPERS = ["lexbor", *OTHERS]
 
 
 def cmd(engine, mode, page, n):
-    if engine in ("fibrin", "lexbor"):
+    if engine in ("aloha", "lexbor"):
         return [str(R / engine), mode, str(page), str(n)]
     if engine == "html5ever":
         return [str(R / "rust"), engine, mode, str(page), str(n)]
@@ -49,7 +49,7 @@ for page in sorted(corpus.glob("*.html"), key=lambda p: p.stat().st_size):
     size = page.stat().st_size
     n = max(8, min(100, 60_000_000 // size))
     row = {"bytes": size, "load": os.getloadavg(), "iterations": n, "parse": {e: [] for e in ENGINES},
-           "rss": {e: [] for e in ENGINES}, "same_as_fibrin": {}}
+           "rss": {e: [] for e in ENGINES}, "same_as_aloha": {}}
     for _ in range(ROUNDS):
         for e in ENGINES:
             p = subprocess.run(cmd(e, "parse", page, n), capture_output=True, text=True, timeout=600, check=True)
@@ -59,9 +59,9 @@ for page in sorted(corpus.glob("*.html"), key=lambda p: p.stat().st_size):
     for _ in range(3):
         for e in ENGINES:
             row["rss"][e].append(peak_rss(e, page))
-    reference = dump("fibrin", page)
+    reference = dump("aloha", page)
     for e in DUMPERS:
-        row["same_as_fibrin"][e] = dump(e, page) == reference
+        row["same_as_aloha"][e] = dump(e, page) == reference
     result["pages"][page.stem] = row
     out_path.write_text(json.dumps(result))
     print(page.stem, "done", "load %.1f" % os.getloadavg()[1], file=sys.stderr, flush=True)
@@ -72,12 +72,12 @@ pages = result["pages"].values()
 total = sum(p["bytes"] for p in pages)
 typical = lambda page, e: statistics.median(statistics.median(r) for r in page["parse"][e])
 spec = result["pages"]["spec"]
-print("| parser | corpus MB/s | range | spec MB/s | peak RSS on spec | time vs fibrin (geo-mean) | same output as fibrin |")
+print("| parser | corpus MB/s | range | spec MB/s | peak RSS on spec | time vs aloha-html (geo-mean) | same output as aloha-html |")
 print("|---|--:|--:|--:|--:|--:|--:|")
 for e in ENGINES:
     rounds = [total / sum(statistics.median(p["parse"][e][i]) for p in pages) * 1000 for i in range(ROUNDS)]
     speed = total / sum(typical(p, e) for p in pages) * 1000
-    ratio = math.exp(statistics.mean(math.log(typical(p, e) / typical(p, "fibrin")) for p in pages))
-    same = f'{sum(p["same_as_fibrin"][e] for p in pages)}/{len(pages)}' if e in DUMPERS else ""
+    ratio = math.exp(statistics.mean(math.log(typical(p, e) / typical(p, "aloha")) for p in pages))
+    same = f'{sum(p["same_as_aloha"][e] for p in pages)}/{len(pages)}' if e in DUMPERS else ""
     print(f'| {e} | {speed:.0f} | {min(rounds):.0f}–{max(rounds):.0f} | {spec["bytes"] / typical(spec, e) * 1000:.0f} '
           f'| {statistics.median(spec["rss"][e]) / 2**20:.0f} MiB | {ratio:.2f}x | {same} |')

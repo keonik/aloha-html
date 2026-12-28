@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 pub struct Table {
     pub nodes: Vec<u32> = []

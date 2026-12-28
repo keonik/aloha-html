@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 test "a newline after CR and a surrogate is kept in UTF-16" {
     let pair = b"\r\0\x3D\xD8\x00\xDE\n\0x\0"

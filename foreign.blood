@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn svg_tag_name(name: u32) -> u32 {
     match name {

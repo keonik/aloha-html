@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 @derive(Copy)
 priv struct TypePosition {

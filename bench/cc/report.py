@@ -5,7 +5,7 @@ Usage: python3 -I bench/cc/report.py OUT_DIR RAW.json.gz > bench/cc/RESULTS.md
 import collections, datetime, gzip, json, math, pathlib, statistics, sys
 
 here = pathlib.Path(__file__).resolve().parent
-NAMES = {"fibrin": "**Fibrin**", "lexbor": "lexbor", "html5ever": "html5ever + rcdom", "scraper": "scraper",
+NAMES = {"aloha": "**aloha-html**", "lexbor": "lexbor", "html5ever": "html5ever + rcdom", "scraper": "scraper",
          "go": "x/net/html", "parse5": "parse5", "cheerio": "cheerio"}
 WORKLOADS = ["links", "tables", "select"]
 REFS = ["html5ever", "parse5"]
@@ -44,10 +44,10 @@ def main():
     sample = json.loads((here / "sample.json").read_text())
     size = {i: r["bytes"] for i, r in encodings.items()}
     versions = details["versions"]
-    label = f"Fibrin {details['fibrin'].lstrip('v')} (`{details['fibrin_commit'][:7]}`), harness `{details['harness_commit'][:7]}`"
+    label = f"aloha-html {details['aloha'].lstrip('v')} (`{details['aloha_commit'][:7]}`), harness `{details['harness_commit'][:7]}`"
     raw_name = f"bench/cc/results/{raw.name}"
 
-    print(f"# Fibrin on a random Common Crawl sample\n\n{label}. Raw results: `{raw_name}`.\n")
+    print(f"# aloha-html on a random Common Crawl sample\n\n{label}. Raw results: `{raw_name}`.\n")
     print((here / "SUMMARY.md").read_text())
     truncated = sum(bool(r["truncated"]) for r in manifest.values())
     sources = collections.Counter(r["source"] for r in encodings.values())
@@ -67,21 +67,21 @@ def main():
         rows = []
         for ref in REFS:
             same = sum(r["against"][ref]["match"] for r in trees)
-            rows.append([f"Fibrin = {ref} {versions[ref]}", f"{same:,}", f"{n - same:,}", f"{100 * same / n:.2f}%"])
+            rows.append([f"aloha-html = {ref} {versions[ref]}", f"{same:,}", f"{n - same:,}", f"{100 * same / n:.2f}%"])
         agree = sum(r["references_agree"] for r in trees)
         rows.append(["html5ever = parse5", f"{agree:,}", f"{n - agree:,}", f"{100 * agree / n:.2f}%"])
         both = sum(not r["against"]["html5ever"]["match"] and not r["against"]["parse5"]["match"] for r in trees)
         table(["comparison", "same", "different", "match rate"], rows)
         raw_same = sum(r["raw_bytes_same_tree"] for r in trees)
-        print(f"Fibrin differs from both references on {both} pages. Given the original bytes and the HTTP charset "
-              f"instead of the UTF-8 copy, Fibrin builds the same tree on {raw_same:,} of {n:,}.\n")
+        print(f"aloha-html differs from both references on {both} pages. Given the original bytes and the HTTP charset "
+              f"instead of the UTF-8 copy, aloha-html builds the same tree on {raw_same:,} of {n:,}.\n")
         for ref in REFS:
             kinds = collections.defaultdict(list)
             for r in trees:
                 if not r["against"][ref]["match"]:
                     kinds[r["against"][ref]["kind"]].append(r)
             print(f"### Mismatches against {ref}\n")
-            table(["kind", "pages", "other reference matches Fibrin"],
+            table(["kind", "pages", "other reference matches aloha-html"],
                   [[k, str(len(v)), str(sum(r["against"][REFS[1 - REFS.index(ref)]]["match"] for r in v))]
                    for k, v in sorted(kinds.items(), key=lambda kv: -len(kv[1]))])
             for kind, v in sorted(kinds.items(), key=lambda kv: -len(kv[1])):
@@ -93,7 +93,7 @@ def main():
                     print(f"- page {r['id']}, <{m['url']}>{where}")
                     if ex:
                         fence = "````"
-                        print(f"\n  {fence}\n  Fibrin:\n" + "\n".join("  " + s for s in ex["fibrin"].split("\n"))
+                        print(f"\n  {fence}\n  aloha-html:\n" + "\n".join("  " + s for s in ex["aloha"].split("\n"))
                               + f"\n  {ref}:\n" + "\n".join("  " + s for s in ex["reference"].split("\n")) + f"\n  {fence}\n")
                 print()
 
@@ -147,10 +147,10 @@ def main():
               "throughput is the corpus bytes over the sum of those times. Parse and free. The warm-up pass is what warms Node's "
               "JIT (a process parses one shard of " f"{details['settings']['shard']} pages before it is timed); garbage "
               "collection during timed passes is counted. A cold first parse is in the next section.\n")
-        table(["parser", "corpus MB/s", "range over rounds", "median ms/page", "p90 ms/page", "median page MB/s", "time vs Fibrin (geo-mean)"],
+        table(["parser", "corpus MB/s", "range over rounds", "median ms/page", "p90 ms/page", "median page MB/s", "time vs aloha-html (geo-mean)"],
               [[NAMES[e], f"{total / sum(per[e].values()) * 1e3:.0f}", spread(e), f"{med(per[e].values()) / 1e6:.3f}",
                 f"{p90(per[e].values()) / 1e6:.3f}", f"{med([size[p] / per[e][p] * 1e3 for p in pages]):.0f}",
-                f"{geo([per[e][p] / per['fibrin'][p] for p in pages]):.2f}x"] for e in engines])
+                f"{geo([per[e][p] / per['aloha'][p] for p in pages]):.2f}x"] for e in engines])
         for e in engines:
             if failed[e]:
                 why = collections.Counter(failed[e].values()).most_common(3)

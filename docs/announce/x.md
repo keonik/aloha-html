@@ -2,20 +2,20 @@
 
 ## Main post
 
-Fibrin: an HTML5 parser, DOM and CSS selector engine written from scratch in Blood.
+aloha-html: an HTML5 parser, DOM and CSS selector engine written from scratch in Blood.
 
 777 MB/s on 22 real pages, 2.5x lexbor. 71 MiB peak on the HTML spec, against lexbor's 226 (Blood 0.0.23).
 
 Zero-copy, one M4 Max. Caveats in the README.
 
-https://github.com/keonik/fibrin
+https://github.com/keonik/aloha-html
 
 ## Thread (optional)
 
 **1/**
 Parse speed on 39.9 MB of real pages, MB/s:
 
-fibrin (Blood 0.0.23) 777
+aloha-html (Blood 0.0.23) 777
 lexbor (C) 308
 scraper (Rust) 115
 x/net/html (Go) 110
@@ -39,7 +39,7 @@ Reproduce it with one command: bench/bench.sh
 **5/**
 Other new parsers, same pages, a separate run, MB/s (Blood 0.0.23):
 
-fibrin 811
+aloha-html 811
 parsec (Rust) 496
 blood-html5 365
 Blood Browser's 328

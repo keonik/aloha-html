@@ -6,7 +6,7 @@ import json, os, pathlib, re, subprocess
 
 here = pathlib.Path(__file__).resolve().parent
 lists = pathlib.Path(os.environ.get("LISTS", here))
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
 rows = [json.loads(s) for s in (lists / "manifest.jsonl").read_text().splitlines()]
 charsets = {}
 for r in rows:

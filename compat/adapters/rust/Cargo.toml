@@ -1,5 +1,5 @@
 [package]
-name = "fibrin-compat"
+name = "aloha-html-compat"
 version = "0.0.0"
 edition = "2021"
 

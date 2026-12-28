@@ -4,9 +4,9 @@ repo="$(cd "$(dirname "$0")/../.." && pwd)"
 here="$repo/bench/engines"
 R="${RIVALS:-/tmp/bh-rivals}"
 mkdir -p "$R/rust/src" "$R/go" "$R/node" "$R/c" "$R/bin" "$R/gen"
-python3 -I "$here/gen_selectors.py" "$repo/bench/engines/fibrin/main.blood" "$R/gen"
+python3 -I "$here/gen_selectors.py" "$repo/bench/engines/aloha/main.blood" "$R/gen"
 
-(cd "$repo" && blood build mbench.main -o "$R/bin/fibrin")
+(cd "$repo" && blood build mbench.main -o "$R/bin/aloha")
 
 cp "$here/rust/Cargo.toml" "$R/rust/"
 cp "$here/rust/src/main.rs" "$R/gen/selectors.rs" "$R/rust/src/"
@@ -27,18 +27,18 @@ cp "$here/node/package.json" "$here/node/bench.mjs" "$R/gen/selectors.mjs" "$R/n
 (cd "$R/node" && npm install --silent --cache "$R/npm" --ignore-scripts)
 
 rm -rf "$R/pgo" && mkdir -p "$R/pgo"
-(cd "$repo" && blood build mbench.main --pgo generate="$R/pgo" -o "$R/bin/fibrin-train")
+(cd "$repo" && blood build mbench.main --pgo generate="$R/pgo" -o "$R/bin/aloha-train")
 for page in wiki-rust pydocs hn lobsters github-repo mdn arxiv bbc; do
-    "$R/bin/fibrin-train" parse "$repo/bench/corpus/$page.html" 20 >/dev/null
-    "$R/bin/fibrin-train" query "$repo/bench/corpus/$page.html" 5 >/dev/null
+    "$R/bin/aloha-train" parse "$repo/bench/corpus/$page.html" 20 >/dev/null
+    "$R/bin/aloha-train" query "$repo/bench/corpus/$page.html" 5 >/dev/null
 done
 xcrun llvm-profdata merge -o "$R/pgo/merged.profdata" "$R"/pgo/*.profraw
-(cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/fibrin-pgo")
-rm "$R/bin/fibrin-train"
+(cd "$repo" && blood build mbench.main --pgo use="$R/pgo/merged.profdata" -o "$R/bin/aloha-pgo")
+rm "$R/bin/aloha-train"
 
-rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/fibrin"
+rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/aloha"
 cp "$repo"/*.blood "$R/scalar/"
-cp "$repo/bench/engines/fibrin"/*.blood "$R/scalar/bench/engines/fibrin/"
+cp "$repo/bench/engines/aloha"/*.blood "$R/scalar/bench/engines/aloha/"
 cp "$repo/bench/scalar/scan.blood.in" "$R/scalar/scan.blood"
-printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/fibrin"] }\n' >"$R/scalar/workspace.blood"
-(cd "$R/scalar" && blood build mbench.main -o "$R/bin/fibrin-scalar")
+printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/aloha"] }\n' >"$R/scalar/workspace.blood"
+(cd "$R/scalar" && blood build mbench.main -o "$R/bin/aloha-scalar")

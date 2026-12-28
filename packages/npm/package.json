@@ -1,6 +1,6 @@
 {
   "name": "aloha-html",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Read links and text out of many or large HTML pages: a read-only, cheerio-style parser with WHATWG parsing and CSS selectors, in one WebAssembly file with no dependencies.",
   "keywords": [
@@ -19,12 +19,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/keonik/fibrin.git",
+    "url": "git+https://github.com/keonik/aloha-html.git",
     "directory": "packages/npm"
   },
-  "homepage": "https://github.com/keonik/fibrin/tree/main/packages/npm#readme",
+  "homepage": "https://github.com/keonik/aloha-html/tree/main/packages/npm#readme",
   "bugs": {
-    "url": "https://github.com/keonik/fibrin/issues"
+    "url": "https://github.com/keonik/aloha-html/issues"
   },
   "type": "module",
   "engines": {

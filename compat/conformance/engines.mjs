@@ -4,17 +4,17 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const here = import.meta.dirname;
-const work = process.env.FIBRIN_COMPAT_WORK || path.join(here, '..', '.work');
+const work = process.env.ALOHA_COMPAT_WORK || path.join(here, '..', '.work');
 const need = createRequire(path.join(work, 'node', 'package.json'));
 
 export class Unsupported extends Error {}
 
 const NS = ['http://www.w3.org/1999/xhtml', 'http://www.w3.org/2000/svg', 'http://www.w3.org/1998/Math/MathML'];
 
-function fibrin() {
-    const ffi = need(path.join(here, '..', 'adapters', 'fibrin-ffi.cjs'));
+function aloha() {
+    const ffi = need(path.join(here, '..', 'adapters', 'aloha-ffi.cjs'));
     return {
-        name: 'fibrin',
+        name: 'aloha',
         tree: async (c) =>
             c.context === null
                 ? ffi.parse(c.input.toString('utf8'), { scripting: c.scripting })
@@ -36,10 +36,10 @@ function fibrin() {
     };
 }
 
-function fibrinNoPi() {
-    const ffi = need(path.join(here, '..', 'adapters', 'fibrin-ffi.cjs'));
+function alohaNoPi() {
+    const ffi = need(path.join(here, '..', 'adapters', 'aloha-ffi.cjs'));
     return {
-        name: 'fibrin (processing_instructions off)',
+        name: 'aloha (processing_instructions off)',
         tree: async (c) =>
             c.context === null
                 ? ffi.parse(c.input.toString('utf8'), { scripting: c.scripting, noPi: true })
@@ -103,11 +103,11 @@ async function parse5() {
     };
 }
 
-async function fibrinNpm() {
-    if (!existsSync(path.join(work, 'node', 'node_modules', 'fibrin'))) return null;
+async function alohaNpm() {
+    if (!existsSync(path.join(work, 'node', 'node_modules', 'aloha-html'))) return null;
     const npm = await import('../adapters/npm-package/tree.mjs');
     return {
-        name: 'fibrin-npm',
+        name: 'aloha-npm',
         tree: async (c) => {
             if (c.scripting) throw new Unsupported('no scripting option');
             if (c.context !== null && c.context !== 'template') throw new Unsupported('no fragment context option');
@@ -165,7 +165,7 @@ function server(name, command, { tokens = true, encoding = true } = {}) {
             return reply.subarray(1);
         });
     };
-    const ffi = need(path.join(here, '..', 'adapters', 'fibrin-ffi.cjs'));
+    const ffi = need(path.join(here, '..', 'adapters', 'aloha-ffi.cjs'));
     const STATES = ['data', 'plaintext', 'rcdata', 'rawtext', 'script', 'cdata'];
     const engine = {
         name,
@@ -186,9 +186,9 @@ function encodingSniffer() {
 export async function engines() {
     const bin = path.join(work, 'bin');
     const all = [
-        fibrin(),
-        fibrinNoPi(),
-        ...(process.env.FIBRIN_SKIP_NPM ? [] : [await fibrinNpm()]),
+        aloha(),
+        alohaNoPi(),
+        ...(process.env.ALOHA_SKIP_NPM ? [] : [await alohaNpm()]),
         await parse5(),
         server('html5ever', path.join(bin, 'html5ever-engine'), { encoding: false }),
         server('lexbor', path.join(bin, 'lexbor-engine')),

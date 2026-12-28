@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 @inline(always)
 priv fn scan3(src: [u8], from: u64, a: u8, b: u8, c: u8) -> u64 {

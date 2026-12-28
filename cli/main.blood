@@ -1,4 +1,4 @@
-namespace fibrin.cli
+namespace aloha.cli
 
 priv const RED: str = "\u{1b}[38;2;220;31;58m"
 priv const BOLD: str = "\u{1b}[1m"
@@ -13,18 +13,18 @@ priv fn paint(s: str, on: bool) -> str {
 }
 
 priv fn usage(on: bool) -> str {
-    let name = paint("fibrin", on)
+    let name = paint("aloha", on)
     let tag = if on { "$BOLD" } else { "" }
     let off = if on { RESET } else { "" }
     """
     $name: HTML goes in, the good stuff comes out. A stupidly fast HTML parser. In Blood, obviously.
 
     ${tag}usage${off}
-      fibrin select 'CSS' [FILE]     print the outerHTML of every match
-      fibrin text ['CSS'] [FILE]     print the text, minus scripts and styles
-      fibrin pretty [FILE]           re-indent the document
-      fibrin html [FILE]             parse and serialize, as a browser would
-      fibrin count 'CSS' [FILE]      just the number of matches
+      aloha select 'CSS' [FILE]     print the outerHTML of every match
+      aloha text ['CSS'] [FILE]     print the text, minus scripts and styles
+      aloha pretty [FILE]           re-indent the document
+      aloha html [FILE]             parse and serialize, as a browser would
+      aloha count 'CSS' [FILE]      just the number of matches
 
     FILE defaults to stdin ('-' also works, and `text 'CSS'` needs it). Exit status: 0 found, 1 nothing matched, 2 you broke it.
     """
@@ -37,12 +37,12 @@ priv fn input(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { 
     data.into_vec()
 }
 
-priv fn load(path: str) -> fibrin.Document needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn load(path: str) -> aloha.Document needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
     let bytes = input(path)?
-    fibrin.parse(bytes.view_of())
+    aloha.parse(bytes.view_of())
 }
 
-priv fn skipped(d: fibrin.Document, id: u32) -> bool {
+priv fn skipped(d: aloha.Document, id: u32) -> bool {
     d.is_named(id, "script") || d.is_named(id, "style") || d.is_named(id, "template")
 }
 
@@ -68,7 +68,7 @@ priv fn break_line(mut out: Vec<u8>) {
     if n > 0 && out[n - 1] != '\n' { out.push('\n') }
 }
 
-priv fn readable(d: fibrin.Document, id: u32, mut out: Vec<u8>) {
+priv fn readable(d: aloha.Document, id: u32, mut out: Vec<u8>) {
     if d.kind(id) == .Text {
         for c in d.data(id) {
             let n = out.len()
@@ -101,7 +101,7 @@ priv fn is_verbatim(name: str) -> bool {
     }
 }
 
-priv fn pretty(d: fibrin.Document, id: u32, depth: u64, mut out: Vec<u8>) {
+priv fn pretty(d: aloha.Document, id: u32, depth: u64, mut out: Vec<u8>) {
     let kind = d.kind(id)
     if kind == .Text {
         if std.bytes.trim_ascii(d.data(id)).len == 0 { return }
@@ -151,13 +151,13 @@ priv fn pretty(d: fibrin.Document, id: u32, depth: u64, mut out: Vec<u8>) {
     out.push_str("</$name>\n")
 }
 
-priv fn warn_unclosed(css: str, selector: fibrin.Selector) needs { std.sys.Stdio, std.sys.Env } {
+priv fn warn_unclosed(css: str, selector: aloha.Selector) needs { std.sys.Stdio, std.sys.Env } {
     let .Some(at) = selector.unclosed() else { return }
     let opener = if css.byte(at) == '/' { "/*" } else { css[at..at + 1].clone() }
-    std.sys.Stdio.eprintln("${paint("fibrin", color(2))}: warning: the $opener at byte $at is never closed")
+    std.sys.Stdio.eprintln("${paint("aloha", color(2))}: warning: the $opener at byte $at is never closed")
 }
 
-priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, fibrin.SelectorError } {
+priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, aloha.SelectorError } {
     if args.len() > 0 && (args[0] == "-h" || args[0] == "--help") {
         std.sys.Stdio.write_out(usage(color(1)))?
         return 0
@@ -175,7 +175,7 @@ priv fn execute(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys
     let out: Vec<u8> = []
     let status: u8 = 0
     if has_css {
-        let selector = fibrin.compile(args[1])?
+        let selector = aloha.compile(args[1])?
         warn_unclosed(args[1], selector)
         let d = load(path)?
         let found = selector.select_all(d, d.root())
@@ -216,12 +216,12 @@ priv fn run(args: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.sys.Env
     try {
         execute(args)?
     } catch {
-        fibrin.SelectorError { at } => {
-            std.sys.Stdio.eprintln("${paint("fibrin", on)}: that selector is not CSS (byte $at)")
+        aloha.SelectorError { at } => {
+            std.sys.Stdio.eprintln("${paint("aloha", on)}: that selector is not CSS (byte $at)")
             2
         }
         e => {
-            std.sys.Stdio.eprintln("${paint("fibrin", on)}: $e")
+            std.sys.Stdio.eprintln("${paint("aloha", on)}: $e")
             2
         }
     }

@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 @derive(Copy)
 pub struct Options {

@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn Document.copy_subtree(mut d: Document, id: u32) -> u32 {
     let top = d.copy_node(id)

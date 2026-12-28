@@ -5,7 +5,7 @@ mkdir -p "$dir"
 failed=0
 while read -r name url; do
     [ -s "$dir/$name.html" ] && continue
-    curl -fsSL --compressed --max-time 90 -A 'fibrin-bench/0.1' -o "$dir/$name.part" "$url" && mv "$dir/$name.part" "$dir/$name.html" && continue
+    curl -fsSL --compressed --max-time 90 -A 'aloha-html-bench/0.1' -o "$dir/$name.part" "$url" && mv "$dir/$name.part" "$dir/$name.html" && continue
     rm -f "$dir/$name.part"
     echo "failed: $name" >&2
     failed=1

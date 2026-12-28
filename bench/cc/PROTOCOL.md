@@ -2,7 +2,7 @@
 
 `DRIVER [ENGINE] MODE ...`. A library that returns an error for a page prints `E INDEX reason` in place of its times. Input files are the UTF-8 copies of the corpus pages; scripting is off.
 
-- `dump FILE`: the parsed tree in the html5lib tree-construction format (Fibrin, html5ever, parse5).
+- `dump FILE`: the parsed tree in the html5lib tree-construction format (aloha-html, html5ever, parse5).
 - `parse LIST WARM PASSES`: LIST names one page per line. All pages are read into memory first. Each
   pass goes over every page: decode where the library wants a string, parse, drop. One line per page
   and pass, `w|t INDEX NANOSECONDS` (`w` for the warm-up passes).
@@ -49,9 +49,9 @@ punctuation, so these are term co-occurrences and not counts of exact selectors)
 
 ## Notes on the drivers
 
-- Fibrin is told the input is UTF-8: a `<meta charset>` left from the original bytes must not decode it
+- aloha-html is told the input is UTF-8: a `<meta charset>` left from the original bytes must not decode it
   again.
-- `dump` in Fibrin's driver also takes a variant used only to explain mismatches: `nolimits`, `nopi`,
+- `dump` in aloha-html's driver also takes a variant used only to explain mismatches: `nolimits`, `nopi`,
   `nolimits-nopi` or `raw:CHARSET`.
 - scraper's `Html::parse_document` turns scripting on, so its tree is built through its sink instead.
 - The dumps and walks are iterative, because nesting depth is the page's choice. Template contents are

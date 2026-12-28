@@ -1,7 +1,7 @@
 .blood/
 *.o
 /bench/corpus
-/fibrin
+/aloha
 tools/encdiff/target/
 packages/npm/node_modules/
 packages/npm/parser.wasm

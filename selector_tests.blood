@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn hits(html: str, css: str) -> str {
     let d = parse_str(html)

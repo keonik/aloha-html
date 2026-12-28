@@ -2,6 +2,6 @@ Package {
     name: "fbridge"
     version: "0.0.0"
     entry: "fbridge.host"
-    deps: [Dep { name: "fibrin" }]
+    deps: [Dep { name: "aloha" }]
     ffi: Ffi { symbols: ["fb_*"] }
 }

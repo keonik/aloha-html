@@ -1,12 +1,12 @@
 namespace tcheck
 
-priv fn digest(path: str, bytes: [u8], sel: fibrin.Selector) -> u64 {
-    let d = fibrin.parse(bytes)
+priv fn digest(path: str, bytes: [u8], sel: aloha.Selector) -> u64 {
+    let d = aloha.parse(bytes)
     let found = sel.select_all(d, d.root()).len()
     d.to_html().len() * 31 + found + d.node_count() * 1000003 + path.len() * 0
 }
 
-priv fn run(list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, fibrin.SelectorError } {
+priv fn run(list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError, aloha.SelectorError } {
     let names = std.sys.Fs.read(list)?
     let text: [u8] = names.view_of()
     let pages: Vec<Vec<u8>> = []
@@ -16,7 +16,7 @@ priv fn run(list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks 
         if end > at { pages.push(std.sys.Fs.read(std.text.from_utf8_lossy(text[at..end]))?) }
         at = end + 1
     }
-    let sel = fibrin.compile("a[href], table tr, h1, h2, h3, div > p:nth-child(2)")?
+    let sel = aloha.compile("a[href], table tr, h1, h2, h3, div > p:nth-child(2)")?
     let serial: Vec<u64> = []
     for i in 0..pages.len() {
         serial.push(digest("", pages[i].view_of(), sel))
@@ -28,7 +28,7 @@ priv fn run(list: str) -> u8 needs { std.sys.Fs, std.sys.Stdio, std.tasks.Tasks 
             if parallel[i] != serial[i] { bad += 1 }
         }
     }
-    let shared = fibrin.parse(pages[0].view_of())
+    let shared = aloha.parse(pages[0].view_of())
     let want = sel.select_all(shared, shared.root()).len()
     let turns: Vec<u64> = []
     for i in 0..2000u64 {

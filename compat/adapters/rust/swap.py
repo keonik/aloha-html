@@ -1,10 +1,10 @@
-"""Put Fibrin behind html5ever's driver in a copy of the source. The tokenizer and tree builder
+"""Put aloha-html behind html5ever's driver in a copy of the source. The tokenizer and tree builder
 stay for the tests that drive them directly; parse_document and parse_fragment stop using them."""
 import shutil
 import sys
 
 root, here = sys.argv[1], sys.argv[2]
-shutil.copy(here + "/fibrin.rs", root + "/html5ever/src/fibrin.rs")
+shutil.copy(here + "/aloha.rs", root + "/html5ever/src/aloha.rs")
 
 
 def edit(path, old, new, count=1):
@@ -14,11 +14,11 @@ def edit(path, old, new, count=1):
     open(path, "w").write(source.replace(old, new))
 
 
-edit("/html5ever/src/lib.rs", "mod macros;\n", "mod macros;\nmod fibrin;\n")
+edit("/html5ever/src/lib.rs", "mod macros;\n", "mod macros;\nmod aloha;\n")
 
 driver = "/html5ever/src/driver.rs"
 edit(driver, "        input_buffer: BufferQueue::default(),\n    }\n}\n\n/// Parse an HTML fragment",
-     "        input_buffer: BufferQueue::default(),\n        fibrin: Default::default(),\n    }\n}\n\n/// Parse an HTML fragment")
+     "        input_buffer: BufferQueue::default(),\n        aloha: Default::default(),\n    }\n}\n\n/// Parse an HTML fragment")
 edit(driver, """    let context_elem = create_element(&sink, context_name, context_attrs);
     parse_fragment_for_element(
         sink,
@@ -39,7 +39,7 @@ edit(driver, """    let context_elem = create_element(&sink, context_name, conte
         context_element_allows_scripting,
         None,
     );
-    parser.fibrin.context = Some(context);
+    parser.aloha.context = Some(context);
     parser""")
 edit(driver, "    let tree_builder =\n        TreeBuilder::new_for_fragment(sink, context_element, form_element, opts.tree_builder);",
      """    let scripting = opts.tree_builder.scripting_enabled;
@@ -56,15 +56,15 @@ edit(driver, "    Parser {\n        tokenizer,\n        input_buffer: BufferQueu
      """    Parser {
         tokenizer,
         input_buffer: BufferQueue::default(),
-        fibrin: Buffered { text: Default::default(), context: Some(context), scripting },
+        aloha: Buffered { text: Default::default(), context: Some(context), scripting },
     }""")
 edit(driver, "    let tb = TreeBuilder::new(sink, opts.tree_builder);", "    let scripting = opts.tree_builder.scripting_enabled;\n    let tb = TreeBuilder::new(sink, opts.tree_builder);")
-edit(driver, "        fibrin: Default::default(),\n", "        fibrin: Buffered { text: Default::default(), context: None, scripting },\n")
+edit(driver, "        aloha: Default::default(),\n", "        aloha: Buffered { text: Default::default(), context: None, scripting },\n")
 edit(driver, "    pub input_buffer: BufferQueue,\n}\n", """    pub input_buffer: BufferQueue,
-    fibrin: Buffered,
+    aloha: Buffered,
 }
 
-/// What `process` collects for `finish` to parse: Fibrin's C bridge takes the whole input.
+/// What `process` collects for `finish` to parse: aloha-html's C bridge takes the whole input.
 struct Buffered {
     text: std::cell::RefCell<String>,
     context: Option<String>,
@@ -72,7 +72,7 @@ struct Buffered {
 }
 """)
 edit(driver, """        self.input_buffer.push_back(t);
-        self.loop_until_done();""", """        self.fibrin.text.borrow_mut().push_str(&t);""")
+        self.loop_until_done();""", """        self.aloha.text.borrow_mut().push_str(&t);""")
 edit(driver, """        self.loop_until_done();
 
         assert!(
@@ -81,21 +81,21 @@ edit(driver, """        self.loop_until_done();
         );
         self.tokenizer.end();
         self.tokenizer.sink.sink.finish()""", """        let builder = self.tokenizer.sink;
-        let top = match self.fibrin.context {
-            Some(_) => builder.fibrin_root(),
+        let top = match self.aloha.context {
+            Some(_) => builder.aloha_root(),
             None => builder.sink.get_document(),
         };
-        let text = self.fibrin.text.into_inner();
+        let text = self.aloha.text.into_inner();
         // the tokenizer's default: a leading byte order mark is dropped
         let text = text.strip_prefix('\\u{feff}').unwrap_or(&text);
-        crate::fibrin::replay(&builder.sink, top, text, self.fibrin.context.as_deref(), self.fibrin.scripting);
+        crate::aloha::replay(&builder.sink, top, text, self.aloha.context.as_deref(), self.aloha.scripting);
         builder.sink.finish()""")
 
 edit(driver, "    fn loop_until_done(&self) {", "    #[allow(dead_code)]\n    fn loop_until_done(&self) {")
 
 edit("/html5ever/src/tree_builder/mod.rs", "    pub fn new_for_fragment(\n",
      """    /// The root element that fragment parsing builds under.
-    pub(crate) fn fibrin_root(&self) -> Handle {
+    pub(crate) fn aloha_root(&self) -> Handle {
         self.open_elems.borrow()[0].clone()
     }
 

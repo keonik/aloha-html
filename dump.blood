@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv const FIELD: u8 = 0xFF
 priv const RECORD: u8 = 0xFE

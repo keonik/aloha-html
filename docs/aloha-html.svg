@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="180" viewBox="0 0 840 180" role="img" aria-label="aloha-html: HTML goes in, the good stuff comes out">
+  <rect width="840" height="180" rx="10" fill="#0d0d0f"/>
+  <rect x="40" y="44" width="8" height="92" fill="#dc1f3a"/>
+  <text x="70" y="100" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="64" font-weight="700" fill="#dc1f3a">aloha-html</text>
+  <text x="70" y="134" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="20" fill="#e8e6e3">HTML goes in, the good stuff comes out.</text>
+</svg>

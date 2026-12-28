@@ -18,11 +18,11 @@ OUT_DIR/events.jsonl.
 import argparse, gzip, json, os, pathlib, platform, random, re, signal, subprocess, sys, tempfile, threading, time, urllib.request
 
 here = pathlib.Path(__file__).resolve().parent
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
 NODE = "/opt/homebrew/opt/node/bin/node"
 DRIVER = str(CC / "build/node/driver.mjs")
 ENGINES = {
-    "fibrin": [str(CC / "bin/fibrin")],
+    "aloha": [str(CC / "bin/aloha")],
     "lexbor": [str(CC / "bin/lexbor")],
     "html5ever": [str(CC / "bin/rust"), "html5ever"],
     "scraper": [str(CC / "bin/rust"), "scraper"],
@@ -146,8 +146,8 @@ def details():
     return {
         "harness_commit": sh("git", "rev-parse", "HEAD"),
         "uncommitted": sh("git", "status", "--porcelain"),
-        "fibrin": sh("git", "describe", "--tags", "--abbrev=0"),
-        "fibrin_commit": sh("git", "rev-list", "-n1", sh("git", "describe", "--tags", "--abbrev=0")),
+        "aloha": sh("git", "describe", "--tags", "--abbrev=0"),
+        "aloha_commit": sh("git", "rev-list", "-n1", sh("git", "describe", "--tags", "--abbrev=0")),
         "library_sources_changed_since_tag": sh("git", "diff", "--name-only", sh("git", "describe", "--tags", "--abbrev=0"), "--", ":/*.blood", ":(exclude,top)bench", ":(exclude,top)workspace.blood"),
         "versions": {
             "blood": sh("blood", "--version").removeprefix("blood "),
@@ -168,7 +168,7 @@ def details():
 
 
 LOCK = pathlib.Path.home() / ".cache/glazed-run.lock"
-OWNER = "fibrin Common Crawl benchmark (task_00e2ceca8f45, orca 327b93da)"
+OWNER = "aloha Common Crawl benchmark (task_00e2ceca8f45, orca 327b93da)"
 OMLX_LOG = pathlib.Path.home() / ".omlx/logs/server.log"
 
 

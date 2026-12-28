@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-28)
 
 Faster parsing and serializing, and fixes from a review of the whole library. Parsing gives the same
 trees as 0.2.1 on every conformance case and corpus page.
@@ -16,6 +16,7 @@ trees as 0.2.1 on every conformance case and corpus page.
 
 **What may change for you**
 
+- The Blood package and the command are now `aloha`, was `fibrin`.
 - `[type=checkbox]` and the HTML standard's other case-insensitive attribute values now match in any
   case. The `s` flag still asks for an exact match.
 - A selector with an unclosed `[`, `(` or quote, such as `[title=b`, is accepted, as in browsers. The new
@@ -37,7 +38,7 @@ trees as 0.2.1 on every conformance case and corpus page.
   `<script>` and `<style>`.
 - `set_inner_html` overwrote edited `<selectedcontent>` elements.
 - UTF-16 input lost a line feed after a carriage return and a character outside the basic plane.
-- `fibrin pretty` escaped the text of `<iframe>`, `<noembed>`, `<noframes>`, `<plaintext>` and `<xmp>`.
+- `aloha pretty` escaped the text of `<iframe>`, `<noembed>`, `<noframes>`, `<plaintext>` and `<xmp>`.
 - Input that took quadratic time or worse: `&` over and over, NULs in CDATA, long scripts and comments
   fed in small chunks, `:last-of-type` and its family, and `:has()` with several parts.
 

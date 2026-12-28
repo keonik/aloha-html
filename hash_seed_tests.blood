@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn keyed_by(d: Document, seed: u64) -> bool {
     d.st.names.key.hash13(b"probe") == fresh_key(seed).hash13(b"probe")

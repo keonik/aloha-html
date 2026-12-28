@@ -3,14 +3,14 @@
 Usage: python3 -I bench/claims/minimise.py OUT.json PAGE...
 
 PAGE is a four-digit corpus index. Drivers and pages are the ones bench/cc built and prepared, under
-$FIBRIN_BENCH_DIR (~/.cache/fibrin-cc). A cut is kept when Fibrin's tree and the reference's still differ in the
+$ALOHA_BENCH_DIR (~/.cache/aloha-cc). A cut is kept when aloha-html's tree and the reference's still differ in the
 same way, as bench/cc/diff.py names it.
 """
 import concurrent.futures, json, os, pathlib, re, subprocess, sys, tempfile
 
 here = pathlib.Path(__file__).resolve().parent
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
-FIBRIN = os.environ.get("FIBRIN", str(CC / "bin/fibrin"))
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
+ALOHA = os.environ.get("ALOHA", str(CC / "bin/aloha"))
 REFS = {
     "html5ever": [str(CC / "bin/rust"), "html5ever", "dump"],
     "parse5": ["/opt/homebrew/opt/node/bin/node", str(CC / "build/node/driver.mjs"), "parse5", "dump"],
@@ -24,11 +24,11 @@ exec(compile(source, "diff.py", "exec"), diff)
 def signature(data, ref, scratch):
     """How the two trees differ, or None when they are the same."""
     scratch.write_bytes(data)
-    ours = diff["dump"]([FIBRIN, "dump", str(scratch)])[0]
+    ours = diff["dump"]([ALOHA, "dump", str(scratch)])[0]
     theirs = diff["dump"]([*REFS[ref], str(scratch)])[0]
     if ours is None or theirs is None or ours == theirs:
         return None
-    nopi = diff["dump"]([FIBRIN, "dump", str(scratch), "nopi"])[0]
+    nopi = diff["dump"]([ALOHA, "dump", str(scratch), "nopi"])[0]
     if nopi == theirs:
         return "processing instruction"
     return diff["first_difference"](nopi, theirs)[0]
@@ -73,7 +73,7 @@ def shrink(job):
             assert b"".join(units) == text
             text = b"".join(ddmin(units, keeps))
         scratch.write_bytes(text)
-        trees = {"fibrin": diff["dump"]([FIBRIN, "dump", str(scratch)])[0].decode(errors="replace")}
+        trees = {"aloha": diff["dump"]([ALOHA, "dump", str(scratch)])[0].decode(errors="replace")}
         for name, cmd in REFS.items():
             trees[name] = diff["dump"]([*cmd, str(scratch)])[0].decode(errors="replace")
     return {"page": page, "ref": ref, "signature": want, "input": text.decode(errors="replace"), "trees": trees}

@@ -2,13 +2,13 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-CC_DIR="${FIBRIN_BENCH_DIR:-$HOME/.cache/fibrin-cc}"
+CC_DIR="${ALOHA_BENCH_DIR:-$HOME/.cache/aloha-cc}"
 RUST=1.100.1
 NODE_DIR=/opt/homebrew/opt/node/bin
 B="$CC_DIR/build"
 mkdir -p "$CC_DIR/bin" "$B/rust" "$B/go" "$B/node" "$B/c"
 
-(cd "$repo" && blood build ccbench.main -o "$CC_DIR/bin/fibrin" && blood build fibrin.cli.main -o "$CC_DIR/bin/fibrin-cli")
+(cd "$repo" && blood build ccbench.main -o "$CC_DIR/bin/aloha" && blood build aloha.cli.main -o "$CC_DIR/bin/aloha-cli")
 
 cp -R "$here/engines/rust/Cargo.toml" "$here/engines/rust/Cargo.lock" "$here/engines/rust/src" "$B/rust/"
 (cd "$B/rust" && CARGO_HOME="$B/cargo" cargo +$RUST build --release --locked -q && cp target/release/ccrivals "$CC_DIR/bin/rust")

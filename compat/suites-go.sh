@@ -10,8 +10,8 @@ cp "$compat/adapters/go/engine/main.go" "$W/xnet-engine/"
 printf 'module engine\n\ngo 1.26.0\n\nrequire golang.org/x/net v0.65.0\n\nreplace golang.org/x/net => ../src/net\n' >"$W/xnet-engine/go.mod"
 (cd "$W/xnet-engine" && go mod tidy >/dev/null 2>&1 && go build -o "$W/bin/xnet-engine" .)
 
-rm -rf "$W/net-fibrin" && cp -R "$W/src/net" "$W/net-fibrin"
-python3 -I - "$W/net-fibrin/html/parse.go" <<'PY'
+rm -rf "$W/net-aloha" && cp -R "$W/src/net" "$W/net-aloha"
+python3 -I - "$W/net-aloha/html/parse.go" <<'PY'
 import sys
 path = sys.argv[1]
 source = open(path).read()
@@ -21,15 +21,15 @@ for name in ("ParseWithOptions", "ParseFragmentWithOptions"):
     source = source.replace(needle, f"\nfunc unused{name}(")
 open(path, "w").write(source)
 PY
-cp "$compat/adapters/go/zz_fibrin.go" "$W/net-fibrin/html/"
-python3 -I - "$W/net-fibrin/html/zz_fibrin.go" <<'PY'
+cp "$compat/adapters/go/zz_aloha.go" "$W/net-aloha/html/"
+python3 -I - "$W/net-aloha/html/zz_aloha.go" <<'PY'
 import sys
 path = sys.argv[1]
 source = open(path).read()
 preamble = """/*
 #cgo CFLAGS: -I${SRCDIR}/../../lib
-#cgo LDFLAGS: -L${SRCDIR}/../../lib -lfibrin -Wl,-rpath,${SRCDIR}/../../lib
-#include "fibrin.h"
+#cgo LDFLAGS: -L${SRCDIR}/../../lib -laloha -Wl,-rpath,${SRCDIR}/../../lib
+#include "aloha.h"
 */
 """
 needle = 'import "C"\n'
@@ -43,6 +43,6 @@ run() {
     grep -q '"Action":"pass"' "$R/$name.json" || { echo "$name did not run:" >&2; head -20 "$R/$name.log" "$R/$name.json" >&2; exit 1; }
 }
 run xnet.original "$W/src/net"
-run xnet.fibrin "$W/net-fibrin"
-run xnet.fibrin-poison "$W/net-fibrin" FIBRIN_POISON=1
-run xnet.fibrin-match "$W/net-fibrin" FIBRIN_MATCH=1
+run xnet.aloha "$W/net-aloha"
+run xnet.aloha-poison "$W/net-aloha" ALOHA_POISON=1
+run xnet.aloha-match "$W/net-aloha" ALOHA_MATCH=1
