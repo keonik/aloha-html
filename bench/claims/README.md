@@ -2,7 +2,7 @@
 
 Builds on `bench/cc` (drivers, corpus, raw results). Machine: Apple M4 Max, 16 cores, 128 GiB,
 macOS 27.3. Versions: blood 0.0.23, html5ever 0.40.1, scraper 0.29.0, lexbor 3.0.1, parse5 8.1.1.
-`$D` is `~/.cache/fibrin-cc`, built as `bench/cc/README.md` says.
+`$D` is `~/.cache/aloha-cc`, built as `bench/cc/README.md` says.
 
 ```sh
 python3 -I bench/claims/minimise.py bench/claims/minimised.json 0223 0265 ...   # smallest differing inputs
@@ -17,15 +17,15 @@ python3 -I bench/claims/timed_report.py bench/claims/results/DATE-timed.json.gz 
 The second sample (1,000 pages, CC-MAIN-2026-47, seed 20261228) is named in `second/`:
 
 ```sh
-export FIBRIN_BENCH_DIR=~/.cache/fibrin-cc2 LISTS=$PWD/bench/claims/second
-python3 -I bench/cc/fetch.py $FIBRIN_BENCH_DIR/data    # rebuilds from second/manifest.jsonl
+export ALOHA_BENCH_DIR=~/.cache/aloha-cc2 LISTS=$PWD/bench/claims/second
+python3 -I bench/cc/fetch.py $ALOHA_BENCH_DIR/data    # rebuilds from second/manifest.jsonl
 python3 -I bench/cc/prepare.py                          # needs the bin/ and build/ of $D
 ```
 
 `second/diff.json` is `bench/cc/diff.py`'s output over those pages.
 
-`timed.py` needs, in `~/.cache/fibrin-claims/bin`, the `bench/cc` drivers `lexbor` and `rust`;
-`fibrin-021`, `fibrin-base` and `fibrin-new`, the `ccbench.main` builds of 0.2.1, of
+`timed.py` needs, in `~/.cache/aloha-claims/bin`, the `bench/cc` drivers `lexbor` and `rust`;
+`aloha-021`, `aloha-base` and `aloha-new`, the `ccbench.main` builds of 0.2.1, of
 `audit/fixes` (what this branch is stacked on) and of this branch; and `bempty`
 and `cempty`, empty Blood and C programs. `$PAGES` holds what `bench/fetch.sh` downloads.
 

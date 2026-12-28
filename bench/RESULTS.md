@@ -1,6 +1,6 @@
 # Marrow against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
 
-The project is now called Fibrin. These were measured when it was called Marrow, and the report and the
+The project is now called aloha-html. These were measured when it was called Marrow, and the report and the
 raw files in `results/` keep that name.
 
 Marrow parsed a 22-page, 39.9 MB corpus at **777 MB/s** on Blood 0.0.23: 2.5x lexbor, 7x to 8x

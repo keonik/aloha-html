@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 @inline(always)
 priv fn tb_process(mut t: Tree, k: Kind) {

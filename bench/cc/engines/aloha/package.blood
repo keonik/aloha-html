@@ -2,5 +2,5 @@ Package {
     name: "ccbench"
     version: "0.1.0"
     entry: "ccbench.main"
-    deps: [Dep { name: "fibrin" }]
+    deps: [Dep { name: "aloha" }]
 }

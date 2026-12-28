@@ -13,20 +13,20 @@ import (
 	a "golang.org/x/net/html/atom"
 )
 
-func fibrinTake(handle C.uint64_t) ([]byte, error) {
+func alohaTake(handle C.uint64_t) ([]byte, error) {
 	if handle == 0 {
-		return nil, errors.New("html: libfibrin refused the call")
+		return nil, errors.New("html: libaloha refused the call")
 	}
 	out := make([]byte, C.fb_len(handle))
 	if C.fb_take(handle, (*C.uint8_t)(unsafe.SliceData(out)), C.size_t(len(out))) != 0 {
-		return nil, errors.New("html: libfibrin lost the result")
+		return nil, errors.New("html: libaloha lost the result")
 	}
 	return out, nil
 }
 
-func fibrinPtr(b []byte) *C.uint8_t { return (*C.uint8_t)(unsafe.SliceData(b)) }
+func alohaPtr(b []byte) *C.uint8_t { return (*C.uint8_t)(unsafe.SliceData(b)) }
 
-func fibrinBuild(tree []byte, top *Node) {
+func alohaBuild(tree []byte, top *Node) {
 	at := 1
 	str := func() string {
 		n := int(binary.LittleEndian.Uint32(tree[at:]))
@@ -89,15 +89,15 @@ func fibrinBuild(tree []byte, top *Node) {
 	}
 }
 
-func fibrinInput(r io.Reader) ([]byte, error) {
+func alohaInput(r io.Reader) ([]byte, error) {
 	input, err := io.ReadAll(r)
-	if err == nil && os.Getenv("FIBRIN_POISON") != "" {
+	if err == nil && os.Getenv("ALOHA_POISON") != "" {
 		input = []byte("<x-poison></x-poison>")
 	}
 	return input, err
 }
 
-func fibrinFlags(opts []ParseOption) C.uint32_t {
+func alohaFlags(opts []ParseOption) C.uint32_t {
 	p := &parser{scripting: true}
 	for _, f := range opts {
 		f(p)
@@ -106,25 +106,25 @@ func fibrinFlags(opts []ParseOption) C.uint32_t {
 	if p.scripting {
 		flags |= 1
 	}
-	if os.Getenv("FIBRIN_MATCH") != "" {
+	if os.Getenv("ALOHA_MATCH") != "" {
 		flags |= 4 | 8
 	}
 	return flags
 }
 
 func ParseWithOptions(r io.Reader, opts ...ParseOption) (*Node, error) {
-	input, err := fibrinInput(r)
+	input, err := alohaInput(r)
 	if err != nil {
 		return nil, err
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	tree, err := fibrinTake(C.fb_parse(fibrinPtr(input), C.size_t(len(input)), fibrinFlags(opts)|2))
+	tree, err := alohaTake(C.fb_parse(alohaPtr(input), C.size_t(len(input)), alohaFlags(opts)|2))
 	if err != nil {
 		return nil, err
 	}
 	doc := &Node{Type: DocumentNode}
-	fibrinBuild(tree, doc)
+	alohaBuild(tree, doc)
 	return doc, nil
 }
 
@@ -142,19 +142,19 @@ func ParseFragmentWithOptions(r io.Reader, context *Node, opts ...ParseOption) (
 			name = context.Namespace + " " + name
 		}
 	}
-	input, err := fibrinInput(r)
+	input, err := alohaInput(r)
 	if err != nil {
 		return nil, err
 	}
 	c := []byte(name)
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	tree, err := fibrinTake(C.fb_parse_fragment(fibrinPtr(input), C.size_t(len(input)), fibrinPtr(c), C.size_t(len(c)), fibrinFlags(opts)))
+	tree, err := alohaTake(C.fb_parse_fragment(alohaPtr(input), C.size_t(len(input)), alohaPtr(c), C.size_t(len(c)), alohaFlags(opts)))
 	if err != nil {
 		return nil, err
 	}
 	holder := &Node{Type: DocumentNode}
-	fibrinBuild(tree, holder)
+	alohaBuild(tree, holder)
 	var nodes []*Node
 	for n := holder.FirstChild; n != nil; n = holder.FirstChild {
 		holder.RemoveChild(n)

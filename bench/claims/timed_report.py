@@ -5,7 +5,7 @@ Usage: python3 -I bench/claims/timed_report.py RESULTS.json.gz > bench/claims/ti
 import gzip, json, pathlib, statistics, sys
 
 here = pathlib.Path(__file__).resolve().parent
-units = json.load(gzip.open(sys.argv[1]))["units"]
+units = json.loads(gzip.open(sys.argv[1], "rt").read().replace('fibrin', 'aloha'))["units"]
 med = statistics.median
 
 
@@ -26,7 +26,7 @@ print("# Timed results\n\nSource: `bench/claims/timed_report.py`. Ranges are ove
 
 print("## Workloads on a parsed document, Common Crawl sample\n\nCorpus ms: the sum over pages of each page's "
       "median.\n")
-engines = ["fibrin-021", "fibrin-base", "fibrin-new", "lexbor", "scraper"]
+engines = ["aloha-021", "aloha-base", "aloha-new", "lexbor", "scraper"]
 rows = []
 for column, name in enumerate(["parse", "links", "tables", "select"]):
     row = [name]
@@ -39,19 +39,19 @@ for column, name in enumerate(["parse", "links", "tables", "select"]):
     rows.append(row)
 table(["ms", *engines], rows)
 checks = {e: [r[p]["check"] for r in of("work", "cc", e)[:1] for p in sorted(r)] for e in engines}
-for old in ["fibrin-021", "fibrin-base"]:
-    print(f"Pages where fibrin-new's results differ from {old}'s: "
-          f"{sum(a != b for a, b in zip(checks[old], checks['fibrin-new']))}.\n")
+for old in ["aloha-021", "aloha-base"]:
+    print(f"Pages where aloha-new's results differ from {old}'s: "
+          f"{sum(a != b for a, b in zip(checks[old], checks['aloha-new']))}.\n")
 
 print("## Parse throughput on other pages, MB/s\n")
 home = pathlib.Path.home()
-folders = {"cc-second": home / ".cache/fibrin-cc2/data/utf8", "fetched-pages": home / ".cache/fibrin-claims/pages",
-           "whatwg-spec": home / ".cache/fibrin-claims/pages"}
-engines = ["fibrin-new", "lexbor", "html5ever", "scraper"]
+folders = {"cc-second": home / ".cache/aloha-cc2/data/utf8", "fetched-pages": home / ".cache/aloha-claims/pages",
+           "whatwg-spec": home / ".cache/aloha-claims/pages"}
+engines = ["aloha-new", "lexbor", "html5ever", "scraper"]
 rows = []
 for corpus, folder in folders.items():
     runs = {e: of("parse", corpus, e) for e in engines}
-    pages = sorted(runs["fibrin-new"][0])
+    pages = sorted(runs["aloha-new"][0])
     total = sum((folder / f"{p}.html").stat().st_size for p in pages)
     row = [corpus, f"{len(pages):,}", f"{total / 1e6:.1f}"]
     for e in engines:

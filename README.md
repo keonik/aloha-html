@@ -1,6 +1,6 @@
-![fibrin: HTML goes in, the good stuff comes out](docs/fibrin.svg)
+![aloha-html: HTML goes in, the good stuff comes out](docs/aloha-html.svg)
 
-# fibrin
+# aloha-html
 
 **HTML goes in, the good stuff comes out. A stupidly fast HTML parser. In Blood, obviously.**
 
@@ -8,13 +8,11 @@ A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written fr
 [Blood](https://github.com/anomalyco/blood). Nothing but `std`. No C. It reads the standard so you
 don't have to, and recovers from your markup without comment.
 
-**Fibrin was called Marrow until now.** To move: depend on `fibrin` instead of `marrow`, write
-`fibrin.` where you wrote `marrow.`, and build the CLI as `fibrin` (was `bmarrow`). Details in the
-[changelog](CHANGELOG.md). Fibrin is the protein that weaves threads into a mesh.
-
 ```sh
-blood pkg add github:keonik/fibrin@v0.2.1
+blood pkg add github:keonik/aloha-html@v0.3.0 --name aloha
 ```
+
+Keep the `--name`: Blood would name the dependency after the repository, and it refuses the hyphen.
 
 JavaScript developers: `npm install aloha-html` ([packages/npm](packages/npm)).
 
@@ -22,12 +20,12 @@ Built, tested and measured with Blood 0.0.23.
 
 ## Results
 
-4,000 random Common Crawl pages (782.3 MB), Fibrin 0.2.1 on Blood 0.0.23, one Apple M4 Max,
-27 December 2026. Full tables, method and caveats: [bench/cc/RESULTS.md](bench/cc/RESULTS.md).
+4,000 random Common Crawl pages (782.3 MB), aloha-html 0.2.1 on Blood 0.0.23, one Apple M4 Max,
+27 December 2026, before the changes in 0.3.0. Full tables, method and caveats: [bench/cc/RESULTS.md](bench/cc/RESULTS.md).
 
 | parser | parse MB/s | median peak memory | links | tables | selectors |
 |---|--:|--:|--:|--:|--:|
-| **fibrin 0.2.1** | **1,548** | **2.6 MiB** | **563 ms** | **543 ms** | **666 ms** |
+| **aloha-html 0.2.1** | **1,548** | **2.6 MiB** | **563 ms** | **543 ms** | **666 ms** |
 | lexbor 3.0.1 (C) | 654 | 3.1 MiB | 1,261 ms | 1,240 ms | 1,420 ms |
 | scraper 0.29.0 (Rust, on html5ever) | 227 | 3.4 MiB | 3,428 ms | 3,403 ms | 3,514 ms |
 | x/net/html 0.65.0 + cascadia 1.3.5 (Go) | 217 | 5.7 MiB | 3,697 ms | 3,708 ms | 3,904 ms |
@@ -40,7 +38,7 @@ whole process per page, runtime included.
 
 **Read this part first.** It is what stops the numbers being a lie.
 
-- **Fibrin is not first at everything.** On an already parsed document scraper is quicker at tables
+- **aloha-html is not first at everything.** On an already parsed document scraper is quicker at tables
   and selectors, and scraper and the html5ever walk are slightly quicker at links. The lead above
   comes from parsing. A new process, start to exit, takes a median 1.93 ms; lexbor takes 1.68 ms.
 - **2.4x lexbor is over the whole corpus.** The geometric mean of the per-page ratios is 2.1x.
@@ -58,22 +56,22 @@ whole process per page, runtime included.
 - **Not quite the same work.** scraper, x/net/html and cheerio also match inside `<template>`, so
   their counts differ on some pages.
 
-An older, smaller run (22 pages, Fibrin v0.1.1) is in [bench/RESULTS.md](bench/RESULTS.md), with
+An older, smaller run (22 pages, aloha-html v0.1.1) is in [bench/RESULTS.md](bench/RESULTS.md), with
 [the other new parsers in Blood, and Parsec](bench/RESULTS.md#against-the-other-new-parsers-blood-0023).
-Fibrin is not the only one.
+aloha-html is not the only one.
 
 To run the Common Crawl benchmark yourself, see [bench/cc/README.md](bench/cc/README.md).
 
 ## API in one screen
 
 ```blood
-let d = fibrin.parse(bytes)                       // sniffs the encoding; never fails
-let d = fibrin.parse_with(bytes, fibrin.Options { encoding: fibrin.encoding_for_label("sjis") })
-let p = fibrin.Parser.new()                       // or stream it
+let d = aloha.parse(bytes)                       // sniffs the encoding; never fails
+let d = aloha.parse_with(bytes, aloha.Options { encoding: aloha.encoding_for_label("sjis") })
+let p = aloha.Parser.new()                       // or stream it
 p.feed(chunk)
 let d = p.finish()
 
-let links = fibrin.compile("ul.nav > li a[href]")?  // compile once, reuse
+let links = aloha.compile("ul.nav > li a[href]")?  // compile once, reuse
 for a in links.select_all(d, d.root()) {
     let href = d.attribute(a, "href")             // Option<str>
     let label = d.text_content(a)
@@ -94,8 +92,8 @@ d.set_inner_html(li, "<b>bold</b>")
 d.inner_html(n)  d.outer_html(n)  d.to_html()
 d.outer_html_into(n, out)                         // appends to a Vec<u8>
 
-fibrin.parse_fragment("<td>cell", "tr")
-fibrin.decode(bytes, .EucKr)                      // just the decoder
+aloha.parse_fragment("<td>cell", "tr")
+aloha.decode(bytes, .EucKr)                      // just the decoder
 ```
 
 `Options`: `encoding` (from your HTTP header), `scripting`, `processing_instructions`, `max_depth`
@@ -105,7 +103,7 @@ Two debug views serve the conformance runner:
 
 - `d.dump(n)` writes the children of `n` in the html5lib tree format. It recurses, so keep it away from
   hostile input parsed with `max_depth: 0`.
-- `fibrin.dump_tokens(text, state, last_start_tag)` runs only the tokenizer, starting in `state` (`.Data`
+- `aloha.dump_tokens(text, state, last_start_tag)` runs only the tokenizer, starting in `state` (`.Data`
   for ordinary HTML), with `last_start_tag` as the tag that closes raw text. Each token ends with byte
   0xFE and its fields are separated by 0xFF, which UTF-8 never uses. Adjacent characters are joined, and
   attributes keep their source order.
@@ -144,15 +142,15 @@ What the screen above leaves out:
 ## The CLI
 
 ```sh
-git clone https://github.com/keonik/fibrin && cd fibrin
-blood build fibrin.cli.main -o fibrin
+git clone https://github.com/keonik/aloha-html && cd aloha-html
+blood build aloha.cli.main -o aloha
 
-./fibrin select 'a[href]' page.html      # outerHTML of every match
-./fibrin count 'img[alt]' page.html
-curl -s https://example.com | ./fibrin text
-./fibrin pretty page.html
-./fibrin html page.html                  # parse and serialize, as a browser would
-./fibrin text 'p' page.html              # text of every match; from stdin, `text 'p' -`
+./aloha select 'a[href]' page.html      # outerHTML of every match
+./aloha count 'img[alt]' page.html
+curl -s https://example.com | ./aloha text
+./aloha pretty page.html
+./aloha html page.html                  # parse and serialize, as a browser would
+./aloha text 'p' page.html              # text of every match; from stdin, `text 'p' -`
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
@@ -173,8 +171,8 @@ Run on Blood 0.0.23.
   during parsing: `scripted_adoption01` #1, `scripted_ark` #1, `scripted_foster01` #1 and #2,
   `scripted_webkit01` #1 and #2.
 - The 4 skipped tokenizer cases contain lone surrogates, which UTF-8 input cannot hold.
-  `xmlViolation.test` tests an optional XML coercion Fibrin does not do.
-- Where a sniffing test expects the windows-1252 default for a pure ASCII file, Fibrin's UTF-8 counts
+  `xmlViolation.test` tests an optional XML coercion aloha-html does not do.
+- Where a sniffing test expects the windows-1252 default for a pure ASCII file, aloha-html's UTF-8 counts
   as a pass: the text is identical.
 
 ```sh
@@ -189,9 +187,9 @@ blood run conform.main -- decoders /tmp/cases.bin
 ## Other parsers' test suites
 
 `./compat/run.sh` runs the test suites of parse5, cheerio, html5ever, scraper, golang.org/x/net/html
-and lexbor against Fibrin, each next to the unmodified library, through adapters written for the
-purpose. Fibrin does not ship those adapters, so this measures parser behaviour and is not a claim
-that Fibrin drops into any of them. What passes, what fails and why is in
+and lexbor against aloha-html, each next to the unmodified library, through adapters written for the
+purpose. aloha-html does not ship those adapters, so this measures parser behaviour and is not a claim
+that aloha-html drops into any of them. What passes, what fails and why is in
 [compat/README.md](compat/README.md).
 
 ## Encodings
@@ -200,11 +198,11 @@ Every encoding in the WHATWG Encoding Standard, decode only: UTF-8, UTF-16, the 
 GBK, gb18030, Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR. A byte order mark wins, then
 `Options.encoding`, then `<meta>` or `<?xml`, then UTF-8 if the bytes are valid UTF-8, else
 windows-1252. A `<meta charset>` found late restarts `parse`; a streaming `Parser` cannot restart and
-keeps its first guess. Decoding also turns CR and CRLF into LF, in `fibrin.decode` too.
+keeps its first guess. Decoding also turns CR and CRLF into LF, in `aloha.decode` too.
 
 ## Hostile input
 
-Somebody will send you 80,000 unclosed `<b>` tags. Fibrin parses them and moves on.
+Somebody will send you 80,000 unclosed `<b>` tags. aloha-html parses them and moves on.
 
 - Open elements are capped at 512, as in browsers.
 - A document can be up to 2 GiB of decoded text. Parsing stops with an assertion past that.
@@ -242,7 +240,7 @@ just works, and default release flags beat lexbor without tuning. The rough edge
   workspace members. That also keeps them out of installs.
 - **No borrowed `str` from validated bytes.** Text accessors return `[u8]` or an owned `str`.
 - **`std.json.Value` cannot list an object's keys.** The test runner re-encodes and reads the string.
-- **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. Fibrin
+- **On 0.0.23, growing a block over 2 MiB on macOS copies it**, so both copies are resident. aloha-html
   now reserves enough not to grow.
 - **`??` binds looser than `==`**, so `env("X") ?? "" == ""` does not mean what it looks like.
 - **`test` is a keyword**, so no field or parameter can have that name.
@@ -254,7 +252,7 @@ On duplication: Blood's `pkg/html` covers escaping and entity decoding. A draft,
 
 ## What comes next
 
-Fibrin is the parsing layer for Bloodwork, a headless browser driver being written in Blood. Things it
+aloha-html is the parsing layer for Bloodwork, a headless browser driver being written in Blood. Things it
 still needs from here:
 
 - **To answer a DevTools-style protocol:** change notifications, the source position of a node, and

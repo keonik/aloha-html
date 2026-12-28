@@ -1,21 +1,21 @@
-"""Compares the trees Fibrin, html5ever and parse5 build, for the pages of one shard.
+"""Compares the trees aloha-html, html5ever and parse5 build, for the pages of one shard.
 
 Usage: python3 -I bench/cc/diff.py LIST OUT.json
 
 A page matches a reference when the two html5lib-format dumps are the same bytes. A crash or a
-timeout on either side is a mismatch. A mismatch is explained first by rerunning Fibrin with its two
+timeout on either side is a mismatch. A mismatch is explained first by rerunning aloha-html with its two
 limits off and with processing instructions read as comments; what is left is named after the node at
 the first differing line.
 """
 import json, os, pathlib, re, subprocess, sys
 
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
-FIBRIN = [str(CC / "bin/fibrin"), "dump"]
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
+ALOHA = [str(CC / "bin/aloha"), "dump"]
 REFS = {
     "html5ever": [str(CC / "bin/rust"), "html5ever", "dump"],
     "parse5": ["/opt/homebrew/opt/node/bin/node", str(CC / "build/node/driver.mjs"), "parse5", "dump"],
 }
-EXPLAIN = [("nolimits", "Fibrin's depth and formatting limits"),
+EXPLAIN = [("nolimits", "aloha-html's depth and formatting limits"),
            ("nopi", "processing instructions (current standard)"),
            ("nolimits-nopi", "limits and processing instructions together")]
 
@@ -73,7 +73,7 @@ def first_difference(a, b):
     else:
         kind = "tree structure (" + " / ".join(sorted([one, two])) + ")"
     cut = lambda lines: "\n".join(s[:100] for s in lines[max(0, i - 3): i + 3])
-    return kind, {"line": i + 1, "in": list(reversed(path))[-6:], "fibrin": cut(x), "reference": cut(y)}
+    return kind, {"line": i + 1, "in": list(reversed(path))[-6:], "aloha": cut(x), "reference": cut(y)}
 
 
 def main():
@@ -82,11 +82,11 @@ def main():
     rows = []
     for page in pathlib.Path(listing).read_text().splitlines():
         page = pathlib.Path(page)
-        ours, error = dump([*FIBRIN, str(page)])
+        ours, error = dump([*ALOHA, str(page)])
         refs = {name: dump([*cmd, str(page)]) for name, cmd in REFS.items()}
         row = {"id": page.stem, "errors": {}, "against": {}}
         if error:
-            row["errors"]["fibrin"] = error
+            row["errors"]["aloha"] = error
         for name, (tree, err) in refs.items():
             if err:
                 row["errors"][name] = err
@@ -97,19 +97,19 @@ def main():
                 row["against"][name] = {"match": True}
                 continue
             if ours is None or tree is None:
-                who = "Fibrin" if ours is None else name
+                who = "aloha-html" if ours is None else name
                 row["against"][name] = {"match": False, "kind": f"{who} crashed or timed out"}
                 continue
             for variant, why in EXPLAIN:
                 if variant not in variants:
-                    variants[variant] = dump([*FIBRIN, str(page), variant])[0]
+                    variants[variant] = dump([*ALOHA, str(page), variant])[0]
                 if variants[variant] == tree:
                     row["against"][name] = {"match": False, "kind": why}
                     break
             else:
                 kind, example = first_difference(variants["nolimits-nopi"] or ours, tree)
                 row["against"][name] = {"match": False, "kind": kind, "example": example}
-        raw, err = dump([*FIBRIN, str(CC / "data/raw" / page.name), "raw:" + charsets[page.stem]])
+        raw, err = dump([*ALOHA, str(CC / "data/raw" / page.name), "raw:" + charsets[page.stem]])
         row["raw_bytes_same_tree"] = raw is not None and raw == ours
         rows.append(row)
     pathlib.Path(out).write_text(json.dumps(rows))

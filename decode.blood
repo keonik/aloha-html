@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 pub struct DecodeState {
     priv first: u32 = 0

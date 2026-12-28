@@ -5,9 +5,9 @@ W="$compat/.work"
 R="$W/reports"
 mkdir -p "$R"
 [ -d "$W/src/parse5/node_modules" ] || (cd "$W/src/parse5" && npm ci --silent --ignore-scripts && npm run build --silent)
-rm -rf "$W/parse5-fibrin" && cp -R "$W/src/parse5" "$W/parse5-fibrin"
-python3 -I "$compat/adapters/parse5/swap.py" "$W/parse5-fibrin"
-export FIBRIN_ADAPTER="$compat/adapters/parse5/backend.mjs"
+rm -rf "$W/parse5-aloha" && cp -R "$W/src/parse5" "$W/parse5-aloha"
+python3 -I "$compat/adapters/parse5/swap.py" "$W/parse5-aloha"
+export ALOHA_ADAPTER="$compat/adapters/parse5/backend.mjs"
 run() {
     name="$1"; dir="$2"; shift 2
     (cd "$dir" && env "$@" npx vitest run --maxWorkers=4 --reporter=json --outputFile="$R/$name.json" >/dev/null 2>&1) || true
@@ -15,13 +15,13 @@ run() {
 }
 rm -f "$R"/parse5.*.json
 run parse5.original "$W/src/parse5"
-S="$W/parse5-fibrin"
-run parse5.fibrin "$S"
-run parse5.fibrin-poison "$S" FIBRIN_POISON=1
-run parse5.fibrin-noerrors "$S" FIBRIN_IGNORE_ERRORS=1
-run parse5.fibrin-match "$S" FIBRIN_MATCH=1
-run parse5.fibrin-match-noerrors "$S" FIBRIN_IGNORE_ERRORS=1 FIBRIN_MATCH=1
-[ -z "${FIBRIN_SKIP_NPM:-}" ] || exit 0
-run parse5.npm "$S" FIBRIN_BACKEND=npm
-run parse5.npm-poison "$S" FIBRIN_BACKEND=npm FIBRIN_POISON=1
-run parse5.npm-noerrors "$S" FIBRIN_BACKEND=npm FIBRIN_IGNORE_ERRORS=1
+S="$W/parse5-aloha"
+run parse5.aloha "$S"
+run parse5.aloha-poison "$S" ALOHA_POISON=1
+run parse5.aloha-noerrors "$S" ALOHA_IGNORE_ERRORS=1
+run parse5.aloha-match "$S" ALOHA_MATCH=1
+run parse5.aloha-match-noerrors "$S" ALOHA_IGNORE_ERRORS=1 ALOHA_MATCH=1
+[ -z "${ALOHA_SKIP_NPM:-}" ] || exit 0
+run parse5.npm "$S" ALOHA_BACKEND=npm
+run parse5.npm-poison "$S" ALOHA_BACKEND=npm ALOHA_POISON=1
+run parse5.npm-noerrors "$S" ALOHA_BACKEND=npm ALOHA_IGNORE_ERRORS=1

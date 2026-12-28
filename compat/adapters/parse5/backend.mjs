@@ -3,8 +3,8 @@ import { appendFileSync } from 'node:fs';
 import path from 'node:path';
 
 const require = createRequire(import.meta.url);
-const npm = process.env.FIBRIN_BACKEND === 'npm' ? await import('../npm-package/tree.mjs') : null;
-const ffi = npm ? null : require(path.join(import.meta.dirname, '..', 'fibrin-ffi.cjs'));
+const npm = process.env.ALOHA_BACKEND === 'npm' ? await import('../npm-package/tree.mjs') : null;
+const ffi = npm ? null : require(path.join(import.meta.dirname, '..', 'aloha-ffi.cjs'));
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const SVG = 'http://www.w3.org/2000/svg';
@@ -47,13 +47,13 @@ function build(adapter, parent, nodes) {
     }
 }
 
-const record = (what) => process.env.FIBRIN_CALL_LOG && appendFileSync(process.env.FIBRIN_CALL_LOG, `${what}\n`);
+const record = (what) => process.env.ALOHA_CALL_LOG && appendFileSync(process.env.ALOHA_CALL_LOG, `${what}\n`);
 
 function tree(html, context, scripting) {
     record(context === null ? 'parse' : 'fragment');
-    const input = process.env.FIBRIN_POISON ? POISON : String(html);
+    const input = process.env.ALOHA_POISON ? POISON : String(html);
     if (npm) return npm.parse(input, { fragment: context !== null });
-    const options = { scripting, noPi: !!process.env.FIBRIN_MATCH, noCaps: !!process.env.FIBRIN_MATCH };
+    const options = { scripting, noPi: !!process.env.ALOHA_MATCH, noCaps: !!process.env.ALOHA_MATCH };
     return context === null ? ffi.parse(input, options) : ffi.parseFragment(input, context, options);
 }
 

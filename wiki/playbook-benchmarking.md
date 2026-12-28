@@ -34,7 +34,7 @@ blood build mbench.main -o /tmp/after     # on the new one
 - **Leave `RIVALS` unset.** Superseded 2026-12-28 by `29b196b`, which passes it on. `build.sh` honours it, but `bench.sh` does not pass it on to `run.py`, which then looks in `/tmp/bh-rivals`. To use another folder, run the steps yourself and give `run.py` the folder as its second argument.
 - **The pages are live.** `bench/fetch.sh` skips files it already has, so keep `bench/corpus/` between runs you want to compare. A fresh download is a different corpus. The pages are other people's and are not committed.
 - **It leaves out the other new parsers.** Those need `bench/blood-parsers/build.sh` and `bench/blood-parsers/run.py`.
-- **Selectors are defined once,** in `bench/engines/fibrin/main.blood`. `gen_selectors.py` copies them to the other engines at build time.
+- **Selectors are defined once,** in `bench/engines/aloha/main.blood`. `gen_selectors.py` copies them to the other engines at build time.
 
 ## What the scripts need
 
@@ -42,11 +42,11 @@ Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
 
 - **`bench/bench.sh`** takes about an hour. It needs macOS with the Xcode command line tools, and `blood`, `cargo`, `go`, `node`, `npm`, `cmake`, `git` and `python3`. `bench/engines/build.sh` puts everything it builds or installs under `$RIVALS`, by default `/tmp/bh-rivals`.
 - **`bench/blood-parsers/build.sh`** builds each of the newer parsers at the commit that was measured, all under `$OTHERS`, by default `/tmp/bh-others`. It needs `cargo`, `git` and `blood` at the version its `toolchain` line names. It deletes the `toolchain:` line from one parser's `package.blood`, because Blood lets only a workspace name one.
-- **The scalar row** builds Fibrin with `bench/scalar/scan.blood.in` in place of `scan.blood`. It is not part of the library, and it must define every function `scan.blood` does: `scan_bare` had to be added to both.
+- **The scalar row** builds aloha-html with `bench/scalar/scan.blood.in` in place of `scan.blood`. It is not part of the library, and it must define every function `scan.blood` does: `scan_bare` had to be added to both.
 
 ## The engine drivers
 
-Added 2026-12-28, read at `keonik/fibrin@7a9898d`. Every driver under `bench/engines/` follows the protocol of `bench/engines/fibrin/main.blood`: one line per iteration with the elapsed nanoseconds and, after a `query` run, a `check` line with the number of matches. `counts` prints the matches of each selector. `dump` prints the page as HTML instead.
+Added 2026-12-28, read at `keonik/fibrin@7a9898d`. Every driver under `bench/engines/` follows the protocol of `bench/engines/aloha/main.blood`: one line per iteration with the elapsed nanoseconds and, after a `query` run, a `check` line with the number of matches. `counts` prints the matches of each selector. `dump` prints the page as HTML instead.
 
 | Driver | Engines | Modes |
 | --- | --- | --- |
@@ -57,8 +57,8 @@ Added 2026-12-28, read at `keonik/fibrin@7a9898d`. Every driver under `bench/eng
 
 ## What a number belongs to
 
-A figure belongs to one Fibrin version, one Blood version, one machine and one download of the pages. Changing only Blood from 0.0.22 to 0.0.23 moved v0.1.0's parse speed by about 7% and its peak memory from 67 to 102 MiB (`bench/RESULTS.md`).
+A figure belongs to one aloha-html version, one Blood version, one machine and one download of the pages. Changing only Blood from 0.0.22 to 0.0.23 moved v0.1.0's parse speed by about 7% and its peak memory from 67 to 102 MiB (`bench/RESULTS.md`).
 
-- Compare within a table, not between tables. Fibrin itself reads 777 MB/s in one table of `bench/RESULTS.md` and 811 in another, for the same version.
+- Compare within a table, not between tables. aloha-html itself reads 777 MB/s in one table of `bench/RESULTS.md` and 811 in another, for the same version.
 - As of 2026-12-27 at `801c613`, the published figures are for v0.1.1 on Blood 0.0.23. v0.2.1 changed how selectors match, and no later run was on `main`.
 - Commit the raw file in `bench/results/` with any table made from it.

@@ -3,7 +3,7 @@ other corpora, and process start.
 
 Usage: python3 -I bench/claims/timed.py OUT.json.gz
 
-Binaries are taken from $BIN (~/.cache/fibrin-claims/bin): fibrin-021, fibrin-base and fibrin-new are
+Binaries are taken from $BIN (~/.cache/aloha-claims/bin): aloha-021, aloha-base and aloha-new are
 bench/cc's driver built from 0.2.1, from the branch this one is stacked on and from this one. Corpora are the Common Crawl sample and its second draw
 (bench/claims/README.md) and the pages bench/fetch.sh fetches ($PAGES). Waits its turn in
 ~/.cache/glazed-run.queue, then holds the shared lock under the rules bench/cc/run.py states; a
@@ -16,16 +16,16 @@ run = {"__name__": "run", "__file__": str(here.parent / "cc/run.py")}
 exec(compile((here.parent / "cc/run.py").read_text().removesuffix("main()\n"), "run.py", "exec"), run)
 
 home = pathlib.Path.home()
-BIN = pathlib.Path(os.environ.get("BIN", home / ".cache/fibrin-claims/bin"))
+BIN = pathlib.Path(os.environ.get("BIN", home / ".cache/aloha-claims/bin"))
 PAGES = pathlib.Path(os.environ.get("PAGES", here.parent / "corpus"))
 QUEUE = home / ".cache/glazed-run.queue"
-PLACE = "fibrin-claim-routes task_87b5d3ca3d39"
+PLACE = "aloha-claim-routes task_87b5d3ca3d39"
 run["OWNER"] = PLACE
 run["ENGINES"].clear()
 run["ENGINES"].update({
-    "fibrin-021": [str(BIN / "fibrin-021")],
-    "fibrin-base": [str(BIN / "fibrin-base")],
-    "fibrin-new": [str(BIN / "fibrin-new")],
+    "aloha-021": [str(BIN / "aloha-021")],
+    "aloha-base": [str(BIN / "aloha-base")],
+    "aloha-new": [str(BIN / "aloha-new")],
     "lexbor": [str(BIN / "lexbor")],
     "html5ever": [str(BIN / "rust"), "html5ever"],
     "scraper": [str(BIN / "rust"), "scraper"],
@@ -54,23 +54,23 @@ def rotated(names, k):
 
 
 def units():
-    cc = sorted((home / ".cache/fibrin-cc/data/utf8").glob("*.html"))
-    second = sorted((home / ".cache/fibrin-cc2/data/utf8").glob("*.html"))
+    cc = sorted((home / ".cache/aloha-cc/data/utf8").glob("*.html"))
+    second = sorted((home / ".cache/aloha-cc2/data/utf8").glob("*.html"))
     pages = sorted(PAGES.glob("*.html"))
     corpora = {"cc-second": second, "fetched-pages": pages, "whatwg-spec": [PAGES / "spec.html"]}
     assert len(cc) == 4000 and second and pages, "a corpus is missing"
     starts = random.Random(20261228).sample(cc, 200)
     for r in range(ROUNDS):
-        for e in rotated(["fibrin-021", "fibrin-base", "fibrin-new", "lexbor", "scraper"], r):
+        for e in rotated(["aloha-021", "aloha-base", "aloha-new", "lexbor", "scraper"], r):
             yield f"work/cc/r{r}/{e}", ("work", e, cc)
         for name, files in corpora.items():
-            for e in rotated(["fibrin-new", "lexbor", "html5ever", "scraper"], r):
+            for e in rotated(["aloha-new", "lexbor", "html5ever", "scraper"], r):
                 yield f"parse/{name}/r{r}/{e}", ("parse", e, files)
         yield f"start/r{r}", ("start", r, starts)
 
 
 def start(r, pages, scratch):
-    names = ["fibrin-021", "fibrin-new", "lexbor", "html5ever", "scraper", "bempty", "cempty"]
+    names = ["aloha-021", "aloha-new", "lexbor", "html5ever", "scraper", "bempty", "cempty"]
     out = {n: {} for n in names}
     for i, page in enumerate(pages):
         for name in rotated(names, r + i):

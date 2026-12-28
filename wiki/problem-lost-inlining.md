@@ -30,7 +30,7 @@ Look for the hot functions in the symbol table. If one has a symbol of its own, 
 ```sh
 blood build --symbols mbench.main -o /tmp/mb
 nm /tmp/mb | grep -v '\.cold\.' |
-    grep -E 'fibrin\.(tb_process|tk_next|tk_tag|tk_text_run|tb_body_start|tb_body_end|tb_insert_node|tb_insert_text|dm_new_element|dm_link)'
+    grep -E 'aloha\.(tb_process|tk_next|tk_tag|tk_text_run|tb_body_start|tb_body_end|tb_insert_node|tb_insert_text|dm_new_element|dm_link)'
 ```
 
 - The real build printed nothing. The weakened one had a symbol for all ten.

@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn body_of(html: str) -> str {
     let d = parse_str(html)

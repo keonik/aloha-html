@@ -1,36 +1,36 @@
 namespace mjs
 
 priv struct Held {
-    doc: fibrin.Document
-    table: fibrin.Table
+    doc: aloha.Document
+    table: aloha.Table
     fragments: Vec<u32> = []
     found: Vec<u32> = []
     html: Vec<u8> = []
 }
 
-priv fn hold(move doc: fibrin.Document) -> u64 {
-    std.hot.box_new(Held { doc, table: fibrin.Table {} })
+priv fn hold(move doc: aloha.Document) -> u64 {
+    std.hot.box_new(Held { doc, table: aloha.Table {} })
 }
 
 @export("mjs_parse_str")
 pub fn mjs_parse_str(html: [u8], fragment: u32, seed: u64) -> u64 {
-    let options = fibrin.Options { encoding: .Some(.Utf8), hash_seed: seed }
+    let options = aloha.Options { encoding: .Some(.Utf8), hash_seed: seed }
     if fragment != 0 {
-        hold(fibrin.parse_fragment_with(html, "template", options))
+        hold(aloha.parse_fragment_with(html, "template", options))
     } else {
-        hold(fibrin.parse_with(html, options))
+        hold(aloha.parse_with(html, options))
     }
 }
 
 @export("mjs_parse_bytes")
 pub fn mjs_parse_bytes(bytes: [u8], fragment: u32, seed: u64) -> u64 {
-    let options = fibrin.Options { hash_seed: seed }
+    let options = aloha.Options { hash_seed: seed }
     if fragment != 0 {
         let text = std.text.from_utf8_lossy(bytes)
         let raw: [u8] = text
-        hold(fibrin.parse_fragment_with(raw, "template", options))
+        hold(aloha.parse_fragment_with(raw, "template", options))
     } else {
-        hold(fibrin.parse_with(bytes, options))
+        hold(aloha.parse_with(bytes, options))
     }
 }
 
@@ -47,13 +47,13 @@ priv fn build(mut x: Held) {
     }
 }
 
-priv fn match_all(mut x: Held, selector: fibrin.Selector, scope: u32) {
+priv fn match_all(mut x: Held, selector: aloha.Selector, scope: u32) {
     let at = if scope.to_u64() < x.table.ids.len() { scope.to_u64() } else { 0 }
     for id in selector.select_all(x.doc, x.table.ids[at]) {
         x.found.push(x.table.rows[id.to_u64()])
     }
     if x.fragments.len() == 0 { return }
-    let end = x.table.nodes[at * fibrin.TABLE_STRIDE + 2]
+    let end = x.table.nodes[at * aloha.TABLE_STRIDE + 2]
     let outside = x.found.len()
     for i in 0..x.fragments.len() {
         let row = x.fragments[i]
@@ -98,10 +98,10 @@ pub fn mjs_select(h: u64, css: [u8], scope: u32) -> u32 {
     x.found.clear()
     let bad = false
     try {
-        let selector = fibrin.compile_jquery(text)?
+        let selector = aloha.compile_jquery(text)?
         match_all(mut x, selector, scope)
     } catch {
-        fibrin.SelectorError { .. } => bad = true
+        aloha.SelectorError { .. } => bad = true
     }
     let count: u32 = if bad { 0xFFFFFFFF } else { x.found.len().to_u32() }
     std.hot.box_put(h, move x)

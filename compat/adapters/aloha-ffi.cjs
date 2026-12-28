@@ -2,10 +2,10 @@
 const path = require('node:path');
 const { createRequire } = require('node:module');
 
-const work = process.env.FIBRIN_COMPAT_WORK || path.join(__dirname, '..', '.work');
+const work = process.env.ALOHA_COMPAT_WORK || path.join(__dirname, '..', '.work');
 const need = createRequire(path.join(work, 'node', 'package.json'));
 const koffi = need('koffi');
-const lib = koffi.load(path.join(work, 'lib', 'libfibrin.dylib'));
+const lib = koffi.load(path.join(work, 'lib', 'libaloha.dylib'));
 
 const fbParse = lib.func('uint64_t fb_parse(const uint8_t *p, size_t n, uint32_t flags)');
 const fbFragment = lib.func(
@@ -26,10 +26,10 @@ const NO_CAPS = 8;
 const calls = { parse: 0, fragment: 0, tokens: 0, encoding: 0 };
 
 function take(handle) {
-    if (!handle) throw new Error('libfibrin refused the call (trap)');
+    if (!handle) throw new Error('libaloha refused the call (trap)');
     const size = Number(fbLen(handle));
     const out = Buffer.alloc(size);
-    if (fbTake(handle, out, size) !== 0) throw new Error('libfibrin: lost the result');
+    if (fbTake(handle, out, size) !== 0) throw new Error('libaloha: lost the result');
     return out;
 }
 

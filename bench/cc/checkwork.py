@@ -1,11 +1,11 @@
 """Why do libraries report different workload results on some pages? The test: rerun cheerio with the
-contents of every <template> removed (a DOM query does not reach them) and compare with Fibrin.
+contents of every <template> removed (a DOM query does not reach them) and compare with aloha-html.
 
 Usage: python3 -I bench/cc/checkwork.py OUT_DIR > bench/cc/checkwork.json
 """
 import gzip, json, os, pathlib, subprocess, sys
 
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
 NODE = "/opt/homebrew/opt/node/bin/node"
 checks = {}
 for path in sorted(pathlib.Path(sys.argv[1]).glob("work-r0-*.json.gz")):
@@ -35,7 +35,7 @@ out = {}
 for k, what in enumerate(["links", "tables", "select"]):
     for engine in ["lexbor", "html5ever", "scraper", "go", "parse5", "cheerio"]:
         differ = [p for p, c in checks.items()
-                  if c[engine][2 * k] != -1 and c[engine][2 * k: 2 * k + 2] != c["fibrin"][2 * k: 2 * k + 2]]
+                  if c[engine][2 * k] != -1 and c[engine][2 * k: 2 * k + 2] != c["aloha"][2 * k: 2 * k + 2]]
         out.setdefault(what, {})[engine] = differ
 pages = sorted({p for w in out.values() for d in w.values() for p in d})
 script = CC / "build/node/checkwork.mjs"
@@ -44,13 +44,13 @@ lines = subprocess.run([NODE, str(script)], input=json.dumps(pages), capture_out
 stripped = dict(map(json.loads, lines.splitlines()))
 summary = {}
 for k, what in enumerate(["links", "tables", "select"]):
-    with_templates = [p for p, c in checks.items() if c["cheerio"][2 * k: 2 * k + 2] != c["fibrin"][2 * k: 2 * k + 2]]
+    with_templates = [p for p, c in checks.items() if c["cheerio"][2 * k: 2 * k + 2] != c["aloha"][2 * k: 2 * k + 2]]
     summary[what] = {
-        "pages where each library differs from Fibrin": {e: len(d) for e, d in out[what].items() if d},
-        "cheerio differs from Fibrin": len(with_templates),
+        "pages where each library differs from aloha-html": {e: len(d) for e, d in out[what].items() if d},
+        "cheerio differs from aloha-html": len(with_templates),
         "of those, still different with template contents removed":
-            [p for p in with_templates if stripped[p][2 * k: 2 * k + 2] != checks[p]["fibrin"][2 * k: 2 * k + 2]],
-        "differs from Fibrin for a library but not for cheerio":
+            [p for p in with_templates if stripped[p][2 * k: 2 * k + 2] != checks[p]["aloha"][2 * k: 2 * k + 2]],
+        "differs from aloha-html for a library but not for cheerio":
             {e: sorted(set(d) - set(with_templates)) for e, d in out[what].items() if set(d) - set(with_templates)},
     }
 print(json.dumps(summary, indent=1))

@@ -1,6 +1,6 @@
 # The Common Crawl benchmark
 
-4,000 pages drawn at random from CC-MAIN-2026-51 (seed 20261227). Are Fibrin's trees the same as
+4,000 pages drawn at random from CC-MAIN-2026-51 (seed 20261227). Are aloha-html's trees the same as
 html5ever's and parse5's, how fast is it and how much memory does it take against six other parsers,
 and what do real scraping jobs cost? Results: `RESULTS.md`; raw samples: `results/`.
 
@@ -10,11 +10,11 @@ people's pages and are not committed.
 Needs macOS with Blood 0.0.23, Rust 1.100.1, Go 1.27, Homebrew's Node 26, cmake and clang.
 
 ```sh
-python3 -I bench/cc/fetch.py ~/.cache/fibrin-cc/data   # rebuilds the pages from the manifest, checks sha256
-bench/cc/build.sh                                      # drivers, into ~/.cache/fibrin-cc
+python3 -I bench/cc/fetch.py ~/.cache/aloha-cc/data   # rebuilds the pages from the manifest, checks sha256
+bench/cc/build.sh                                      # drivers, into ~/.cache/aloha-cc
 python3 -I bench/cc/prepare.py                         # UTF-8 copies
-python3 -I bench/cc/run.py ~/.cache/fibrin-cc/out
-python3 -I bench/cc/report.py ~/.cache/fibrin-cc/out bench/cc/results/DATE.json.gz > bench/cc/RESULTS.md
+python3 -I bench/cc/run.py ~/.cache/aloha-cc/out
+python3 -I bench/cc/report.py ~/.cache/aloha-cc/out bench/cc/results/DATE.json.gz > bench/cc/RESULTS.md
 ```
 
 `run.py` waits for a quiet enough machine and resumes where it stopped; its docstring gives the rules.

@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn reads_as(e: Encoding, input: [u8], want: str) -> bool {
     let out = decode(input, e)

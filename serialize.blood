@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn push_escaped(mut out: Vec<u8>, s: [u8], in_attr: bool) {
     let n = s.len

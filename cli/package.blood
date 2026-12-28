@@ -1,6 +1,6 @@
 Package {
-    name: "fibrin.cli"
+    name: "aloha.cli"
     version: "0.2.1"
-    entry: "fibrin.cli.main"
-    deps: [Dep { name: "fibrin" }]
+    entry: "aloha.cli.main"
+    deps: [Dep { name: "aloha" }]
 }

@@ -1,4 +1,4 @@
-namespace fibrin.cli
+namespace aloha.cli
 
 priv struct Ran {
     priv status: u8
@@ -6,7 +6,7 @@ priv struct Ran {
     priv err: str
 }
 
-priv fn fibrin_with(args: Vec<str>, stdin: str) -> Ran fails { std.Malformed } {
+priv fn aloha_with(args: Vec<str>, stdin: str) -> Ran fails { std.Malformed } {
     provide { std.sys.MemFs, std.sys.Env.Test, std.sys.Stdio.Capture } {
         std.sys.Stdio.Capture.feed_text(stdin)
         let status = run(args)
@@ -17,9 +17,9 @@ priv fn fibrin_with(args: Vec<str>, stdin: str) -> Ran fails { std.Malformed } {
 test "pretty leaves raw text elements as they are" {
     for name in ["iframe", "noembed", "noframes", "xmp"] {
         let html = "<$name><b>&amp;</$name>"
-        assert fibrin_with(["pretty"], html)?.out.contains(html)
+        assert aloha_with(["pretty"], html)?.out.contains(html)
     }
-    assert fibrin_with(["pretty"], "<plaintext><b>&amp;")?.out.contains("<plaintext><b>&amp;</plaintext>")
+    assert aloha_with(["pretty"], "<plaintext><b>&amp;")?.out.contains("<plaintext><b>&amp;</plaintext>")
 }
 
 test "a wrong command line prints the usage to stderr" {
@@ -29,32 +29,32 @@ test "a wrong command line prints the usage to stderr" {
         ["count", "p", "a.html", "b.html"], ["text", "p", "a.html", "b.html"],
     ]
     for args in wrong {
-        let ran = fibrin_with(args, "<p>")?
+        let ran = aloha_with(args, "<p>")?
         assert ran.status == 2
         assert ran.out == ""
         assert ran.err.contains("usage")
     }
-    assert fibrin_with(["--help"], "")?.out.contains("usage")
+    assert aloha_with(["--help"], "")?.out.contains("usage")
 }
 
 test "a wrong selector is reported before the input is read" {
-    let ran = fibrin_with(["count", "a[", "missing.html"], "")?
+    let ran = aloha_with(["count", "a[", "missing.html"], "")?
     assert ran.status == 2
-    assert ran.err == "fibrin: that selector is not CSS (byte 2)\n"
+    assert ran.err == "aloha: that selector is not CSS (byte 2)\n"
 }
 
 test "a file that cannot be read says why" {
-    let ran = fibrin_with(["text", "missing.html"], "")?
+    let ran = aloha_with(["text", "missing.html"], "")?
     assert ran.status == 2
-    assert ran.err == "fibrin: missing.html: No such file or directory\n"
+    assert ran.err == "aloha: missing.html: No such file or directory\n"
 }
 
 test "exit status tells found from not found" {
-    assert fibrin_with(["count", "p"], "<p>a<p>b")?.out == "2\n"
-    assert fibrin_with(["count", "p"], "<p>")?.status == 0
-    assert fibrin_with(["count", "i"], "<p>")?.status == 1
-    assert fibrin_with(["select", "i", "-"], "<p>")?.status == 1
-    assert fibrin_with(["text", "p", "-"], "<p>a")?.out == "a\n\n"
+    assert aloha_with(["count", "p"], "<p>a<p>b")?.out == "2\n"
+    assert aloha_with(["count", "p"], "<p>")?.status == 0
+    assert aloha_with(["count", "i"], "<p>")?.status == 1
+    assert aloha_with(["select", "i", "-"], "<p>")?.status == 1
+    assert aloha_with(["text", "p", "-"], "<p>a")?.out == "a\n\n"
 }
 
 test "colour is for terminals" {
@@ -70,10 +70,10 @@ test "colour is for terminals" {
 }
 
 test "an unclosed selector runs, with a warning on stderr" {
-    let ran = fibrin_with(["count", "[title=b"], "<p title=b>")?
+    let ran = aloha_with(["count", "[title=b"], "<p title=b>")?
     assert ran.status == 0
     assert ran.out == "1\n"
-    assert ran.err == "fibrin: warning: the [ at byte 0 is never closed\n"
-    assert fibrin_with(["count", "p /* x"], "<p>")?.err == "fibrin: warning: the /* at byte 2 is never closed\n"
-    assert fibrin_with(["count", "[title=b]"], "<p>")?.err == ""
+    assert ran.err == "aloha: warning: the [ at byte 0 is never closed\n"
+    assert aloha_with(["count", "p /* x"], "<p>")?.err == "aloha: warning: the /* at byte 2 is never closed\n"
+    assert aloha_with(["count", "[title=b]"], "<p>")?.err == ""
 }

@@ -45,14 +45,14 @@ function cargo(name) {
     if (listed !== r.failed) throw new Error(`${name}: ${listed} failures listed, ${r.failed} counted`);
     return r;
 }
-function compareCargo(original, fibrin, poison) {
+function compareCargo(original, aloha, poison) {
     if (original.failed) throw new Error('an original Rust suite has failures');
-    const r = { total: original.passed, original: original.passed, fibrin: 0, dependent: poison.failed, dependentPass: 0, failing: [] };
-    for (const [id, n] of fibrin.names) for (let i = 0; i < n; i++) r.failing.push(id);
+    const r = { total: original.passed, original: original.passed, aloha: 0, dependent: poison.failed, dependentPass: 0, failing: [] };
+    for (const [id, n] of aloha.names) for (let i = 0; i < n; i++) r.failing.push(id);
     let both = 0;
-    for (const [id, n] of fibrin.names) both += Math.min(n, poison.names.get(id) ?? 0);
-    if (fibrin.passed + fibrin.failed !== r.total || poison.passed + poison.failed !== r.total) throw new Error('Rust runs differ in size');
-    r.fibrin = fibrin.passed;
+    for (const [id, n] of aloha.names) both += Math.min(n, poison.names.get(id) ?? 0);
+    if (aloha.passed + aloha.failed !== r.total || poison.passed + poison.failed !== r.total) throw new Error('Rust runs differ in size');
+    r.aloha = aloha.passed;
     r.dependentPass = r.dependent - both;
     return r;
 }
@@ -71,16 +71,16 @@ function ctest(name) {
     return map;
 }
 
-function compare(original, fibrin, poison, universe) {
-    if (original.cargo) return compareCargo(original, fibrin, poison);
-    const r = { total: 0, original: 0, fibrin: 0, dependent: 0, dependentPass: 0, failing: [] };
+function compare(original, aloha, poison, universe) {
+    if (original.cargo) return compareCargo(original, aloha, poison);
+    const r = { total: 0, original: 0, aloha: 0, dependent: 0, dependentPass: 0, failing: [] };
     for (const [id, [passed, runs]] of original) {
         if (universe && !universe.has(id)) continue;
-        const now = fibrin.get(id)?.[0] ?? 0;
+        const now = aloha.get(id)?.[0] ?? 0;
         const lost = Math.max(0, passed - now);
         r.total += runs;
         r.original += passed;
-        r.fibrin += Math.min(now, passed);
+        r.aloha += Math.min(now, passed);
         for (let i = 0; i < lost; i++) r.failing.push(id);
         if (poison) {
             const dependent = Math.max(0, passed - (poison.get(id)?.[0] ?? 0));
@@ -93,7 +93,7 @@ function compare(original, fibrin, poison, universe) {
 
 const PARSER = 'parser behaviour differs';
 const OPTION = 'parser behaviour differs, a public option switches it';
-const API = 'missing API in Fibrin';
+const API = 'missing API in aloha-html';
 const ADAPTER = 'adapter limitation';
 const INTERNAL = 'test depends on the library’s internals';
 
@@ -189,12 +189,12 @@ function lexborCause(match) {
 }
 
 const rows = [];
-function row(name, original, fibrin, poison, cause, { match, universe, note } = {}) {
-    const r = compare(original, fibrin, poison, universe);
+function row(name, original, aloha, poison, cause, { match, universe, note } = {}) {
+    const r = compare(original, aloha, poison, universe);
     const out = { suite: name, ...r, causes: tally(r.failing, cause) };
     if (match) {
         const m = compare(original, match, poison, universe);
-        out.match = m.fibrin;
+        out.match = m.aloha;
         out.matchDependentPass = m.dependentPass;
     }
     if (note) out.note = note;
@@ -204,50 +204,50 @@ function row(name, original, fibrin, poison, cause, { match, universe, note } = 
 
 {
     const original = vitest('parse5.original');
-    const poison = vitest('parse5.fibrin-poison');
-    const fibrin = vitest('parse5.fibrin');
-    const match = vitest('parse5.fibrin-match');
-    row('parse5 8.1.1 (C bridge)', original, fibrin, poison,
-        parse5Cause({ noerrors: vitest('parse5.fibrin-noerrors'), match: vitest('parse5.fibrin-match-noerrors') }), { match });
+    const poison = vitest('parse5.aloha-poison');
+    const aloha = vitest('parse5.aloha');
+    const match = vitest('parse5.aloha-match');
+    row('parse5 8.1.1 (C bridge)', original, aloha, poison,
+        parse5Cause({ noerrors: vitest('parse5.aloha-noerrors'), match: vitest('parse5.aloha-match-noerrors') }), { match });
     if (withNpm)
         row('parse5 8.1.1 (npm package)', original, vitest('parse5.npm'), vitest('parse5.npm-poison'),
             parse5Cause({ noerrors: vitest('parse5.npm-noerrors'), npm: true }));
 }
 {
     const original = vitest('cheerio.original');
-    const fibrin = vitest('cheerio.fibrin');
-    const universe = new Set(fibrin.keys());
-    const poison = vitest('cheerio.fibrin-poison');
-    row('cheerio 1.2.0, Fibrin as parser (C bridge)', original, fibrin, poison, cheerioCause(fibrin.messages),
-        { match: vitest('cheerio.fibrin-match'), universe });
+    const aloha = vitest('cheerio.aloha');
+    const universe = new Set(aloha.keys());
+    const poison = vitest('cheerio.aloha-poison');
+    row('cheerio 1.2.0, aloha-html as parser (C bridge)', original, aloha, poison, cheerioCause(aloha.messages),
+        { match: vitest('cheerio.aloha-match'), universe });
     if (withNpm) {
         const npm = vitest('cheerio.npm');
-        row('cheerio 1.2.0, Fibrin as parser (npm package)', original, npm, vitest('cheerio.npm-poison'), cheerioCause(npm.messages), { universe });
+        row('cheerio 1.2.0, aloha-html as parser (npm package)', original, npm, vitest('cheerio.npm-poison'), cheerioCause(npm.messages), { universe });
         const api = vitest('cheerio.npmapi');
         row('cheerio 1.2.0 tests against the npm package’s load()', original, api, poison, npmApiCause(api.messages),
-            { universe, note: 'dependent tests as measured with Fibrin as cheerio’s parser; fixtures’ load([]) read as load("")' });
+            { universe, note: 'dependent tests as measured with aloha-html as cheerio’s parser; fixtures’ load([]) read as load("")' });
     }
 }
 {
     const original = cargo('html5ever-tree.original');
-    row('html5ever 0.40.1 + rcdom (tree builder on Fibrin)', original, cargo('html5ever-tree.fibrin'), cargo('html5ever-tree.fibrin-poison'),
-        html5everCause, { match: cargo('html5ever-tree.fibrin-match'), note: 'tokenizer tests stay on html5ever’s tokenizer and are not parser-dependent' });
-    row('html5ever 0.40.1 unit tests', cargo('html5ever-lib.original'), cargo('html5ever-lib.fibrin'), cargo('html5ever-lib.fibrin-poison'),
-        html5everCause, { match: cargo('html5ever-lib.fibrin-match') });
-    row('scraper 0.29.0', cargo('scraper.original'), cargo('scraper.fibrin'), cargo('scraper.fibrin-poison'),
-        html5everCause, { match: cargo('scraper.fibrin-match') });
+    row('html5ever 0.40.1 + rcdom (tree builder on aloha-html)', original, cargo('html5ever-tree.aloha'), cargo('html5ever-tree.aloha-poison'),
+        html5everCause, { match: cargo('html5ever-tree.aloha-match'), note: 'tokenizer tests stay on html5ever’s tokenizer and are not parser-dependent' });
+    row('html5ever 0.40.1 unit tests', cargo('html5ever-lib.original'), cargo('html5ever-lib.aloha'), cargo('html5ever-lib.aloha-poison'),
+        html5everCause, { match: cargo('html5ever-lib.aloha-match') });
+    row('scraper 0.29.0', cargo('scraper.original'), cargo('scraper.aloha'), cargo('scraper.aloha-poison'),
+        html5everCause, { match: cargo('scraper.aloha-match') });
 }
 {
-    const match = gotest('xnet.fibrin-match');
-    row('golang.org/x/net/html 0.65.0', gotest('xnet.original'), gotest('xnet.fibrin'), gotest('xnet.fibrin-poison'), xnetCause(match), { match });
+    const match = gotest('xnet.aloha-match');
+    row('golang.org/x/net/html 0.65.0', gotest('xnet.original'), gotest('xnet.aloha'), gotest('xnet.aloha-poison'), xnetCause(match), { match });
 }
 let lexborChecks;
 {
-    const match = ctest('lexbor.fibrin-match');
-    row('lexbor 3.0.0 (ctest executables)', ctest('lexbor.original'), ctest('lexbor.fibrin'), ctest('lexbor.fibrin-poison'), lexborCause(match), { match });
+    const match = ctest('lexbor.aloha-match');
+    row('lexbor 3.0.0 (ctest executables)', ctest('lexbor.original'), ctest('lexbor.aloha'), ctest('lexbor.aloha-poison'), lexborCause(match), { match });
     const failed = (side) => (text(`lexbor.${side}.tree.log`).match(/CASE FAILED/g) ?? []).length;
     const cases = Number(text('lexbor.original.tree.log').match(/Results: (\d+) total/)[1]);
-    lexborChecks = { cases, checks: cases * 2, failed: Object.fromEntries(['original', 'fibrin', 'fibrin-match', 'fibrin-poison'].map((s) => [s, failed(s)])) };
+    lexborChecks = { cases, checks: cases * 2, failed: Object.fromEntries(['original', 'aloha', 'aloha-match', 'aloha-poison'].map((s) => [s, failed(s)])) };
 }
 
 const conformance = JSON.parse(text('conformance.json'));
@@ -273,37 +273,37 @@ const tools = {
     clang: sh('clang', ['--version']),
     blood: sh('blood', ['--version']),
 };
-const tgz = withNpm ? sh('shasum', ['-a', '256', path.join(work, 'npm', 'fibrin-0.1.0.tgz')]).split(' ')[0] : null;
+const tgz = withNpm ? sh('shasum', ['-a', '256', path.join(work, 'npm', 'aloha-html-0.1.1.tgz')]).split(' ')[0] : null;
 const npmLine = withNpm
-    ? `npm tarball sha256 \`${tgz}\`\n(commit ${versions.FIBRIN_NPM_COMMIT}, unpublished).`
+    ? `npm tarball sha256 \`${tgz}\`\n(commit ${versions.ALOHA_NPM_COMMIT}, unpublished).`
     : 'The npm package rows were skipped: its source was not available.';
 
 const pct = (a, b) => (b === 0 ? '—' : a === b ? '100%' : `${Math.min(99.9, (100 * a) / b).toFixed(1)}%`);
 const of = (a, b) => `${a}/${b} (${pct(a, b)})`;
 
-let md = `# Fibrin compatibility results
+let md = `# aloha-html compatibility results
 
-Generated by \`compat/report.mjs\`; do not edit. Fibrin ${versions.FIBRIN_REF}; ${npmLine}
+Generated by \`compat/report.mjs\`; do not edit. aloha-html ${versions.ALOHA_REF}; ${npmLine}
 
 ## Each library's own test suite
 
 "Parser-dependent" tests are the ones that fail when the parser is handed a marker instead of the
-input; the rest would pass whatever Fibrin did. "Matched" sets Fibrin's public options to the
+input; the rest would pass whatever aloha-html did. "Matched" sets aloha-html's public options to the
 library's behaviour.
 
-| Suite | Tests | Original passes | With Fibrin | Parser-dependent, passing | Matched: all / dependent |
+| Suite | Tests | Original passes | With aloha-html | Parser-dependent, passing | Matched: all / dependent |
 |---|---|---|---|---|---|
 `;
 for (const r of rows) {
-    md += `| ${r.suite} | ${r.total} | ${r.original} | ${of(r.fibrin, r.total)} | ${of(r.dependentPass, r.dependent)} | ${
+    md += `| ${r.suite} | ${r.total} | ${r.original} | ${of(r.aloha, r.total)} | ${of(r.dependentPass, r.dependent)} | ${
         r.match === undefined ? '—' : `${of(r.match, r.total)} / ${of(r.matchDependentPass, r.dependent)}`
     } |\n`;
 }
 const noErrors = (name) => {
     const r = compare(vitest('parse5.original'), vitest(`parse5.${name}`));
-    return r.fibrin;
+    return r.aloha;
 };
-const parse5NoErrors = { bridge: noErrors('fibrin-noerrors'), bridgeMatched: noErrors('fibrin-match-noerrors'), npm: withNpm ? noErrors('npm-noerrors') : null };
+const parse5NoErrors = { bridge: noErrors('aloha-noerrors'), bridgeMatched: noErrors('aloha-match-noerrors'), npm: withNpm ? noErrors('npm-noerrors') : null };
 const hp = JSON.parse(text('htmlparser2.original.json'));
 const dh = JSON.parse(text('domhandler.original.json'));
 const events = hp.testResults
@@ -311,13 +311,13 @@ const events = hp.testResults
     .reduce((n, f) => n + f.assertionResults.length, 0);
 md += `
 lexbor's tree-construction test is one executable above; inside it, ${lexborChecks.cases} cases are each checked
-twice. Failed checks of ${lexborChecks.checks}: original ${lexborChecks.failed.original}, Fibrin ${lexborChecks.failed.fibrin}, Fibrin matched ${lexborChecks.failed['fibrin-match']}, marker ${lexborChecks.failed['fibrin-poison']}.
+twice. Failed checks of ${lexborChecks.checks}: original ${lexborChecks.failed.original}, aloha-html ${lexborChecks.failed.aloha}, aloha-html matched ${lexborChecks.failed['aloha-match']}, marker ${lexborChecks.failed['aloha-poison']}.
 
-As a diagnostic, parse5 with its parse-error assertions switched off (Fibrin reports no parse errors):
+As a diagnostic, parse5 with its parse-error assertions switched off (aloha-html reports no parse errors):
 C bridge ${parse5NoErrors.bridge}, C bridge matched ${parse5NoErrors.bridgeMatched}${withNpm ? `, npm package ${parse5NoErrors.npm}` : ''}, of 19568. These are not suite passes.
 
-Not run with Fibrin: htmlparser2 12.0.0 (${hp.numPassedTests}/${hp.numTotalTests} pass unmodified; ${events} assert the SAX
-event stream or its tokenizer, and Fibrin has neither) and domhandler (${dh.numPassedTests}/${dh.numTotalTests} pass unmodified; it
+Not run with aloha-html: htmlparser2 12.0.0 (${hp.numPassedTests}/${hp.numTotalTests} pass unmodified; ${events} assert the SAX
+event stream or its tokenizer, and aloha-html has neither) and domhandler (${dh.numPassedTests}/${dh.numTotalTests} pass unmodified; it
 builds its nodes from that event stream).
 
 ## Failures by cause (default options)

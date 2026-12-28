@@ -1,5 +1,7 @@
 # Fibrin on a random Common Crawl sample
 
+The project is now called aloha-html. These were measured when it was called Fibrin.
+
 Fibrin 0.2.1 (`867ede7`), harness `124e94c`. Raw results: `bench/cc/results/2026-12-27.json.gz`.
 
 ## In short

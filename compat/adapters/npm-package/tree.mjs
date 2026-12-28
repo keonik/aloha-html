@@ -1,7 +1,7 @@
 import path from 'node:path';
 
-const work = process.env.FIBRIN_COMPAT_WORK || path.join(import.meta.dirname, '..', '..', '.work');
-const { load } = await import(path.join(work, 'node', 'node_modules', 'fibrin', 'src', 'node.js'));
+const work = process.env.ALOHA_COMPAT_WORK || path.join(import.meta.dirname, '..', '..', '.work');
+const { load } = await import(path.join(work, 'node', 'node_modules', 'aloha-html', 'src', 'node.js'));
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const NS = [HTML, 'http://www.w3.org/2000/svg', 'http://www.w3.org/1998/Math/MathML'];

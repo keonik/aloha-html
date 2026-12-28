@@ -1,6 +1,6 @@
 # Wiki index
 
-What someone changing Fibrin needs and can't read off the code or the README. Every claim is dated, and claims about code cite a commit. Pages follow the [`wiki` skill](https://github.com/keonik/skills/blob/main/skills/wiki/SKILL.md).
+What someone changing aloha-html needs and can't read off the code or the README. Every claim is dated, and claims about code cite a commit. Pages follow the [`wiki` skill](https://github.com/keonik/skills/blob/main/skills/wiki/SKILL.md).
 
 ## Start here
 
@@ -8,7 +8,7 @@ What someone changing Fibrin needs and can't read off the code or the README. Ev
 
 ## Decisions
 
-- [Old records keep the name Marrow](decision-rename-keeps-history.md): Rename: dated records and raw results still say Marrow, on purpose.
+- [Old records keep the old names](decision-rename-keeps-history.md): Renames: dated records and raw results still say Marrow or Fibrin, on purpose.
 - [Unclosed selectors are accepted and flagged](decision-unclosed-selectors.md): Unclosed selectors such as `[title=b` are accepted, as in browsers, and `Selector.unclosed` flags them.
 - [Compat adapters stay test-only](decision-compat-adapters.md): Why `compat/` is shaped as it is, and the traps its adapters work around.
 
@@ -31,6 +31,6 @@ What someone changing Fibrin needs and can't read off the code or the README. Ev
 
 Rules for this repo on top of the skill, adopted 2026-12-27:
 
-- Point at `README.md` or `bench/RESULTS.md` for a published number instead of copying it. A number that is quoted here carries its Fibrin version or commit, and its Blood version.
+- Point at `README.md` or `bench/RESULTS.md` for a published number instead of copying it. A number that is quoted here carries its aloha-html version or commit, and its Blood version.
 - Leave out private machines, their queues and their lock files.
 - To add a page, put one line under its type above, using the page's `summary`.

@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 pub struct Names {
     priv key: std.crypto.SipKey

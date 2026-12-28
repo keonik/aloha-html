@@ -1,4 +1,4 @@
-namespace fibrin
+namespace aloha
 
 priv fn pick(d: Document, css: str) -> u32 {
     let found = d.query_selector(css) catch { SelectorError { .. } => .None }

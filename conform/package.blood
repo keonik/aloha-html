@@ -2,5 +2,5 @@ Package {
     name: "conform"
     version: "0.2.1"
     entry: "conform.main"
-    deps: [Dep { name: "fibrin" }]
+    deps: [Dep { name: "aloha" }]
 }

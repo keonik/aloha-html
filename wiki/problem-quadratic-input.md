@@ -36,7 +36,7 @@ Added 2026-12-28, about the code at `keonik/fibrin@7a9898d`:
 
 **Superseded 2026-12-28:** `57054fa` and `caf2ac5` fixed both selectors in this table. What was still open that day is listed after it.
 
-Measured 2026-12-27 at `keonik/fibrin@801c613`, Blood 0.0.23, with `fibrin count SELECTOR` on a page of N `<p></p>`. Instructions retired, one run each, parsing included:
+Measured 2026-12-27 at `keonik/fibrin@801c613`, Blood 0.0.23, with `aloha count SELECTOR` on a page of N `<p></p>`. Instructions retired, one run each, parsing included:
 
 | Selector | N = 10,000 | 20,000 | 40,000 | 80,000 |
 | --- | --: | --: | --: | --: |

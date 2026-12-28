@@ -2,7 +2,7 @@ use crate::interface::{create_element, ElementFlags, NodeOrText, QuirksMode, Tre
 use crate::tendril::StrTendril;
 use crate::{ns, Attribute, LocalName, Prefix, QualName};
 
-#[link(name = "fibrin")]
+#[link(name = "aloha")]
 extern "C" {
     fn fb_parse(p: *const u8, n: usize, flags: u32) -> u64;
     fn fb_parse_fragment(p: *const u8, n: usize, c: *const u8, cn: usize, flags: u32) -> u64;
@@ -11,7 +11,7 @@ extern "C" {
 }
 
 fn take(handle: u64) -> Vec<u8> {
-    assert!(handle != 0, "libfibrin refused the call");
+    assert!(handle != 0, "libaloha refused the call");
     unsafe {
         let mut out = vec![0; fb_len(handle) as usize];
         assert_eq!(fb_take(handle, out.as_mut_ptr(), out.len()), 0);
@@ -64,9 +64,9 @@ pub(crate) fn replay<Sink: TreeSink>(
     context: Option<&str>,
     scripting: bool,
 ) {
-    let input = if std::env::var_os("FIBRIN_POISON").is_some() { "<x-poison></x-poison>" } else { input };
+    let input = if std::env::var_os("ALOHA_POISON").is_some() { "<x-poison></x-poison>" } else { input };
     let mut flags = scripting as u32;
-    if std::env::var_os("FIBRIN_MATCH").is_some() {
+    if std::env::var_os("ALOHA_MATCH").is_some() {
         flags |= 4 | 8;
     }
     let tree = match context {

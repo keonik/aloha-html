@@ -8,9 +8,9 @@ import gzip, json, pathlib, statistics, sys
 
 here = pathlib.Path(__file__).resolve().parent
 src = sys.argv[1] if len(sys.argv) > 1 else here.parent / "cc/results/2026-12-27.json.gz"
-units = json.load(gzip.open(src))["units"]
+units = json.loads(gzip.open(src, "rt").read().replace('fibrin', 'aloha'))["units"]
 size = {r["id"]: r["bytes"] for r in map(json.loads, (here.parent / "cc/encodings.jsonl").read_text().splitlines())}
-ENGINES = ["fibrin", "lexbor", "html5ever", "scraper"]
+ENGINES = ["aloha", "lexbor", "html5ever", "scraper"]
 EDGES = [0, 16, 32, 64, 128, 256, 512, 1024, 1 << 30]
 
 parse, cold = {}, {}
@@ -49,19 +49,19 @@ print("# Common Crawl results by page size\n\nSizes are of the UTF-8 copies, 1 K
 def speed(pages):
     total = sum(size[p] for p in pages)
     rate = {e: total * 1000 / sum(statistics.median(parse[e][p]) for p in pages) for e in ENGINES}
-    return [f"{rate[e]:,.0f}" for e in ENGINES] + [f"{rate['fibrin'] / rate['lexbor']:.2f}x"]
+    return [f"{rate[e]:,.0f}" for e in ENGINES] + [f"{rate['aloha'] / rate['lexbor']:.2f}x"]
 
 
-table("Parse throughput, MB/s", [*ENGINES, "Fibrin / lexbor"], speed)
+table("Parse throughput, MB/s", [*ENGINES, "aloha-html / lexbor"], speed)
 
 
 def memory(pages):
     rss = {e: statistics.median(cold[p][e][3] for p in pages) / 2**20 for e in ENGINES}
-    return [f"{rss[e]:.2f}" for e in ENGINES] + [f"{rss['lexbor'] / rss['fibrin']:.2f}x",
-                                                 f"{sum(cold[p]['fibrin'][3] < cold[p]['lexbor'][3] for p in pages) / len(pages):.0%}"]
+    return [f"{rss[e]:.2f}" for e in ENGINES] + [f"{rss['lexbor'] / rss['aloha']:.2f}x",
+                                                 f"{sum(cold[p]['aloha'][3] < cold[p]['lexbor'][3] for p in pages) / len(pages):.0%}"]
 
 
-table("Peak RSS of a whole process, median MiB", [*ENGINES, "lexbor / Fibrin", "pages Fibrin is under lexbor"], memory)
+table("Peak RSS of a whole process, median MiB", [*ENGINES, "lexbor / aloha-html", "pages aloha-html is under lexbor"], memory)
 
 
 def life(pages):

@@ -1,4 +1,4 @@
-"""Random markup through Fibrin, html5ever and parse5; keeps inputs where Fibrin differs from both.
+"""Random markup through aloha-html, html5ever and parse5; keeps inputs where aloha-html differs from both.
 
 Usage: python3 -I bench/claims/fuzzdiff.py ROUNDS SEED OUT.json
 
@@ -8,10 +8,10 @@ standard. Each kept input is shrunk, and only one is kept per shrunk form.
 import json, os, pathlib, random, subprocess, sys, tempfile
 
 FORM = [] if os.environ.get("NO_FORM") else ["form"]
-CC = pathlib.Path(os.environ.get("FIBRIN_BENCH_DIR", pathlib.Path.home() / ".cache/fibrin-cc"))
-FIBRIN = os.environ.get("FIBRIN", str(CC / "bin/fibrin"))
+CC = pathlib.Path(os.environ.get("ALOHA_BENCH_DIR", pathlib.Path.home() / ".cache/aloha-cc"))
+ALOHA = os.environ.get("ALOHA", str(CC / "bin/aloha"))
 CMDS = {
-    "fibrin": [FIBRIN, "dump"],
+    "aloha": [ALOHA, "dump"],
     "html5ever": [str(CC / "bin/rust"), "html5ever", "dump"],
     "parse5": ["/opt/homebrew/opt/node/bin/node", str(CC / "build/node/driver.mjs"), "parse5", "dump"],
 }
@@ -42,7 +42,7 @@ def dump(name, scratch):
 
 def differs(pieces, scratch):
     scratch.write_text("".join(pieces))
-    ours = dump("fibrin", scratch)
+    ours = dump("aloha", scratch)
     return ours != dump("html5ever", scratch) and ours != dump("parse5", scratch)
 
 

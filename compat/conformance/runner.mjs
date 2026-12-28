@@ -5,7 +5,7 @@ import { engines, Unsupported } from './engines.mjs';
 
 const here = import.meta.dirname;
 const repo = path.resolve(here, '..', '..');
-const work = process.env.FIBRIN_COMPAT_WORK || path.join(here, '..', '.work');
+const work = process.env.ALOHA_COMPAT_WORK || path.join(here, '..', '.work');
 const need = createRequire(path.join(work, 'node', 'package.json'));
 const { labelToName } = need('whatwg-encoding');
 

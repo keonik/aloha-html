@@ -24,7 +24,7 @@ Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
 - **Decoders mirror the standard.** Each legacy decoder in `decode.blood` follows the WHATWG handler step by step, so check one against the other. `DecodeState.restored` is the standard's "restore": bytes to read again before the next input byte.
 - **The tokenizer is not a per-byte state machine.** It scans each construct (text run, tag, comment, doctype) in one pass over the source buffer, which is why a construct cut off by the end of the input has to be rewound.
 - **Four references skip the table search.** `common_ref` tests for `&amp;`, `&lt;`, `&gt;` and `&quot;` first, because nearly all references in real pages are one of them.
-- **`<selectedcontent>` departs from browsers.** They mirror the chosen `<option>` as parsing goes. Fibrin does it in one pass at the end, and only when the document used the element.
+- **`<selectedcontent>` departs from browsers.** They mirror the chosen `<option>` as parsing goes. aloha-html does it in one pass at the end, and only when the document used the element.
 
 ## Rules to keep
 
