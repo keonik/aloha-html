@@ -1,8 +1,5 @@
-/// CSS selectors: compile once, run against any document. Matching runs right to left, with
-/// per-node and per-ancestor-chain bloom filters to reject most candidates without walking.
 namespace fibrin
 
-/// The selector text is not valid; `at` is a byte offset into it.
 @derive(Copy, Eq, Show)
 pub struct SelectorError {
     pub at: u64
@@ -46,12 +43,9 @@ pub enum Test {
 @derive(Copy)
 pub struct Simple {
     priv kind: Test
-    /// String index of the name (type, id, class or attribute), as written.
     priv name: u32 = 0
-    /// String index of the lower-cased name.
     priv folded: u32 = 0
     priv value: u32 = 0
-    /// Attribute operator: 0 presence, else `=`, `~`, `|`, `^`, `$`, `*`.
     priv op: u8 = 0
     priv ci: bool = false
     priv ci_in_html: bool = false
@@ -65,7 +59,6 @@ pub struct Simple {
 pub struct Compound {
     priv from: u32
     priv to: u32
-    /// How this compound relates to the one on its left.
     priv comb: Comb
 }
 
@@ -75,7 +68,6 @@ pub struct Complex {
     priv to: u32
 }
 
-/// A compiled selector list.
 pub struct Selector {
     priv simples: Vec<Simple> = []
     priv compounds: Vec<Compound> = []
@@ -84,8 +76,6 @@ pub struct Selector {
     priv from: u32 = 0
     priv to: u32 = 0
 }
-
-// ---- parsing ----
 
 pub struct Source {
     priv text: str
@@ -144,7 +134,6 @@ priv fn sx_newline(mut s: Source) {
     if !sx_eat(mut s, '\n') && !cr { s.at += 1 }
 }
 
-/// One CSS escape, the backslash already consumed.
 priv fn sx_escape(mut s: Source, mut out: Vec<u8>) {
     if s.at >= s.text.len() {
         push_cp(mut out, 0xFFFD)
@@ -262,7 +251,6 @@ priv fn sx_raw(mut s: Source) -> str fails { SelectorError } {
     fail SelectorError { at: s.at }
 }
 
-/// The `An+B` microsyntax, plus `odd` and `even`.
 priv fn sx_nth(mut s: Source, mut a: i64, mut b: i64) fails { SelectorError } {
     let _ = sx_space(mut s)
     let bytes: [u8] = s.text
@@ -393,7 +381,6 @@ priv fn sx_pseudo(mut s: Source, mut sel: Selector) -> Simple fails { SelectorEr
     simple
 }
 
-/// One compound selector, appended to `sel`.
 priv fn sx_compound(mut s: Source, mut sel: Selector, comb: Comb) -> Compound fails { SelectorError } {
     let parts: Vec<Simple> = []
     if sx_eat(mut s, '*') {
@@ -478,7 +465,6 @@ priv fn sx_list(mut s: Source, mut sel: Selector, relative: bool, mut from: u32,
     s.depth -= 1
 }
 
-/// Compile a selector list such as `"ul.nav > li:has(a[href^=http]) a"`.
 pub fn compile(css: str) -> Selector fails { SelectorError } {
     sx_compile(Source { text: css.clone() })?
 }

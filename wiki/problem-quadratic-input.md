@@ -57,3 +57,12 @@ Open as of 2026-12-28 at `keonik/fibrin@f2a5752`, all found in review:
 - Ask what happens with 80,000 siblings, or with one attribute repeated on 40,000 tags. Depth is capped at 512 by default, but `max_depth: 0` removes the cap.
 - Add a case to `bounds_tests.blood`. Its two-second limits are generous, so they catch quadratic growth and not a constant-factor slowdown.
 - A remembered answer must not depend on something left out of its key. `match_earlier` keeps nothing under `:has()`, because there the answer depends on the anchor element. (Superseded 2026-12-28: since `caf2ac5`, `:has()` no longer goes through `match_earlier`.)
+
+## Limits and remembered answers
+
+Added 2026-12-28, read at `keonik/fibrin@d4d2790`:
+
+- **Formatting elements** (`tree.blood`). Past the rebuilding budget, `tb_reconstruct` forgets the elements back to the last marker instead of rebuilding them, because each rebuild costs a node per open element. A third limit goes with the two in `README.md`: `MAX_LIST` holds the whole list, markers included, to 512 entries, so that the lookups that walk it stay constant. `max_formatting: 0` removes all three.
+- **Moved text** (`tree.blood`). `Document.grown` records, for each text node moved to the side buffer, where its spare room ends.
+- **How a match ended** (`match.blood`). Without `Found`, a failing chain of descendant combinators tries every subset of the ancestors. `Here`: another sibling or ancestor in place of this one might match. `Deeper`: only a different element further down and to the right might. `Never`: the ancestors ran out, so nothing will. No test fails if the descendant loop ignores `Never` (tried 2026-12-28), probably because answers are now remembered once a query has done enough work.
+- **Sibling walks** (`match.blood`). `Query.earlier` keeps what a walk found, by compound and element, so that the next sibling does not walk it again. Walks of up to 8 steps (`SHORT_WALK`) are not worth remembering.

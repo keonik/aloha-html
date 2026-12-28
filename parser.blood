@@ -1,33 +1,18 @@
-/// The public parsing API.
 namespace fibrin
 
-/// Parsing knobs.
 @derive(Copy)
 pub struct Options {
-    /// Treat `<noscript>` as a browser with JavaScript would.
     pub scripting: bool = false
-    /// Parse `<?target data?>` as a processing instruction (current standard) rather than as a
-    /// comment.
     pub processing_instructions: bool = true
-    /// Cap on open-element depth, as browsers have; 0 removes it.
     pub max_depth: u64 = 512
-    /// Cap on formatting elements (`<b>`, `<font>`, ...) left open since the last cell or
-    /// similar boundary, which also arms a budget on rebuilding them. Keeps hostile markup
-    /// linear; 0 removes it and follows the standard to the letter.
     pub max_formatting: u64 = 32
-    /// Seeds the hash of names the standard does not know. 0 takes the nanosecond clock; pass
-    /// bytes from the operating system's generator where an attacker might time the parse.
     pub hash_seed: u64 = 0
-    /// The encoding the transport declared (an HTTP `charset`). Only a byte order mark outranks
-    /// it; without it the document is sniffed.
     pub encoding: Option<Encoding> = .None
 }
 
-/// An incremental parser: `feed` bytes as they arrive, then `finish`.
 pub struct Parser {
     priv t: Tree
     priv decoder: Decoder = Decoder {}
-    /// Bytes held until there is enough to sniff the encoding.
     priv head: Vec<u8> = []
     priv decided: bool = false
     priv stalled: u64 = 0
@@ -54,7 +39,6 @@ pub fn Parser.with_options(opts: Options) -> Parser {
     Parser { t, declared: opts.encoding }
 }
 
-/// Run the tokenizer over what has arrived.
 @inline(always)
 priv fn tb_run(mut t: Tree) {
     loop {
@@ -92,7 +76,6 @@ priv fn Parser.decide(mut p: Parser) {
 pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
     if !p.decided {
         p.head.push_bytes(chunk)
-        // a byte order mark settles it at once
         let (marked, _) = bom(p.head.view_of())
         if marked.is_none() && p.head.len() < PRESCAN { return }
         p.decide()
@@ -104,7 +87,6 @@ pub fn Parser.feed(mut p: Parser, chunk: [u8]) {
     p.stalled = p.t.d.src.len() - p.t.tok.pos
 }
 
-/// Signal the end of input and take the document.
 pub fn Parser.finish(move p: Parser) -> Document {
     if !p.decided { p.decide() }
     let none: [u8] = ""
@@ -115,19 +97,12 @@ pub fn Parser.finish(move p: Parser) -> Document {
     d
 }
 
-/// Sized so that nothing grows while parsing: the densest page in the corpus has a node every
-/// 18 bytes, and on macOS Blood 0.0.23 grows a block over 2 MiB by copying it, so both are
-/// resident at once. Capacity that is never written costs address space only.
 priv fn tb_reserve(mut t: Tree, bytes: u64) {
     t.d.src.reserve(bytes + 8)
     t.d.nodes.reserve(bytes / 16 + 8)
     t.d.st.attrs.reserve(bytes / 48)
 }
 
-/// Parse a whole document from bytes, sniffing the encoding.
-///
-/// A `<meta charset>` too far in for the sniffer to have seen it restarts the parse, as browsers
-/// do. A streaming `Parser` cannot, having let the earlier bytes go.
 pub fn parse_with(bytes: [u8], opts: Options) -> Document {
     let (encoding, skip, tentative) = choose(bytes, opts.encoding)
     let (d, declared) = decode_and_build(bytes, skip, encoding, tentative, opts)
@@ -142,14 +117,11 @@ pub fn parse_with(bytes: [u8], opts: Options) -> Document {
     d
 }
 
-/// Do both encodings turn these bytes into the same text?
 priv fn same_reading(bytes: [u8], a: Encoding, b: Encoding) -> bool {
     let plain = a != .Utf16Le && a != .Utf16Be && b != .Iso2022Jp && b != .Replacement
     plain && std.bytes.find_non_ascii(bytes, 0, bytes.len) == bytes.len
 }
 
-/// The encoding to start with, the length of the byte order mark, and whether a later
-/// declaration may overrule it.
 priv fn choose(bytes: [u8], declared: Option<Encoding>) -> (Encoding, u64, bool) {
     let (marked, skip) = bom(bytes)
     if marked is .Some(e) { return (e, skip, false) }
@@ -176,7 +148,6 @@ pub fn parse(bytes: [u8]) -> Document {
     parse_with(bytes, Options {})
 }
 
-/// Parse `html` (already text) without encoding sniffing.
 pub fn parse_str(html: str) -> Document {
     let t = Tree { d: Document.new() }
     tb_reserve(mut t, html.len())
@@ -187,8 +158,6 @@ pub fn parse_str(html: str) -> Document {
     d
 }
 
-/// Run the fragment parsing algorithm inside `d`, with `context` as the context element.
-/// Answers the detached `<html>` element that holds the parsed nodes.
 priv fn tb_fragment(mut t: Tree, context: u32, html: [u8]) -> u32 {
     t.tok.pos = t.d.src.len()
     let decoder = Decoder {}
@@ -224,8 +193,6 @@ priv fn tb_fragment(mut t: Tree, context: u32, html: [u8]) -> u32 {
     root
 }
 
-/// Parse `html` as the content of a `context` element (e.g. `"td"`, or `"svg path"`,
-/// `"math mi"`). The result's document element holds the parsed nodes as its children.
 pub fn parse_fragment_with(html: [u8], context: str, opts: Options) -> Document {
     let t = Tree { d: Document.new() }
     tb_configure(mut t, opts)
@@ -251,7 +218,6 @@ pub fn parse_fragment(html: str, context: str) -> Document {
     parse_fragment_with(html, context, Options {})
 }
 
-/// Replace the children of element `id` with the fragment parse of `html` (`innerHTML =`).
 pub fn Document.set_inner_html(mut d: Document, id: u32, html: str) {
     if d.kind(id) != .Element { return }
     let opts = d.options

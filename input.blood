@@ -1,10 +1,7 @@
-/// Bytes in: encoding sniffing, decoding to UTF-8 and newline normalization.
 namespace fibrin
 
 priv const PRESCAN: u64 = 1024
 
-/// The encoding a label names, per the Encoding Standard: surrounding ASCII whitespace and case
-/// do not count.
 pub fn encoding_for_label(label: str) -> Option<Encoding> {
     let b: [u8] = label
     let from: u64 = 0
@@ -15,13 +12,10 @@ pub fn encoding_for_label(label: str) -> Option<Encoding> {
     while to > from && is_ws(b[to - 1]) {
         to -= 1
     }
-    // the longest label is 19 bytes, and every label is ASCII
     if to - from > 19 || std.bytes.find_non_ascii(b, from, to) < to { return .None }
     label_encoding(lowered(label[from..to]))
 }
 
-/// What a declaration inside the document may name: bytes that could be read that far are not
-/// UTF-16, and `x-user-defined` is not honoured.
 priv fn declarable(e: Encoding) -> Encoding {
     match e {
         .Utf16Le | .Utf16Be => .Utf8,
@@ -37,7 +31,6 @@ priv fn bom(b: [u8]) -> (Option<Encoding>, u64) {
     (.None, 0)
 }
 
-/// One attribute in the prescan. Answers `false` at the end of the tag.
 priv fn prescan_attribute(b: [u8], mut i: u64, end: u64, mut name: Vec<u8>, mut value: Vec<u8>) -> bool {
     name.clear()
     value.clear()
@@ -75,7 +68,6 @@ priv fn prescan_attribute(b: [u8], mut i: u64, end: u64, mut name: Vec<u8>, mut 
     true
 }
 
-/// The `charset=` inside a `content` attribute.
 priv fn charset_in_content(v: [u8]) -> Option<Encoding> {
     let at = std.bytes.find(v, 0, v.len, b"charset")
     while at < v.len {
@@ -109,10 +101,8 @@ priv fn charset_in_content(v: [u8]) -> Option<Encoding> {
     .None
 }
 
-/// Look for `<meta charset>` or `<meta http-equiv=content-type>` in the first kilobyte.
 priv fn prescan(b: [u8]) -> Option<Encoding> {
     let end = std.num.min(b.len, PRESCAN)
-    // `<?x` in UTF-16 with no byte order mark
     if b.len >= 6 {
         if b[0] == '<' && b[1] == 0 && b[2] == '?' && b[3] == 0 && b[4] == 'x' && b[5] == 0 { return .Some(.Utf16Le) }
         if b[0] == 0 && b[1] == '<' && b[2] == 0 && b[3] == '?' && b[4] == 0 && b[5] == 'x' { return .Some(.Utf16Be) }
@@ -133,7 +123,6 @@ priv fn prescan(b: [u8]) -> Option<Encoding> {
             let pragma = false
             let need_pragma = false
             let found: Option<Encoding> = .None
-            // only these three names matter, so only their repeats need noticing
             let seen: u8 = 0
             while prescan_attribute(b, mut i, end, mut name, mut value) {
                 let bit: u8 = if bytes_eq_str(name.view_of(), "http-equiv") {
@@ -159,7 +148,6 @@ priv fn prescan(b: [u8]) -> Option<Encoding> {
                     need_pragma = false
                 }
             }
-            // a tag the window cuts off declares nothing
             if i < end && found is .Some(e) && (!need_pragma || pragma) { return .Some(declarable(e)) }
         } else if i + 1 < end && (is_alpha(b[i + 1]) || (b[i + 1] == '/' && i + 2 < end && is_alpha(b[i + 2]))) {
             while i < end && !is_ws(b[i]) && b[i] != '>' {
@@ -175,7 +163,6 @@ priv fn prescan(b: [u8]) -> Option<Encoding> {
     xml_encoding(b[0..end])
 }
 
-/// `<?xml ... encoding="...">` at the very start, which HTML honours when no `<meta>` does.
 priv fn xml_encoding(b: [u8]) -> Option<Encoding> {
     if b.len < 5 || !(b[0] == '<' && b[1] == '?' && b[2] == 'x' && b[3] == 'm' && b[4] == 'l') { return .None }
     let close = std.bytes.find_byte(b, 0, b.len, '>')
@@ -205,12 +192,10 @@ priv fn xml_encoding(b: [u8]) -> Option<Encoding> {
     }
 }
 
-/// Is `b` valid UTF-8, allowing a sequence cut off at the very end?
 priv fn utf8_prefix(b: [u8]) -> bool {
     std.bytes.is_valid_utf8(b[0..complete_prefix(b)])
 }
 
-/// Length of `b` without a trailing incomplete UTF-8 sequence.
 priv fn complete_prefix(b: [u8]) -> u64 {
     let n = b.len
     let back: u64 = 1
@@ -226,8 +211,6 @@ priv fn complete_prefix(b: [u8]) -> u64 {
     n
 }
 
-/// Decide the encoding and the length of the byte order mark. Declared encodings win; an
-/// undeclared stream is UTF-8 when it validates, else Windows-1252.
 pub fn sniff(bytes: [u8]) -> (Encoding, u64) {
     let (marked, skip) = bom(bytes)
     if marked is .Some(e) { return (e, skip) }
@@ -235,18 +218,14 @@ pub fn sniff(bytes: [u8]) -> (Encoding, u64) {
     (if utf8_prefix(bytes) { .Utf8 } else { .Windows1252 }, 0)
 }
 
-/// Streaming decoder to newline-normalized UTF-8.
 pub struct Decoder {
     priv encoding: Encoding = .Utf8
-    /// Bytes of a character split across chunks.
     priv carry: Vec<u8> = []
     priv after_cr: bool = false
     priv high_surrogate: u32 = 0
     priv state: DecodeState = DecodeState {}
 }
 
-/// `bytes` as the parser would read them: UTF-8, with CR and CRLF turned into LF and U+FFFD
-/// where they are not valid `encoding`. A byte order mark is not looked for.
 pub fn decode(bytes: [u8], encoding: Encoding) -> Vec<u8> {
     let out: Vec<u8> = []
     let decoder = Decoder { encoding }
@@ -254,7 +233,6 @@ pub fn decode(bytes: [u8], encoding: Encoding) -> Vec<u8> {
     out
 }
 
-/// Append UTF-8 `text` with CR and CRLF turned into LF.
 priv fn dc_push_lines(mut c: Decoder, text: [u8], mut out: Vec<u8>) {
     let n = text.len
     if n == 0 { return }

@@ -39,7 +39,11 @@ Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
 
 **Attributes.** An element's attributes are a range in `st.attrs`. Clones made by formatting reconstruction and the adoption agency share the range and set `shared`. Call `dm_own_attrs` before changing one, as `set_attribute` does.
 
+Added 2026-12-28, read at `keonik/fibrin@d4d2790`: `dm_own_attrs` also leaves the range at the end of `st.attrs`. `set_attribute` appends to it and `remove_attribute` truncates it, so both need it there.
+
 **Bloom bits.** `Node.bloom` summarises tag, id and classes, and the matcher rejects a node on it without looking further. After changing an element's attributes, call `dm_refresh_bloom`, or selectors will miss it silently. In quirks mode ids and classes ignore case, so `prepare` leaves them out of the filter.
+
+Added 2026-12-28, read at `keonik/fibrin@d4d2790`: matching runs right to left. Two filters reject most candidates before any walk. `Query.own` holds the bits an element itself must have. `Query.above` holds the bits its ancestors must have between them, and is compared with `chain` in `Selector.walk`, the bits of every ancestor of the element being visited. `Query.atoms` holds the document's id for each name in the selector, or 0 when the document never uses it, which can match nothing.
 
 **The stack of open elements.** `open_p` counts the `<p>` elements on it so that a common check can skip the walk. Use `tb_push_open`, `tb_pop` and `tb_stack_remove`, which keep the count right. The adoption agency writes to the stack directly, but only for formatting elements, which are never `<p>`.
 
@@ -52,6 +56,19 @@ Added 2026-12-28, read at `keonik/fibrin@7a9898d`:
 - 0 is never a name id. `tb_merge_attrs` relies on it: name 0 in `merged_names` marks an element whose own names are already in the set.
 
 **Templates.** A `<template>`'s children hang from a separate fragment node, found through `template_contents`. Builder code that adds children goes through `tb_inside`. A search that starts outside the fragment does not enter it.
+
+**Node fields.** Added 2026-12-28, read at `keonik/fibrin@d4d2790`. Three fields of `Node` depend on its kind; [issue 9](https://github.com/keonik/fibrin/issues/9) is about naming them.
+
+| Kind | `a` | `b` | `extra` |
+| --- | --- | --- | --- |
+| Element | start of its range in `st.attrs` | number of attributes | a template's contents fragment, else 0 |
+| Text, comment, processing instruction | text offset | text length | unused |
+| Doctype | unused | unused | index into `doctypes` |
+| Fragment | unused | unused | the template it belongs to |
+
+**Linking.** Added 2026-12-28, read at `keonik/fibrin@d4d2790`. `dm_link` checks nothing: the child must already be detached, and `before` must be a child of `parent`, or 0 to append. `insert_before` is the checked way in.
+
+**Memory.** Added 2026-12-28, read at `keonik/fibrin@d4d2790`. `tb_reserve` makes room up front so that nothing grows while parsing: on macOS, Blood 0.0.23 grows a block over 2 MiB by copying it, so both copies are resident at once. The densest page in the benchmark corpus has a node every 18 bytes, and one node is reserved for every 16. Reserving too much is cheap, because capacity that is never written costs address space only.
 
 ## Privacy
 

@@ -112,6 +112,38 @@ test "a template cannot be moved into its own contents" {
     assert d.inner_html(outer) == "<template><b></b></template><p></p>"
 }
 
+test "a removed node keeps its id and data, still counts, and can go back" {
+    let d = parse_str("<p>x<b>y")
+    let p = first(d, "p")
+    let b = first(d, "b")
+    let count = d.node_count()
+    d.remove(b)
+    assert d.inner_html(p) == "x"
+    assert d.outer_html(b) == "<b>y</b>"
+    assert d.node_count() == count
+    assert d.insert_before(p, b, d.first_child(p))
+    assert d.inner_html(p) == "<b>y</b>x"
+}
+
+test "empty text content leaves no children" {
+    let d = parse_str("<p>x<b>y")
+    let p = first(d, "p")
+    d.set_text_content(p, "")
+    assert d.first_child(p) == 0
+}
+
+test "a name is a tag as serialized, an instruction's target or a doctype's name" {
+    let d = parse_str("<!DOCTYPE html><?foo bar?><svg><foreignobject>")
+    let doctype = d.first_child(d.root())
+    assert d.name(doctype) == "html"
+    assert d.name(d.next_sibling(doctype)) == "foo"
+    let foreign = d.first_child(first(d, "svg"))
+    assert d.name(foreign) == "foreignObject"
+    assert d.is_named(foreign, "foreignObject")
+    assert !d.is_named(foreign, "foreignobject")
+    assert d.name(d.root()) == ""
+}
+
 test "moving a node before itself or its neighbour" {
     let d = parse_str("<i></i><b></b><u></u>")
     let body = first(d, "body")

@@ -1,5 +1,3 @@
-/// Tree construction: the insertion modes, the stack of open elements, the list of active
-/// formatting elements, foster parenting and the adoption agency algorithm.
 namespace fibrin
 
 @derive(Copy, Eq)
@@ -38,14 +36,11 @@ pub enum Scope {
 pub struct Builder {
     priv mode: Mode = .Initial
     priv orig: Mode = .Initial
-    /// The stack of open elements, root first.
     priv open: Vec<u32> = []
-    /// Active formatting elements; 0 is a marker.
     priv afe: Vec<u32> = []
     priv templates: Vec<Mode> = []
     priv head: u32 = 0
     priv form: u32 = 0
-    /// Fragment parsing context element, or 0.
     priv context: u32 = 0
     priv frameset_ok: bool = true
     priv foster: bool = false
@@ -54,16 +49,10 @@ pub struct Builder {
     priv pending: Vec<Str> = []
     priv pending_text: bool = false
     priv max_depth: u64 = 512
-    /// Number of HTML `<p>` elements on the stack: lets the common "is a p open?" test skip
-    /// the walk.
     priv open_p: u64 = 0
-    /// Cap on active formatting elements since the last marker; 0 removes every bound here.
     priv max_formatting: u64 = 32
-    /// Elements recreated by reconstruction so far, held to a budget set by the input size.
     priv rebuilt: u64 = 0
-    /// Attributes a later `<html>` or `<body>` tag added, applied once at the end.
     priv merged: Vec<(u32, Attr)> = []
-    /// The encoding was guessed, so a `<meta>` declaration should be noted.
     priv tentative: bool = false
     priv declared: Option<Encoding> = .None
     priv merged_names: std.SecureMap<u64, bool> = std.SecureMap.with_key(fresh_key(0))
@@ -74,8 +63,6 @@ pub struct Tree {
     priv tok: Tokenizer = Tokenizer {}
     priv b: Builder = Builder {}
 }
-
-// ---- element predicates ----
 
 @inline
 priv fn tb_is(t: Tree, n: u32, name: u32) -> bool {
@@ -95,7 +82,6 @@ priv fn tb_current_is(t: Tree, name: u32) -> bool {
     c != 0 && tb_is(t, c, name)
 }
 
-/// HTML element flags of the current node, 0 for foreign elements.
 priv fn tb_flags(t: Tree, n: u32) -> u16 {
     let x = dm_node(t.d, n)
     if x.ns == .Html { atom_flags(x.name) } else { 0 }
@@ -122,7 +108,6 @@ priv fn tb_html_point(t: Tree, n: u32) -> bool {
     false
 }
 
-/// Foreign elements that bound scopes and count as "special".
 priv fn tb_foreign_boundary(x: Node) -> bool {
     if x.ns == .Svg { return x.name == N_FOREIGN_OBJECT || x.name == N_DESC || x.name == N_TITLE }
     x.name == N_MI || x.name == N_MO || x.name == N_MN || x.name == N_MS || x.name == N_MTEXT || x.name == N_ANNOTATION__XML
@@ -141,7 +126,6 @@ priv fn tb_bounds(x: Node, scope: Scope) -> bool {
     (scope == .ListItem && (x.name == N_OL || x.name == N_UL)) || (scope == .Button && x.name == N_BUTTON)
 }
 
-/// Is an HTML element named `name` in the given scope?
 @inline(always)
 priv fn tb_has_in(t: Tree, name: u32, scope: Scope) -> bool {
     let i = t.b.open.len()
@@ -180,8 +164,6 @@ priv fn tb_has_heading_in_scope(t: Tree) -> bool {
 priv fn tb_has_p(t: Tree) -> bool {
     t.b.open_p != 0 && tb_has_in(t, N_P, .Button)
 }
-
-// ---- stack ----
 
 @inline(always)
 priv fn tb_push_open(mut t: Tree, n: u32) {
@@ -259,9 +241,6 @@ priv fn tb_implied_thoroughly(mut t: Tree) {
     }
 }
 
-// ---- insertion ----
-
-/// Where the next node goes: `(parent, before)`, `before == 0` meaning append.
 @inline(always)
 priv fn tb_place(t: Tree, override: u32) -> (u32, u32) {
     let target = if override != 0 { override } else { tb_current(t) }
@@ -284,7 +263,6 @@ priv fn tb_place(t: Tree, override: u32) -> (u32, u32) {
     (tb_inside(t, target), 0)
 }
 
-/// Template elements take children in their contents fragment.
 @inline
 priv fn tb_inside(t: Tree, n: u32) -> u32 {
     let x = dm_node(t.d, n)
@@ -298,14 +276,12 @@ priv fn tb_attach(mut t: Tree, parent: u32, before: u32, child: u32) {
 
 @inline(always)
 priv fn tb_insert_node(mut t: Tree, n: u32) {
-    // here rather than at the token sites, so reconstructed and implied elements obey it too
     if t.b.max_depth != 0 && t.b.open.len() >= t.b.max_depth && t.b.open.len() > 1 { let _ = tb_pop(mut t) }
     let (parent, before) = tb_place(t, 0)
     tb_attach(mut t, parent, before, n)
     tb_push_open(mut t, n)
 }
 
-/// Insert an element for the current start tag token under another name or namespace.
 @inline(always)
 priv fn tb_insert_as(mut t: Tree, name: u32, ns: Ns) -> u32 {
     let n = dm_new_element(mut t.d, name, ns, t.tok.attr_at, t.tok.attr_len)
@@ -318,14 +294,12 @@ priv fn tb_insert_token(mut t: Tree) -> u32 {
     tb_insert_as(mut t, t.tok.name, .Html)
 }
 
-/// Insert an element the markup did not spell out.
 priv fn tb_insert_implied(mut t: Tree, name: u32) -> u32 {
     let n = dm_new_element(mut t.d, name, .Html, 0, 0)
     tb_insert_node(mut t, n)
     n
 }
 
-/// A void element: inserted and popped at once.
 priv fn tb_insert_void(mut t: Tree) {
     let n = dm_new_element(mut t.d, t.tok.name, .Html, t.tok.attr_at, t.tok.attr_len)
     let (parent, before) = tb_place(t, 0)
@@ -357,7 +331,6 @@ priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
     let total = len + s.len
     if (off & AUX) != 0 {
         let start = (off ^ AUX).to_u64()
-        // room left over from an earlier move
         if d.grown.get_cloned(id) is .Some(end) && start + total.to_u64() <= end {
             d.write_aux(start + len.to_u64(), s)
             d.nodes[i].b = total
@@ -369,7 +342,6 @@ priv fn Document.extend_text(mut d: Document, id: u32, s: Str) {
             return
         }
     }
-    // moving: leave as much room again, so alternating appends stay linear overall
     let at = d.st.aux.len()
     d.append_aux(Str { off, len })
     d.append_aux(s)
@@ -403,7 +375,6 @@ priv fn Document.append_aux(mut d: Document, s: Str) {
     }
 }
 
-/// Insert the current comment or PI token under `parent` (0: the usual place).
 priv fn tb_insert_misc(mut t: Tree, k: Kind, parent: u32) {
     let kind: NodeKind = if k == .Pi { .Pi } else { .Comment }
     let name = if k == .Pi { t.tok.name } else { 0 }
@@ -416,9 +387,6 @@ priv fn tb_insert_misc(mut t: Tree, k: Kind, parent: u32) {
     dm_link(mut t.d, p, n, before)
 }
 
-// ---- active formatting elements ----
-
-/// Ceiling on the whole list, markers included: the lookups that walk it stay constant.
 priv const MAX_LIST: u64 = 512
 
 priv fn tb_marker(mut t: Tree) {
@@ -497,7 +465,6 @@ priv fn tb_same_element(mut t: Tree, a: u32, b: u32) -> bool {
     true
 }
 
-/// Push with the Noah's Ark clause: at most three alike since the last marker.
 priv fn tb_push_formatting(mut t: Tree, n: u32) {
     let alike: u64 = 0
     let earliest: u64 = 0
@@ -526,7 +493,6 @@ priv fn tb_push_formatting(mut t: Tree, n: u32) {
     t.b.afe.push(n)
 }
 
-/// A second element for the token that made `n`.
 priv fn tb_clone_element(mut t: Tree, n: u32) -> u32 {
     let x = dm_node(t.d, n)
     t.d.nodes[n.to_u64()].shared = true
@@ -547,8 +513,6 @@ priv fn tb_reconstruct(mut t: Tree) {
         if e == 0 || tb_stack_index(t, e) != NEED { break }
         i -= 1
     }
-    // Each rebuild costs a node per open formatting element, so markup that keeps closing
-    // over them grows the document quadratically. Past the budget, forget them instead.
     t.b.rebuilt += len - i
     if t.b.max_formatting != 0 && t.b.rebuilt > 4096 + t.d.src.len() / 4 {
         tb_clear_to_marker(mut t)
@@ -573,7 +537,6 @@ priv fn tb_clear_to_marker(mut t: Tree) {
     }
 }
 
-/// The last formatting element named `name` after the last marker, or 0.
 priv fn tb_formatting(t: Tree, name: u32) -> u32 {
     let i = t.b.afe.len()
     while i > 0 {
@@ -585,7 +548,6 @@ priv fn tb_formatting(t: Tree, name: u32) -> u32 {
     0
 }
 
-/// The adoption agency algorithm. `false` means "handle as any other end tag".
 priv fn tb_adopt(mut t: Tree, subject: u32) -> bool {
     let cur = tb_current(t)
     if cur != 0 && tb_is(t, cur, subject) && tb_afe_index(t, cur) == NEED {
@@ -671,8 +633,6 @@ priv fn tb_adopt(mut t: Tree, subject: u32) -> bool {
     true
 }
 
-// ---- shared steps ----
-
 priv fn tb_close_p(mut t: Tree) {
     tb_implied(mut t, N_P)
     tb_pop_until(mut t, N_P)
@@ -755,7 +715,6 @@ priv fn tb_pop_template_mode(mut t: Tree) {
     if n != 0 { t.b.templates.truncate(n - 1) }
 }
 
-/// Number of leading whitespace bytes in the current text token.
 priv fn tb_leading_ws(t: Tree) -> u32 {
     let s = dm_str_view(t.d, t.tok.data)
     let i: u64 = 0
@@ -769,7 +728,6 @@ priv fn tb_all_ws(t: Tree) -> bool {
     tb_leading_ws(t) == t.tok.data.len
 }
 
-/// Split the current text token into its leading whitespace (returned) and the rest (kept).
 priv fn tb_take_ws(mut t: Tree) -> Str {
     let n = tb_leading_ws(t)
     let ws = Str { off: t.tok.data.off, len: n }
