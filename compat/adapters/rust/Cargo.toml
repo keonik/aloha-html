@@ -1,0 +1,12 @@
+[package]
+name = "fibrin-compat"
+version = "0.0.0"
+edition = "2021"
+
+[workspace]
+
+[dependencies]
+html5ever = { path = "../src/html5ever/html5ever" }
+markup5ever = { path = "../src/html5ever/markup5ever" }
+markup5ever_rcdom = { path = "../src/html5ever/rcdom" }
+serde_json = "1"

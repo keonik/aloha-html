@@ -145,6 +145,14 @@ cargo run --release --manifest-path tools/encdiff/Cargo.toml > /tmp/cases.bin
 blood run conform.main -- decoders /tmp/cases.bin
 ```
 
+## Other parsers' test suites
+
+`./compat/run.sh` runs the test suites of parse5, cheerio, html5ever, scraper, golang.org/x/net/html
+and lexbor against Fibrin, each next to the unmodified library, through adapters written for the
+purpose. Fibrin does not ship those adapters, so this measures parser behaviour and is not a claim
+that Fibrin drops into any of them. What passes, what fails and why is in
+[compat/README.md](compat/README.md).
+
 ## Encodings
 
 Every encoding in the WHATWG Encoding Standard, decode only: UTF-8, UTF-16, the single-byte family,
