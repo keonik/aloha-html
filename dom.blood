@@ -217,11 +217,11 @@ priv fn dm_attr_value(d: Document, k: u64) -> [u8] {
 }
 
 pub fn Document.has_attribute(d: Document, id: u32, name: str) -> bool {
-    dm_find_attr(d, id, nm_find(d.st.names, name)) != NEED
+    dm_named_attr(d, id, name) != NEED
 }
 
 pub fn Document.attribute(d: Document, id: u32, name: str) -> Option<str> {
-    let k = dm_find_attr(d, id, nm_find(d.st.names, name))
+    let k = dm_named_attr(d, id, name)
     if k == NEED { return .None }
     .Some(owned(dm_attr_value(d, k)))
 }
@@ -452,6 +452,16 @@ pub fn Document.create_comment(mut d: Document, text: str) -> u32 {
     dm_new_data(mut d, .Comment, 0, s)
 }
 
+priv fn dm_named_attr(d: Document, id: u32, name: str) -> u64 {
+    let name_bytes: [u8] = name
+    if d.namespace_of(id) == .Html {
+        for c in name_bytes {
+            if c >= 'A' && c <= 'Z' { return dm_find_attr(d, id, nm_find(d.st.names, lowered(name))) }
+        }
+    }
+    dm_find_attr(d, id, nm_find(d.st.names, name))
+}
+
 /// Make the element's attribute range private and at the end of the arena.
 priv fn dm_own_attrs(mut d: Document, id: u32) {
     let n = dm_node(d, id)
@@ -487,9 +497,9 @@ pub fn Document.set_attribute(mut d: Document, id: u32, name: str, value: str) {
 }
 
 pub fn Document.remove_attribute(mut d: Document, id: u32, name: str) {
-    if dm_find_attr(d, id, nm_find(d.st.names, name)) == NEED { return }
+    if dm_named_attr(d, id, name) == NEED { return }
     dm_own_attrs(mut d, id)
-    let k = dm_find_attr(d, id, nm_find(d.st.names, name))
+    let k = dm_named_attr(d, id, name)
     let n = dm_node(d, id)
     let end = n.a.to_u64() + n.b.to_u64()
     for i in k + 1..end {

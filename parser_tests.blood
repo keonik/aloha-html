@@ -114,6 +114,20 @@ test "attributes past the last one are empty" {
     assert d.attribute_name(d.first_child(p), 0) == ""
 }
 
+test "attribute lookups ignore case on HTML elements only" {
+    let d = parse_str("<p Data-X=1></p><svg viewbox=2></svg>")
+    let p = first(d, "p")
+    assert (d.attribute(p, "DATA-x") ?? "") == "1"
+    assert d.has_attribute(p, "Data-X")
+    d.set_attribute(p, "Class", "k")
+    assert (d.attribute(p, "Class") ?? "") == "k"
+    d.remove_attribute(p, "DATA-X")
+    assert d.outer_html(p) == "<p class=\"k\"></p>"
+    let svg = first(d, "svg")
+    assert d.has_attribute(svg, "viewBox")
+    assert !d.has_attribute(svg, "viewbox")
+}
+
 test "character references" {
     assert body_of("&amp &notit; &notin; &#128; &#x41; &bogus;") == "&amp; ¬it; ∉ € A &amp;bogus;"
 }
