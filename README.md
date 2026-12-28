@@ -112,7 +112,7 @@ curl -s https://example.com | ./fibrin text
 ```
 
 Exit status: 0 found, 1 nothing matched, 2 you broke it. Set `NO_COLOR` to drain the red. The binary
-is 826 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup tables.
+is 877 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup tables.
 
 ## Conformance
 

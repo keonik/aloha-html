@@ -1,4 +1,4 @@
-# Is Marrow and Bloodwork still worth announcing? (26 December 2026)
+# Is Marrow (now Fibrin) and Bloodwork still worth announcing? (26 December 2026)
 
 Research only, on Marrow v0.1.0. A snapshot: the fixes it asks of Marrow were made afterwards in
 v0.1.1, whose numbers are in [bench/RESULTS.md](../../bench/RESULTS.md).
