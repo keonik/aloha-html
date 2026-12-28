@@ -47,6 +47,25 @@ test "every kind of node serializes on its own as it does in its parent" {
     assert d.outer_html(d.first_child(first(d, "p"))) == "a&gt;b"
 }
 
+test "escaping finds every special character wherever it falls" {
+    let raw = ["&", "<", ">", "\"", "\u{A0}", "\u{A9}", "\u{2020}"]
+    let in_text = ["&amp;", "&lt;", "&gt;", "\"", "&nbsp;", "\u{A9}", "\u{2020}"]
+    let in_value = ["&amp;", "&lt;", "&gt;", "&quot;", "&nbsp;", "\u{A9}", "\u{2020}"]
+    let d = Document.new()
+    let p = d.create_element("p")
+    for before in 0u64..35 {
+        for after in [0u64, 1, 15, 16, 17] {
+            let x = "x".repeat(before)
+            let y = "y".repeat(after)
+            for i in 0u64..7 {
+                d.set_text_content(p, "$x${raw[i]}$y${raw[i]}")
+                d.set_attribute(p, "a", "$x${raw[i]}$y")
+                assert d.outer_html(p) == "<p a=\"$x${in_value[i]}$y\">$x${in_text[i]}$y${in_text[i]}</p>"
+            }
+        }
+    }
+}
+
 test "a void element has no inner markup" {
     let d = parse_str("<br>")
     let br = first(d, "br")
