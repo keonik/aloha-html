@@ -1,0 +1,15 @@
+{"at": "2026-12-28 22:48:37", "event": "pause", "load": 4.09, "why": "lock held"}
+{"at": "2026-12-28 22:53:37", "event": "pause", "load": 4.26, "why": "hourly job"}
+{"at": "2026-12-28 23:11:07", "event": "pause", "load": 4.54, "why": "lock held"}
+{"at": "2026-12-28 23:51:08", "event": "pause", "load": 6.17, "why": "load not under 6"}
+{"at": "2026-12-28 23:51:38", "event": "pause", "load": 5.19, "why": "lock held"}
+{"at": "2026-12-28 23:56:38", "event": "pause", "load": 32.87, "why": "hourly job"}
+{"at": "2026-12-29 00:11:08", "event": "pause", "load": 5.28, "why": "lock held"}
+{"at": "2026-12-29 00:16:08", "event": "pause", "load": 6.88, "why": "load not under 6"}
+{"at": "2026-12-29 00:17:38", "event": "pause", "load": 5.15, "why": "lock held"}
+{"at": "2026-12-29 00:32:38", "event": "pause", "load": 8.68, "why": "load not under 6"}
+{"at": "2026-12-29 00:33:38", "event": "pause", "load": 5.1, "why": "lock held"}
+{"at": "2026-12-29 00:53:39", "event": "pause", "load": 5.33, "why": "hourly job"}
+{"at": "2026-12-29 04:53:00", "event": "pause", "load": 1.83, "why": "hourly window"}
+{"at": "2026-12-29 05:16:52", "event": "complete", "load": 2.2}
+{"at": "2026-12-29 05:16:52", "event": "end", "load": 2.2}
