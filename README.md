@@ -9,10 +9,34 @@ A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written fr
 don't have to, and recovers from your markup without comment.
 
 ```sh
+blood new app && cd app
 blood pkg add github:keonik/aloha-html@v0.3.0 --name aloha
 ```
 
 Keep the `--name`: Blood would name the dependency after the repository, and it refuses the hyphen.
+
+Put this in `main.blood`:
+
+```blood
+namespace app
+
+pub fn main() needs { std.sys.Stdio } fails { aloha.SelectorError, std.sys.IoError } {
+    let d = aloha.parse("<ul class=nav><li><a href=/one>One</a><li><a href=/two>Two</a></ul>")
+    let links = aloha.compile("ul.nav > li a[href]")?
+    for a in links.select_all(d, d.root()) {
+        let href = d.attribute(a, "href") ?? ""
+        let label = d.text_content(a)
+        std.sys.Stdio.write_out("${label} ${href}\n")?
+    }
+}
+```
+
+`blood run` prints:
+
+```
+One /one
+Two /two
+```
 
 JavaScript developers: `npm install aloha-html` ([packages/npm](packages/npm)).
 
