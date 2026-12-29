@@ -1,9 +1,8 @@
-# Marrow against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
+# aloha-html against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
 
-The project is now called aloha-html. These were measured when it was called Marrow, and the report and the
-raw files in `results/` keep that name.
+The raw files in `results/` are as measured and use the project's earlier name.
 
-Marrow parsed a 22-page, 39.9 MB corpus at **777 MB/s** on Blood 0.0.23: 2.5x lexbor, 7x to 8x
+aloha-html parsed a 22-page, 39.9 MB corpus at **777 MB/s** on Blood 0.0.23: 2.5x lexbor, 7x to 8x
 html5ever and Go's `x/net/html`, and 17x to 21x parse5 and cheerio, with the lowest peak memory of
 the six libraries.
 
@@ -12,33 +11,33 @@ be if it lost to the C and Rust parsers one could bind to instead.
 
 ## Before the numbers
 
-- Marrow is zero-copy: the document keeps the whole decoded input alive, and removed nodes and
+- aloha-html is zero-copy: the document keeps the whole decoded input alive, and removed nodes and
   replaced strings are not reclaimed until it is dropped. That is much of its speed and memory lead.
   A long-lived document that is edited repeatedly only grows.
-- One Apple M4 Max, with a 16-byte SIMD scanner. The `scalar scanner` row swaps Marrow's scanner for a
+- One Apple M4 Max, with a 16-byte SIMD scanner. The `scalar scanner` row swaps aloha-html's scanner for a
   byte loop, as a rough guide to other CPUs. The standard library and compiler still vectorize.
 - Warm file cache. "Cold" is a new process, not a cold disk.
 - Scripting is off in every parser.
 - 22 pages fetched on 25 December, the same files as the v0.1.0 run.
 - PGO is a separate row, trained on 8 of the corpus pages. No rival was built with PGO. The compiler
   warned that the profile left many functions uncovered.
-- Marrow and its variants are built with Blood 0.0.23.
+- aloha-html and its variants are built with Blood 0.0.23.
 
 ## Results (Blood 0.0.23)
 
 Warm: in one process, parse and free the document repeatedly; 5 processes per engine per page, engines
 taking turns. The range is the slowest and fastest of the 5. Cold: a new process that reads one file,
 parses once and exits; median of 7. Selectors: 16 of them (`SELECTORS` in
-`bench/engines/fibrin/main.blood`), each collecting every match on a parsed document, compiled once
+`bench/engines/aloha/main.blood`), each collecting every match on a parsed document, compiled once
 except in cheerio, whose API compiles on each call.
 
 22 pages, 39.9 MB. Load at start 6.0, at end 10.8.
 
-| parser | corpus MB/s | range | time vs marrow (geo-mean) | spec (16.1 MB) MB/s | peak RSS on spec | empty-input RSS |
+| parser | corpus MB/s | range | time vs aloha-html (geo-mean) | spec (16.1 MB) MB/s | peak RSS on spec | empty-input RSS |
 |---|--:|--:|--:|--:|--:|--:|
-| **marrow** (Blood) | 777 | 755–798 | 1.00x | 659 | 71 MiB | 2 MiB |
-| marrow + PGO | 926 | 896–955 | 0.83x | 808 | 71 MiB | 2 MiB |
-| marrow, scalar scanner | 654 | 621–674 | 1.24x | 550 | 71 MiB | 2 MiB |
+| **aloha-html** (Blood) | 777 | 755–798 | 1.00x | 659 | 71 MiB | 2 MiB |
+| aloha-html + PGO | 926 | 896–955 | 0.83x | 808 | 71 MiB | 2 MiB |
+| aloha-html, scalar scanner | 654 | 621–674 | 1.24x | 550 | 71 MiB | 2 MiB |
 | lexbor 3.0.0 (C) | 308 | 279–328 | 2.55x | 256 | 226 MiB | 2 MiB |
 | html5ever 0.40.1 + rcdom | 103 | 94–107 | 7.91x | 90 | 199 MiB | 2 MiB |
 | scraper 0.29.0 (html5ever) | 115 | 100–120 | 7.41x | 103 | 165 MiB | 2 MiB |
@@ -48,9 +47,9 @@ except in cheerio, whose API compiles on each call.
 
 | parser | cold: one page, process start to exit (geo-mean) | cold: spec | peak RSS (geo-mean) |
 |---|--:|--:|--:|
-| **marrow** (Blood) | 7.0 ms | 48 ms | 5.4 MiB |
-| marrow + PGO | 5.9 ms | 46 ms | 5.3 MiB |
-| marrow, scalar scanner | 6.4 ms | 48 ms | 5.3 MiB |
+| **aloha-html** (Blood) | 7.0 ms | 48 ms | 5.4 MiB |
+| aloha-html + PGO | 5.9 ms | 46 ms | 5.3 MiB |
+| aloha-html, scalar scanner | 6.4 ms | 48 ms | 5.3 MiB |
 | lexbor 3.0.0 (C) | 7.4 ms | 87 ms | 9.4 MiB |
 | html5ever 0.40.1 + rcdom | 12.4 ms | 201 ms | 8.9 MiB |
 | scraper 0.29.0 (html5ever) | 12.0 ms | 195 ms | 8.6 MiB |
@@ -58,22 +57,22 @@ except in cheerio, whose API compiles on each call.
 | parse5 8.1.1 (Node) | 168.8 ms | 546 ms | 104.5 MiB |
 | cheerio 1.2.0 (Node) | 181.3 ms | 661 ms | 127.8 MiB |
 
-| selector engine | 16 selectors over every page | range | time vs marrow (geo-mean) | spec |
+| selector engine | 16 selectors over every page | range | time vs aloha-html (geo-mean) | spec |
 |---|--:|--:|--:|--:|
-| **marrow** (Blood) | 122.0 ms | 116.0–126.4 | 1.00x | 63.2 ms |
-| marrow + PGO | 104.7 ms | 99.5–112.0 | 0.84x | 54.7 ms |
-| marrow, scalar scanner | 121.6 ms | 115.7–126.5 | 0.99x | 63.3 ms |
+| **aloha-html** (Blood) | 122.0 ms | 116.0–126.4 | 1.00x | 63.2 ms |
+| aloha-html + PGO | 104.7 ms | 99.5–112.0 | 0.84x | 54.7 ms |
+| aloha-html, scalar scanner | 121.6 ms | 115.7–126.5 | 0.99x | 63.3 ms |
 | lexbor 3.0.0 (C) | 686.0 ms | 621.6–727.6 | 1.85x | 550.7 ms |
 | scraper 0.29.0 (html5ever) | 189.2 ms | 181.7–195.1 | 0.94x | 139.6 ms |
 | x/net/html 0.65.0 (Go) | 727.4 ms | 682.3–793.0 | 2.49x | 575.9 ms |
 | cheerio 1.2.0 (Node) | 1985.9 ms | 1836.8–2434.7 | 11.56x | 1204.2 ms |
 
-Scraper's total is higher than Marrow's and its geometric mean over pages is lower: it is quicker on
+Scraper's total is higher than aloha-html's and its geometric mean over pages is lower: it is quicker on
 many of the smaller pages and slower on the large ones.
 
 ### Per page, warm parse, ms (Blood 0.0.23)
 
-| page | KB | marrow | marrow-pgo | marrow-scalar | lexbor | html5ever | scraper | go | parse5 | cheerio |
+| page | KB | aloha-html | aloha-html-pgo | aloha-html-scalar | lexbor | html5ever | scraper | go | parse5 | cheerio |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | spec | 16101 | 24.42 | 19.92 | 29.30 | 62.84 | 178.98 | 156.23 | 169.44 | 397.68 | 497.72 |
 | ecma262 | 7830 | 13.39 | 11.84 | 14.53 | 33.16 | 98.12 | 86.14 | 80.41 | 181.86 | 227.54 |
@@ -104,9 +103,9 @@ Several HTML parsers appeared in the same week, most of them in Blood. A separat
 same rounds and load gate, parsing only. The absolute figures differ a little from the run above;
 compare within a table.
 
-| parser | corpus MB/s | range | spec MB/s | peak RSS on spec | time vs marrow (geo-mean) | same output as marrow |
+| parser | corpus MB/s | range | spec MB/s | peak RSS on spec | time vs aloha-html (geo-mean) | same output as aloha-html |
 |---|--:|--:|--:|--:|--:|--:|
-| marrow | 811 | 783–816 | 700 | 71 MiB | 1.00x |  |
+| aloha-html | 811 | 783–816 | 700 | 71 MiB | 1.00x |  |
 | lexbor | 330 | 264–335 | 294 | 226 MiB | 2.56x | 22/22 |
 | html5ever | 108 | 107–110 | 100 | 199 MiB | 7.97x |  |
 | parsec | 496 | 477–502 | 410 | 83 MiB | 1.48x | 20/22 |
@@ -124,12 +123,12 @@ compare within a table.
 | whatwg | [jamesward/blood-html](https://github.com/jamesward/blood-html) | `f4854fd` |
 
 - **This measures speed and memory, not correctness.** Their conformance was not run.
-- "Same output" compares serialized HTML with Marrow's. A difference can come from a serializer or an
+- "Same output" compares serialized HTML with aloha-html's. A difference can come from a serializer or an
   option and not from parsing; none was diagnosed.
-- They do different amounts of work. Parsec and Blood Browser's parser also track things Marrow does
+- They do different amounts of work. Parsec and Blood Browser's parser also track things aloha-html does
   not, and Blood Browser's runs scripts in the browser it belongs to.
 - blood-html5, blood-web and whatwg take `str`, so their input is decoded once outside the timed loop.
-  Marrow's time includes encoding sniffing.
+  aloha-html's time includes encoding sniffing.
 - Blood Browser's parser was given a higher `max_nodes` than its default.
 - Default release flags for all; nobody's was tuned.
 
@@ -146,7 +145,7 @@ method is `bench/blood-parsers/`.
 v0.1.0 peaked at 67 MiB on the 16 MB HTML spec on Blood 0.0.22. The same code on 0.0.23 peaked at
 102 MiB ([raw](results/2026-12-26-v0.1.0-first-comparison.json)).
 
-- Marrow reserved one node slot per 24 input bytes. The spec has a node every 21.6 bytes, so the node
+- aloha-html reserved one node slot per 24 input bytes. The spec has a node every 21.6 bytes, so the node
   array grew once, from about 32 MB to 48 MB.
 - Blood 0.0.22 grew it with `realloc`. On macOS, Blood 0.0.23 grows any block over 2 MiB by
   allocating, copying and freeing (`DARWIN_REALLOC_MAX_BYTES` in `std/rt/buf.blood`), so both copies
@@ -162,11 +161,11 @@ for the copy.
 
 Checked on every page with v0.1.1:
 
-- Serialized output is byte for byte the same from Marrow, lexbor and parse5. html5ever's differs only
+- Serialized output is byte for byte the same from aloha-html, lexbor and parse5. html5ever's differs only
   on the four GitHub and MDN pages, where the rcdom serializer leaves out `<template>` contents.
 - All selector engines return the same match counts, except that scraper, cascadia and cheerio also
   match inside `<template>` on the two MDN pages. The DOM standard says `querySelectorAll` does not,
-  and Marrow and lexbor do not.
+  and aloha-html and lexbor do not.
 - Scripting is off everywhere. `scraper::Html::parse_document` turns it on, so scraper's tree is built
   through `HtmlTreeSink` with it off.
 
@@ -213,7 +212,7 @@ blood run conform.main -- decoders /tmp/cases.bin
 | Machine | Apple M4 Max, macOS 27.3, shared with other work |
 | Load | each page waited for a 5-minute average of 6 or less before starting |
 | Input | the same bytes, read into memory before timing |
-| Marrow | Blood 0.0.23, default release flags; PGO row trained on 8 pages of the corpus (not spec, ecma262 or the big Wikipedia ones) |
+| aloha-html | Blood 0.0.23, default release flags; PGO row trained on 8 pages of the corpus (not spec, ecma262 or the big Wikipedia ones) |
 | lexbor | tag v3.0.0, CMake Release, `-O3`, static, caller built with `-flto` |
 | Rust | rustc 1.100.0, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"` |
 | Go | go 1.27.5, default build and GC settings |
