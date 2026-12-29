@@ -1,5 +1,7 @@
 # Evidence for `docs/claims-routes.md`
 
+`race-030/` is the 4,000-page parse run at v0.3.0 behind the published headline.
+
 `pr11-check/` is the later, independent check at v0.3.0, with its own raw data. Where its figures and
 `timed.md` differ, `docs/claims-routes.md` uses the check's.
 

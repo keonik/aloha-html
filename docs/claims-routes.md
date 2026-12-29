@@ -2,7 +2,8 @@
 
 The claims are those listed as "not to make" after the run of 4,000 Common Crawl pages
 (`bench/cc/RESULTS.md`, aloha-html 0.2.1, 27 December 2026). Evidence and commands: `bench/claims/`.
-The query, start and other-page-set figures for 0.3.0 are I Bench's check of 29 December 2026
+The headline at 0.3.0 is 1,887 MB/s over those 4,000 pages, 2.4x lexbor 3.0.1's best build (LTO, one
+reused document; `bench/claims/race-030/`, 29 December 2026). The query, start and other-page-set figures for 0.3.0 are I Bench's check of 29 December 2026
 (`bench/claims/pr11-check/`): Apple M4 Max, Blood 0.0.23, 1-minute load 1.4 to 2.4. x86 speed is
 unmeasured. Wherever 0.2.1's run compares with lexbor, lexbor 3.0.1 was built without link-time
 optimisation and made a new document per page.
@@ -16,7 +17,7 @@ optimisation and made a new document per page.
 | "Fastest queries" | Leave unclaimed. Claimable: level with scraper at five common selectors, and close at tables, where scraper is a little quicker | Parsed documents, 0.3.0: selectors 122.7 ms to scraper's 126.2, tables 28.7 to 25.5 | Tables: cheaper tree walking |
 | "Starts fastest" | Leave unclaimed: about the same as lexbor for a whole process. A first parse inside a running process is claimable | Start to exit 1.36 ms to lexbor's 1.39; first parse 114 µs to 244 with lexbor built with LTO | Less start-up work in the Blood runtime, which an empty program pays too |
 | "Uses far less memory" | Fixable on large pages only | 1.05x less than lexbor under 16 KB, 1.45x over 1 MB | A smaller node record; about 1.9x is the ceiling at today's slopes without it |
-| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB (0.2.1). At 0.3.0, on two further page sets, at least 2x lexbor at its best build over each set as a whole | Publish the table by size, and give the ratio to lexbor rather than one speed |
+| "1.5 GB/s" | Measure better: give it with a page size | 1,887 MB/s at 0.3.0 over the 4,000 pages, 2.4x lexbor's best build; 655 MB/s under 16 KB to 2,693 MB/s over 1 MB (0.2.1). On two further page sets, at least 2x over each set as a whole | Publish the table by size, and give the ratio to lexbor rather than one speed |
 | "A random sample of the web" | Measure better: say "of one Common Crawl crawl's captures" | The sample is already random and reproducible; intervals below | A traffic- or domain-weighted population, which Common Crawl's index does not give |
 | x86, Linux, scripting, threads | Correct: claimable for Linux x86-64 and arm64. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
 
@@ -112,6 +113,16 @@ smaller node record is the lever left; it was not tried.
 
 ## Throughput
 
+At 0.3.0 over the 4,000 pages, parsers told the input is UTF-8:
+
+| aloha-html | lexbor without LTO | lexbor with LTO | lexbor with LTO, one reused document |
+|--:|--:|--:|--:|
+| 1,887 MB/s | 716 MB/s (2.6x) | 765 MB/s (2.5x) | 786 MB/s (2.4x) |
+
+It is a total: against the LTO build with a new document per page, 1,157 pages are under 2x. Letting
+aloha-html detect the encoding itself costs about 2%. scraper is at 246 MB/s (7.7x), html5ever at 224
+(8.4x) and parse5 at 72 (26x).
+
 The 0.2.1 run by page size (`bench/claims/buckets.md`), MB/s, lexbor without LTO:
 
 | page size | aloha-html | lexbor | aloha-html / lexbor |
@@ -152,8 +163,9 @@ name that population: one crawl's captures, not traffic, not sites, no JavaScrip
 | 16,000 | ±1.5% | ±4.6% | ±0.4% | 0.019% |
 
 4,000 pages is enough for agreement (99.83%, interval 99.64% to 99.92%), for MB/s and against
-scraper. The ratio to lexbor without LTO is wide (2.19x to 2.62x) because it rests on a few heavy
-pages: quote no finer than "over 2x" against that build, or draw 16,000.
+scraper. In the 0.2.1 run the ratio to lexbor without LTO was wide (2.19x to 2.62x) because it rests
+on a few heavy pages. Intervals were not recomputed for 0.3.0, so "2.4x" describes these 4,000 pages;
+for the web the crawl stands for, say "over 2x", or draw 16,000.
 
 ## What runs where
 
