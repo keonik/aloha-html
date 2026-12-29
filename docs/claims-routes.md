@@ -2,8 +2,10 @@
 
 The claims are those listed as "not to make" after the run of 4,000 Common Crawl pages
 (`bench/cc/RESULTS.md`, aloha-html 0.2.1, 27 December 2026). Evidence and commands: `bench/claims/`.
-Numbers not in `bench/cc/RESULTS.md` are unchecked until I Bench has checked them.
-Timed figures were taken on the M4 Max under the shared run lock, at 1-minute load 4.3 to 7.8.
+The query, start and other-page-set figures for 0.3.0 are I Bench's check of 29 December 2026
+(`bench/claims/pr11-check/`): Apple M4 Max, Blood 0.0.23, 1-minute load 1.4 to 2.4. x86 speed is
+unmeasured. Wherever 0.2.1's run compares with lexbor, lexbor 3.0.1 was built without link-time
+optimisation and made a new document per page.
 
 ## Verdicts
 
@@ -11,10 +13,10 @@ Timed figures were taken on the M4 Max under the shared run lock, at 1-minute lo
 |---|---|---|---|
 | "Parses the web correctly" | Leave unclaimed. Claim the measurement: on 5,000 random pages, no disagreement traced to a aloha-html fault | Every differing page shrunk and judged against the standard; html5ever or parse5 is behind it in each | A proof no sample gives. A fault all three share would not show |
 | "Identical trees to html5ever and parse5" | Leave unclaimed; they lag the standard. With `processing_instructions: false`, "the same tree as html5ever on 3,999 of 4,000 pages" is measurable | 3,999/4,000 and 1,000/1,000 (html5ever), 3,979/4,000 and 995/1,000 (parse5) | html5ever and parse5 adopting processing instructions and customizable `<select>` |
-| "Fastest queries" | Leave unclaimed: scraper is still quicker at tables. Claimable for selectors: ahead of scraper in all three rounds, by 1% to 7% | Parsed document: tables 29.9 ms to scraper's 27.1, selectors 128.0 to 135.2, links 48.4 to 51.3 | Tables: cheaper tree walking. With the parse included aloha-html is already first by over 2x |
-| "Starts fastest" | Leave unclaimed: level with lexbor for a whole process. A first parse inside a running process is claimable | Start to exit 1.52 ms each; first parse 119 µs to lexbor's 266 | Less start-up work in the Blood runtime, which an empty program pays too |
+| "Fastest queries" | Leave unclaimed. Claimable: level with scraper at five common selectors, and close at tables, where scraper is a little quicker | Parsed documents, 0.3.0: selectors 122.7 ms to scraper's 126.2, tables 28.7 to 25.5 | Tables: cheaper tree walking |
+| "Starts fastest" | Leave unclaimed: about the same as lexbor for a whole process. A first parse inside a running process is claimable | Start to exit 1.36 ms to lexbor's 1.39; first parse 114 µs to 244 with lexbor built with LTO | Less start-up work in the Blood runtime, which an empty program pays too |
 | "Uses far less memory" | Fixable on large pages only | 1.05x less than lexbor under 16 KB, 1.45x over 1 MB | A smaller node record; about 1.9x is the ceiling at today's slopes without it |
-| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB; 762 to 1,872 on three other page sets, 2.4x to 2.7x lexbor on each | Publish the table by size, and give the ratio to lexbor rather than one speed |
+| "1.5 GB/s" | Measure better: give it with a page size | 655 MB/s under 16 KB to 2,693 MB/s over 1 MB (0.2.1). At 0.3.0, on two further page sets, at least 2x lexbor at its best build over each set as a whole | Publish the table by size, and give the ratio to lexbor rather than one speed |
 | "A random sample of the web" | Measure better: say "of one Common Crawl crawl's captures" | The sample is already random and reproducible; intervals below | A traffic- or domain-weighted population, which Common Crawl's index does not give |
 | x86, Linux, scripting, threads | Correct: claimable for Linux x86-64 and arm64. Fast on x86: leave unclaimed until measured | See "What runs where" | An x86 machine for speed; costed below |
 
@@ -57,40 +59,40 @@ neither run has explained.
 
 ## Queries
 
-Corpus milliseconds on already parsed documents, 4,000 pages, three rounds (`bench/claims/timed.md`).
-"Stack" is the branch this one sits on (#6, #8, #10); "this" adds the tag-name reject.
+Corpus milliseconds on already parsed documents, 4,000 pages, medians of five rotating rounds.
 
-| | 0.2.1 | stack | this | lexbor | scraper | this / scraper, per round |
-|---|--:|--:|--:|--:|--:|---|
-| links | 51.1 | 53.3 | 48.4 | 65.6 | 51.3 | 0.93 to 1.01 |
-| tables | 32.5 | 33.7 | 29.9 | 45.9 | 27.1 | 1.09 to 1.15 |
-| selectors | 145.4 | 151.7 | 128.0 | 218.2 | 135.2 | 0.93 to 0.99 |
+| | 0.2.1 | 0.3.0 | scraper | 0.3.0 / scraper, per round |
+|---|--:|--:|--:|---|
+| links | 50.6 | 46.5 | 48.3 | 0.96 to 0.97 |
+| tables | 32.9 | 28.7 | 25.5 | 1.12 to 1.14 |
+| five selectors | 147.4 | 122.7 | 126.2 | 0.96 to 0.98 |
 
-All builds return the same counts and bytes on every page.
+At the five selectors aloha-html and scraper are level. At tables they are close, and scraper is a
+little quicker. Every aloha-html build returns the same counts and bytes on all 4,000 pages. scraper
+differs on 173, all of which contain `<template>`: it also matches inside templates.
 
 The profile: time goes to walking the tree and to the per-node match test, not to setup or
 allocation. Two changes to the walk in `match.blood`: a compound that names a tag rejects other
-elements by comparing two numbers, and the node is loaded once. Against the stack that is 2% to 8%
-less on links, 8% to 11% on tables and 12% to 15% on selectors.
+elements by comparing two numbers, and the node is loaded once. Measured before and after that change,
+links took 7% less time, tables 9% and selectors 14%, with the same results.
 
 Tried and dropped: skipping a copy in `text_content` for a single text child (no change). Not tried:
 walking the node array in order instead of following links, which needs a "nodes are in tree order"
 flag that every tree change keeps. It is the lever left for tables. The bloom check during ancestor
-climbs and a faster `*=` are in the stack.
+climbs and a faster `*=` are also in 0.3.0.
 
 ## Start
 
-One new process per page, 200 pages, three rounds, median milliseconds from start to exit:
+One new process per page, 200 pages, five rounds, median milliseconds from start to exit:
 
-| aloha-html | lexbor | html5ever | scraper | empty Blood program | empty C program |
-|--:|--:|--:|--:|--:|--:|
-| 1.52 | 1.52 | 2.21 | 2.17 | 1.26 | 1.05 |
+| aloha-html 0.3.0 | lexbor | lexbor with LTO | empty Blood program | empty C program |
+|--:|--:|--:|--:|--:|
+| 1.36 | 1.39 | 1.37 | 1.11 | 0.94 |
 
-The first run had aloha-html 0.25 ms behind lexbor (1.93 to 1.68); here they are level, with 0.2.1 at
-1.54. An empty Blood program already costs 0.21 ms more than an empty C one, so what is left to win
-is in the Blood runtime, not in aloha-html. Link-time optimisation and size optimisation each moved the
-start by under 0.05 ms. Per-document setup is not the problem: aloha-html's first parse in a process is
-the quickest of the four.
+Starting a process to parse one page takes about the same time as with lexbor. The 0.2.1 run had
+aloha-html 0.25 ms behind (1.93 to 1.68); in this check 0.2.1 took 1.38. An empty Blood program costs
+0.17 ms more than an empty C one, which is the Blood runtime's share, not aloha-html's. Per-document
+setup is not the problem: aloha-html's first parse in a process is quicker than lexbor's.
 
 ## Memory
 
@@ -110,7 +112,7 @@ smaller node record is the lever left; it was not tried.
 
 ## Throughput
 
-The first run by page size (`bench/claims/buckets.md`), MB/s:
+The 0.2.1 run by page size (`bench/claims/buckets.md`), MB/s, lexbor without LTO:
 
 | page size | aloha-html | lexbor | aloha-html / lexbor |
 |---|--:|--:|--:|
@@ -119,18 +121,21 @@ The first run by page size (`bench/claims/buckets.md`), MB/s:
 | 256 to 512 KB | 1,572 | 528 | 3.0x |
 | 1 MB and up | 2,693 | 1,118 | 2.4x |
 
-Other page sets, this branch, three rounds:
+Two further page sets at 0.3.0, five rounds, each set taken as a whole, MB/s:
 
-| pages | aloha-html | lexbor | html5ever | scraper |
-|---|--:|--:|--:|--:|
-| 1,000 from a second crawl (CC-MAIN-2026-47) | 1,872 | 782 | 229 | 246 |
-| the 22 pages of `bench/fetch.sh` | 899 | 327 | 111 | 124 |
-| the WHATWG standard, one 16 MB page | 762 | 315 | 100 | 116 |
+| pages | aloha-html | lexbor | lexbor with LTO | lexbor with LTO, one reused document | aloha-html / best lexbor |
+|---|--:|--:|--:|--:|--:|
+| 1,000 from a second crawl (CC-MAIN-2026-47) | 1,943 | 809 | 868 | 894 | 2.2x |
+| the 22 pages of `bench/fetch.sh` (39.9 MB) | 927 | 338 | 376 | 405 | 2.3x |
 
-"1.5 GB/s" belongs to one corpus and one build. "Over twice lexbor's parse throughput" held on every
-set here and on every size bucket but one (1.99x at 16 to 32 KB, in the first run). These figures are
-of this branch, whose parser is faster than 0.2.1 (423 ms to 470 over the 4,000 pages), so do not
-quote them for 0.2.1.
+The WHATWG standard is one of the 22 pages and 16.1 of their 39.9 MB, so it is not a third set. Alone
+it gives 789 MB/s to 360 for lexbor's best build there (LTO), 2.2x. The second draw was taken by seed
+and committed before timing. The 22 pages date from 25 December and the parser was developed against
+them, so they are not an independent sample.
+
+"At least 2x lexbor 3.0.1 at its best build" holds over each of the two sets as a whole, not on every
+page: even against lexbor without LTO, 127 of the 1,000 are under 2x, the lowest 1.14x. "1.5 GB/s"
+belongs to one corpus and one build. 0.3.0 parses about as fast as 0.2.1.
 
 ## A representative sample
 
@@ -147,8 +152,8 @@ name that population: one crawl's captures, not traffic, not sites, no JavaScrip
 | 16,000 | ±1.5% | ±4.6% | ±0.4% | 0.019% |
 
 4,000 pages is enough for agreement (99.83%, interval 99.64% to 99.92%), for MB/s and against
-scraper. The ratio to lexbor is wide (2.19x to 2.62x) because it rests on a few heavy pages: quote
-"over 2x", or draw 16,000.
+scraper. The ratio to lexbor without LTO is wide (2.19x to 2.62x) because it rests on a few heavy
+pages: quote no finer than "over 2x" against that build, or draw 16,000.
 
 ## What runs where
 

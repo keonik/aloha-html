@@ -50,7 +50,7 @@ Built, tested and measured with Blood 0.0.23.
 | parser | parse MB/s | median peak memory | links | tables | selectors |
 |---|--:|--:|--:|--:|--:|
 | **aloha-html 0.2.1** | **1,548** | **2.6 MiB** | **563 ms** | **543 ms** | **666 ms** |
-| lexbor 3.0.1 (C) | 654 | 3.1 MiB | 1,261 ms | 1,240 ms | 1,420 ms |
+| lexbor 3.0.1 (C), without LTO | 654 | 3.1 MiB | 1,261 ms | 1,240 ms | 1,420 ms |
 | scraper 0.29.0 (Rust, on html5ever) | 227 | 3.4 MiB | 3,428 ms | 3,403 ms | 3,514 ms |
 | x/net/html 0.65.0 + cascadia 1.3.5 (Go) | 217 | 5.7 MiB | 3,697 ms | 3,708 ms | 3,904 ms |
 | html5ever 0.40.1 + rcdom (Rust) | 205 | 3.4 MiB | 3,683 ms | 3,669 ms | no engine |
@@ -60,12 +60,21 @@ Built, tested and measured with Blood 0.0.23.
 Links, tables and selectors are totals over all the pages, parse included. Memory is the peak of a
 whole process per page, runtime included.
 
+**Which lexbor.** This run built lexbor 3.0.1 as a CMake Release library without link-time optimisation
+(LTO), and gave each page a new document. There is no figure for a faster lexbor build on these 4,000
+pages. On two other page sets, at aloha-html 0.3.0, lexbor's best measured build (LTO, one reused
+document) narrowed the lead to 2.2x (1,000 more Common Crawl pages) and 2.3x (22 popular pages), each
+set taken as a whole: [the check](bench/claims/pr11-check/README.md).
+
 **Read this part first.** It is what stops the numbers being a lie.
 
-- **aloha-html is not first at everything.** On an already parsed document scraper is quicker at tables
-  and selectors, and scraper and the html5ever walk are slightly quicker at links. The lead above
-  comes from parsing. A new process, start to exit, takes a median 1.93 ms; lexbor takes 1.68 ms.
-- **2.4x lexbor is over the whole corpus.** The geometric mean of the per-page ratios is 2.1x.
+- **aloha-html is not first at everything.** In this 0.2.1 run, on an already parsed document scraper is
+  quicker at tables and selectors, and scraper and the html5ever walk are slightly quicker at links. The
+  lead above comes from parsing. A new process, start to exit, takes a median 1.93 ms; lexbor takes
+  1.68 ms. At 0.3.0 selectors are level with scraper (123 and 126 ms), scraper is still a little quicker
+  at tables (25.5 to 28.7 ms), and process start is about the same as lexbor's (1.36 and 1.39 ms).
+- **2.4x lexbor is over the whole corpus, against the build without LTO.** The geometric mean of the
+  per-page ratios is 2.1x.
 - **The memory lead over native parsers is small.** Much of each figure is the process itself. The
   large gap is against Node.
 - **Zero-copy.** Text and attribute values point into the decoded input, so a document keeps the

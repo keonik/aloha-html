@@ -4,7 +4,7 @@
 
 aloha-html: an HTML5 parser, DOM and CSS selector engine written from scratch in Blood.
 
-777 MB/s on 22 real pages, 2.5x lexbor. 71 MiB peak on the HTML spec, against lexbor's 226 (Blood 0.0.23).
+v0.1.1: 777 MB/s on 22 real pages, 2.5x lexbor (no LTO). 71 MiB peak on the HTML spec, vs lexbor's 226 (Blood 0.0.23).
 
 Zero-copy, one M4 Max. Caveats in the README.
 
@@ -13,7 +13,7 @@ https://github.com/keonik/aloha-html
 ## Thread (optional)
 
 **1/**
-Parse speed on 39.9 MB of real pages, MB/s:
+Parse speed on 39.9 MB of real pages, v0.1.1, lexbor without LTO, MB/s:
 
 aloha-html (Blood 0.0.23) 777
 lexbor (C) 308

@@ -2,8 +2,10 @@
 
 ## 0.3.0 (2026-12-28)
 
-Faster selectors and serializing. Parsing is about as fast as 0.2.1. Also fixes from a review of the
-whole library. Parsing gives the same trees as 0.2.1 on every conformance case and corpus page.
+Parsing is about as fast as 0.2.1. Selector queries on parsed documents took 7% less time (16
+selectors over 22 pages) to 17% less (five selectors over 4,000 pages), on an Apple M4 Max. Also fixes
+from a review of the whole library. Parsing gives the same trees as 0.2.1 on every conformance case and
+corpus page.
 
 **Added**
 
