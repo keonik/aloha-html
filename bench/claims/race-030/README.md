@@ -41,7 +41,7 @@ Every parser reads the same UTF-8 copies as UTF-8, none detects an encoding insi
 ## Crash found
 
 `aloha.parse` traps, with no encoding given, when `<!--` starts at byte 1023: `prescan` in
-`decode.blood` calls `std.bytes.find` from byte 1025 with an end of 1024. Page 0177 does this.
+`input.blood` calls `std.bytes.find` from byte 1025 with an end of 1024. Page 0177 does this.
 Present in 0.2.1, 0.3.0 and `main` at the time of writing. Reproduce with 1,023 bytes of `a` followed
 by `<!--`. The measured path, told UTF-8, does not reach it.
 
