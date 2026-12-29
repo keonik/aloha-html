@@ -18,6 +18,7 @@ blood run conform.main -- tree tests/tree-construction -c
 blood run conform.main -- tokenizer tests/tokenizer
 blood run conform.main -- encoding tests/encoding
 blood run conform.main -- fuzz 20000
+blood run --release conform.main -- prescan
 ```
 
 Results on 2026-12-27 at `801c613` with Blood 0.0.23:
@@ -58,7 +59,10 @@ Read from `conform/main.blood` at `801c613`:
 
 - **Parse errors.** The tree runner skips the `#errors` sections. aloha-html does not report parse errors.
 - **New fuzz documents on a repeat run.** The random seed is fixed at 7, so the same count always gives the same documents. A larger count adds new ones.
-- **Encoding sniffing under fuzz.** Every fuzz document starts with a UTF-8 byte order mark.
+- **Encoding sniffing under fuzz.** Every fuzz document starts with a UTF-8 byte order mark. Superseded
+  2026-12-29: that left the prescan unfuzzed, and it trapped on a `<!--` at byte 1023 from 0.1.0 to
+  0.3.0. `fuzz N` now also parses N documents with no mark, long enough to cross the 1,024-byte window,
+  and `conform prescan` places each construct at every offset from 0 to 1100.
 - **Encoding sniffing in the tree suite.** Added 2026-12-28, read at `keonik/fibrin@7a9898d`: the test data is already text, so the runner feeds a byte order mark first and nothing is sniffed.
 - **Correct trees under fuzz.** It checks that chunked and one-shot parsing agree and that nothing traps. A mistake made both ways passes.
 - **Selectors.** No outside suite covers them. They have the unit tests, and the match counts compared with other engines in `bench/RESULTS.md`, "Same work".
