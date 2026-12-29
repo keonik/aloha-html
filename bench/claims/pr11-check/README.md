@@ -27,3 +27,40 @@ all of which contain `<template>`: it also matches inside templates.
 
 Side note on PR 11's own change, 0fa5a77 to 9ef4554: links 49.8 to 46.4 ms, tables 31.5 to 28.6,
 selectors 141.8 to 122.6, results unchanged.
+
+## Safe wording and what not to say
+
+All on an Apple M4 Max, aloha-html 0.3.0 (37440517). x86 speed is unmeasured.
+
+**1. Selectors. Holds with new wording.** "On already parsed documents (4,000 Common Crawl pages), at
+five common selectors, aloha-html and scraper are level: 123 ms and 126 ms." Not: ahead of or faster
+than scraper (3% on all pages, 2% on pages with equal results); 151.7 to 128.0 as a 0.3.0 figure;
+faster than 0.2.1 (17% less time, under the 20% bar); same results as scraper on every page.
+
+**2. Tables. Holds with new wording.** "At tables the two are close, and scraper is a little quicker:
+25.5 ms to 28.7." Not: level or ahead without that second half; 27.1 and 29.9 as 0.3.0 figures.
+
+**3. Process start. Holds.** "Starting a process to parse one page takes about the same time as with
+lexbor: 1.36 ms and 1.39 ms, median of 200 pages." Not: faster than lexbor; 1.52 ms as a 0.3.0
+figure. An empty Blood program takes 1.11 ms and an empty C program 0.94.
+
+**4. Other page sets. Does not hold as written.** "Over two further page sets, 1,000 pages from a
+second Common Crawl draw and 22 popular pages, aloha-html parses at least 2x as fast as lexbor 3.0.1,
+taken over each set as a whole: 1,943 MB/s to 894, and 927 to 405." Not: three page sets (the WHATWG
+page is one of the 22, 16.1 of their 39.9 MB); 2.4x to 2.7x (lexbor was built without LTO and made a
+new document per page); 2x on every page (against that build, 127 of the 1,000 are under 2x, the
+lowest 1.14x); 762 to 1,872 MB/s as 0.3.0 figures.
+
+The second draw was taken by seed and committed before timing. The 22 pages date from 25 December and
+the parser was developed against them, so they are not an independent sample. The runner named all
+three sets before its timed run; nothing suggests a set was chosen after seeing results.
+
+**Parse against 0.2.1. Holds.** "0.3.0 parses about as fast as 0.2.1": 42.95 and 43.14 ms, cycles 1%
+apart. `ccbench`, which is told the input is UTF-8, shows 6% to 10% less time, still under the bar.
+
+**16 selectors against 0.2.1. Figures hold, "faster" does not.** 91.2 to 98.5 ms is 7% less time:
+"about the same as 0.2.1". `CHANGELOG.md` at v0.3.0 opens "Faster selectors and serializing"; neither
+this set (7%) nor the five selectors (17%) reaches 20% for selectors. Serializing was not measured.
+
+`docs/claims-routes.md` at v0.3.0 still says ahead of scraper at selectors, "three other page sets"
+and "2.4x to 2.7x".
