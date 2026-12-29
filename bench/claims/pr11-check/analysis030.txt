@@ -1,0 +1,92 @@
+units 112 load 1.44287109375 2.4423828125 2026-12-29 04:52:56 2026-12-29 05:16:46
+equal pages v030/scraper 3827
+v030 failed 0 check diff vs v030 0 0
+scraper failed 0 check diff vs v030 5 173
+v021 failed 0 check diff vs v030 0 0
+pre11 failed 0 check diff vs v030 0 0
+pr11 failed 0 check diff vs v030 0 0
+all parse {'v030': '410.7 (410.6-415.1)', 'scraper': '3090.3 (3076.3-3101.5)', 'v021': '456.2 (455.1-457.6)', 'pre11': '405.0 (404.6-409.1)', 'pr11': '406.1 (404.9-411.2)'}
+     v030 / scraper 0.133 (0.133-0.134)
+     v030 / v021 0.901 (0.900-0.907)
+     pr11 / pre11 1.004 (0.997-1.005)
+     pr11 / scraper 0.132 (0.131-0.134)
+all links {'v030': '46.5 (46.5-47.1)', 'scraper': '48.3 (48.0-48.7)', 'v021': '50.6 (49.6-51.1)', 'pre11': '49.8 (49.7-50.3)', 'pr11': '46.4 (46.4-47.0)'}
+     v030 / scraper 0.963 (0.955-0.974)
+     v030 / v021 0.920 (0.917-0.936)
+     pr11 / pre11 0.934 (0.931-0.935)
+     pr11 / scraper 0.963 (0.952-0.974)
+all tables {'v030': '28.7 (28.6-28.9)', 'scraper': '25.5 (25.4-25.6)', 'v021': '32.9 (31.6-33.2)', 'pre11': '31.5 (31.4-31.9)', 'pr11': '28.6 (28.6-29.1)'}
+     v030 / scraper 1.124 (1.119-1.135)
+     v030 / v021 0.871 (0.869-0.909)
+     pr11 / pre11 0.908 (0.906-0.913)
+     pr11 / scraper 1.124 (1.119-1.140)
+all select {'v030': '122.7 (122.5-124.0)', 'scraper': '126.2 (126.1-127.3)', 'v021': '147.4 (141.4-149.0)', 'pre11': '141.8 (141.6-143.3)', 'pr11': '122.6 (122.3-124.5)'}
+     v030 / scraper 0.973 (0.963-0.983)
+     v030 / v021 0.833 (0.831-0.868)
+     pr11 / pre11 0.864 (0.862-0.868)
+     pr11 / scraper 0.969 (0.963-0.987)
+equal parse {'v030': '366.2 (366.1-370.0)', 'scraper': '2726.4 (2713.6-2736.1)', 'v021': '405.6 (404.6-407.1)', 'pre11': '361.1 (360.6-364.9)', 'pr11': '361.9 (361.0-366.7)'}
+     v030 / scraper 0.135 (0.134-0.136)
+     v030 / v021 0.903 (0.902-0.909)
+     pr11 / pre11 1.004 (0.997-1.005)
+     pr11 / scraper 0.133 (0.132-0.135)
+equal links {'v030': '42.8 (42.8-43.3)', 'scraper': '44.2 (43.9-44.6)', 'v021': '46.6 (45.7-47.1)', 'pre11': '45.9 (45.7-46.3)', 'pr11': '42.7 (42.7-43.3)'}
+     v030 / scraper 0.969 (0.960-0.979)
+     v030 / v021 0.921 (0.917-0.937)
+     pr11 / pre11 0.934 (0.931-0.934)
+     pr11 / scraper 0.968 (0.958-0.979)
+equal tables {'v030': '26.5 (26.4-26.7)', 'scraper': '23.5 (23.4-23.6)', 'v021': '30.3 (29.1-30.7)', 'pre11': '29.0 (29.0-29.4)', 'pr11': '26.4 (26.4-26.8)'}
+     v030 / scraper 1.127 (1.122-1.138)
+     v030 / v021 0.871 (0.869-0.910)
+     pr11 / pre11 0.909 (0.906-0.914)
+     pr11 / scraper 1.127 (1.122-1.143)
+equal select {'v030': '111.9 (111.7-113.0)', 'scraper': '114.2 (114.1-115.1)', 'v021': '134.5 (129.0-136.2)', 'pre11': '129.3 (129.2-130.7)', 'pr11': '111.8 (111.5-113.5)'}
+     v030 / scraper 0.981 (0.971-0.990)
+     v030 / v021 0.830 (0.830-0.867)
+     pr11 / pre11 0.863 (0.862-0.868)
+     pr11 / scraper 0.977 (0.971-0.994)
+cc-second 1000 179.2 {'v030': '1943 (1937-1945)', 'v021': '1770 (1765-1772)', 'lexbor': '809 (799-814)', 'lexbor-lto': '868 (854-872)', 'lexbor-reuse': '894 (886-896)'} failed 0
+    v030/ lexbor 2.40 (2.39-2.43)
+    v030/ lexbor-lto 2.23 (2.22-2.27)
+    v030/ lexbor-reuse 2.17 (2.16-2.19)
+fetched-pages 22 39.9 {'v030': '927 (897-930)', 'v021': '847 (842-853)', 'lexbor': '338 (328-352)', 'lexbor-lto': '376 (374-385)', 'lexbor-reuse': '405 (403-407)'} failed 0
+    v030/ lexbor 2.65 (2.64-2.84)
+    v030/ lexbor-lto 2.46 (2.33-2.48)
+    v030/ lexbor-reuse 2.29 (2.21-2.30)
+21 without spec 21 23.8 {'v030': '1040 (1008-1042)', 'v021': '922 (915-933)', 'lexbor': '390 (381-396)', 'lexbor-lto': '433 (429-437)', 'lexbor-reuse': '447 (442-448)'} failed 0
+    v030/ lexbor 2.65 (2.59-2.72)
+    v030/ lexbor-lto 2.40 (2.31-2.42)
+    v030/ lexbor-reuse 2.32 (2.25-2.35)
+whatwg-spec 1 16.1 {'v030': '789 (771-814)', 'v021': '746 (737-765)', 'lexbor': '319 (317-321)', 'lexbor-lto': '360 (358-361)', 'lexbor-reuse': '357 (356-359)'} failed 0
+    v030/ lexbor 2.48 (2.41-2.55)
+    v030/ lexbor-lto 2.19 (2.15-2.26)
+    v030/ lexbor-reuse 2.22 (2.16-2.28)
+start v030 1.363 (1.332-1.394) first parse us 114 (112-118)
+start v021 1.380 (1.332-1.395) first parse us 119 (116-119)
+start lexbor 1.388 (1.346-1.431) first parse us 255 (246-262)
+start lexbor-lto 1.373 (1.333-1.404) first parse us 244 (238-246)
+start bempty 1.112 (1.095-1.150) 
+start cempty 0.944 (0.933-0.972) 
+paired v030 lexbor 0.986 (0.982-0.991)
+paired v030 lexbor-lto 0.990 (0.984-0.991)
+paired v021 lexbor 0.988 (0.986-0.992)
+paired v021 lexbor-lto 0.995 (0.991-1.000)
+parse m-030 ms 42.95 (42.84-43.04) Gcycles 4.400 (4.394-4.409) Ginstr 23.977 (23.976-23.981)
+parse m-021 ms 43.14 (42.67-43.43) Gcycles 4.462 (4.448-4.477) Ginstr 26.452 (26.450-26.456)
+   ratio ms 0.996 (0.986-1.009)
+   ratio cycles 0.987 (0.983-0.988)
+   ratio instr 0.906 (0.906-0.907)
+   per-page ratio median 0.991 min 0.761 max 1.052 [(1.037, 'mdn-array'), (1.039, 'example'), (1.05, 'gutenberg'), (1.052, 'lobsters')]
+query m-030 ms 91.24 (90.91-92.75) Gcycles 3.845 (3.838-3.856) Ginstr 12.732 (12.732-12.734)
+query m-021 ms 98.45 (97.83-99.14) Gcycles 4.179 (4.170-4.187) Ginstr 16.036 (16.035-16.038)
+   ratio ms 0.928 (0.921-0.936)
+   ratio cycles 0.920 (0.919-0.923)
+   ratio instr 0.794 (0.794-0.794)
+  check mismatches 0
+   per-page ratio median 0.892 min 0.729 max 1.298 [(0.945, 'lobsters'), (0.949, 'spec'), (0.96, 'hn'), (1.298, 'example')]
+per page cc-second v030/ lexbor median 2.27 min 1.14 max 7.21 under 2x 127 of 1000
+per page cc-second v030/ lexbor-reuse median 2.03 min 0.0 max 6.09 under 2x 440 of 1000
+per page fetched-pages v030/ lexbor median 2.67 min 2.11 max 3.89 under 2x 0 of 22
+per page fetched-pages v030/ lexbor-reuse median 2.28 min 1.65 max 38.7 under 2x 1 of 22
+per page whatwg-spec v030/ lexbor median 2.48 min 2.48 max 2.48 under 2x 0 of 1
+per page whatwg-spec v030/ lexbor-reuse median 2.22 min 2.22 max 2.22 under 2x 0 of 1
