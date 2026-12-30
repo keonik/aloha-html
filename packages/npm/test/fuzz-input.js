@@ -14,8 +14,10 @@ const PIECES = ['<', '>', '/', '!', '-', '=', '"', "'", '&', ';', ' ', '\n', '\0
 const cases = Number(process.argv[2] ?? 20000);
 for (let i = 0; i < cases; i++) {
   let input;
-  if (i % 4 === 0) input = Buffer.from(Array.from({ length: random(300) }, () => random(256)));
-  else input = Array.from({ length: random(80) }, () => PIECES[random(PIECES.length)]).join('');
+  const pieces = () => Array.from({ length: random(80) }, () => PIECES[random(PIECES.length)]).join('');
+  if (i % 4 === 0) input = Buffer.from(Array.from({ length: random(1200) }, () => random(256)));
+  else if (i % 4 === 1) input = Buffer.from('a'.repeat(1024 - random(60)) + pieces());
+  else input = pieces();
   const fragment = random(5) === 0;
   try {
     const $ = load(input, null, !fragment);

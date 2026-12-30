@@ -42,6 +42,12 @@ test('broken bytes and odd characters', () => {
   assert.throws(() => load(42), TypeError);
 });
 
+test('bytes with a comment opening at the edge of the sniffing window are parsed', () => {
+  for (let at = 1020; at <= 1027; at++) {
+    assert.equal(load(Buffer.from('a'.repeat(at) + '<!--'))('body').text().length, at);
+  }
+});
+
 test('deeply nested selectors are refused', () => {
   const $ = load('<p>');
   assert.throws(() => $(':not('.repeat(100000) + 'p' + ')'.repeat(100000)), SelectorError);

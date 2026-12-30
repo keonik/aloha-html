@@ -101,8 +101,9 @@ priv fn charset_in_content(v: [u8]) -> Option<Encoding> {
     .None
 }
 
-priv fn prescan(b: [u8]) -> Option<Encoding> {
-    let end = std.num.min(b.len, PRESCAN)
+priv fn prescan(bytes: [u8]) -> Option<Encoding> {
+    let b = bytes[0..std.num.min(bytes.len, PRESCAN)]
+    let end = b.len
     if b.len >= 6 {
         if b[0] == '<' && b[1] == 0 && b[2] == '?' && b[3] == 0 && b[4] == 'x' && b[5] == 0 { return .Some(.Utf16Le) }
         if b[0] == 0 && b[1] == '<' && b[2] == 0 && b[3] == '?' && b[4] == 0 && b[5] == 'x' { return .Some(.Utf16Be) }
@@ -160,7 +161,7 @@ priv fn prescan(b: [u8]) -> Option<Encoding> {
             i += 1
         }
     }
-    xml_encoding(b[0..end])
+    xml_encoding(b)
 }
 
 priv fn xml_encoding(b: [u8]) -> Option<Encoding> {
