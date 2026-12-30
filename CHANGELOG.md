@@ -5,6 +5,8 @@
 **Upgrade if you parse bytes you did not write without naming their encoding.** A crash fix, and no
 other change to the parser: every input that parsed before parses the same. The npm package is 0.2.1.
 
+**npm 0.3.1:** npm numbers now match the parser; the code is the same as npm 0.2.1.
+
 **Fixed**
 
 - Parsing bytes with no encoding given trapped when `<!--` started at byte 1023 and at least four
