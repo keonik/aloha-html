@@ -8,3 +8,4 @@ packages/npm/parser.wasm
 packages/npm/LICENSE
 packages/npm/NOTICE
 *.tgz
+__pycache__/
