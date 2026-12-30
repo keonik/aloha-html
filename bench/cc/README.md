@@ -14,8 +14,11 @@ python3 -I bench/cc/fetch.py ~/.cache/aloha-cc/data   # rebuilds the pages from 
 bench/cc/build.sh                                      # drivers, into ~/.cache/aloha-cc
 python3 -I bench/cc/prepare.py                         # UTF-8 copies
 python3 -I bench/cc/run.py ~/.cache/aloha-cc/out
-python3 -I bench/cc/report.py ~/.cache/aloha-cc/out bench/cc/results/DATE.json.gz > bench/cc/RESULTS.md
+python3 -I bench/cc/report.py ~/.cache/aloha-cc/out bench/cc/results/DATE.json.gz > /tmp/results.md
 ```
+
+`report.py` writes one run's tables. Paste them into `RESULTS.md` under a dated heading, keeping the
+earlier runs.
 
 `run.py` waits for a quiet enough machine and resumes where it stopped; its docstring gives the rules.
 

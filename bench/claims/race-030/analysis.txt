@@ -1,0 +1,16 @@
+failed aloha-sniff {'0177': '101: blood blame: caller aloha:aloha.prescan#66824a9b42f7 (expr 126)\nblood trap: requires_violation in std.bytes.find at std/bytes/ops.blood:921\nbacktrace:\n  #0 0x10106b964\n  #1 0x101050dcc\n  #2 0x101002c8'}
+sniffing / told UTF-8 on 3999 pages: 1.0196
+384 units, 2026-12-29 05:28:14 EST to 2026-12-29 05:43:55 EST, 1-minute load 1.8 to 5.8 (median 2.5), corpus 782305687 bytes
+{'blood': 'blood 0.0.23 (#d1b78d0b, store vintage #ce5d0f30)', 'rustc': 'rustc 1.100.1 (20ddd0171 2026-11-25)', 'node': 'v26.15.1', 'clang': 'Apple clang version 21.0.0 (clang-2100.3.34.2)', 'lexbor': '3.0.1', 'html5ever': '0.40.1', 'scraper': '0.29.0', 'parse5': '8.1.1'} Apple M4 Max 27.3.1
+engine | total ms (round range) | MB/s (range) | aloha time saved % (per round) | multiple (per round) | geo-mean per-page multiple
+aloha            414.5 (415.8-421.3) |   1887 (1857-1881) |   0.0 (0.0-0.0) | 1.00x (1.00-1.00) | 1.00x
+lexbor          1092.8 (1091.3-1113.5) |    716 (703-717) |  62.1 (61.5-62.2) | 2.64x (2.60-2.64) | 2.32x
+lexbor-lto      1023.0 (1023.3-1038.9) |    765 (753-765) |  59.5 (59.0-59.5) | 2.47x (2.44-2.47) | 2.17x
+lexbor-reuse     995.9 (997.7-1011.6) |    786 (773-784) |  58.4 (58.3-58.4) | 2.40x (2.40-2.41) | n/a
+scraper         3178.5 (3182.5-3235.5) |    246 (242-246) |  87.0 (86.8-87.0) | 7.67x (7.58-7.68) | 6.98x
+html5ever       3494.7 (3496.9-3572.1) |    224 (219-224) |  88.1 (88.0-88.2) | 8.43x (8.33-8.48) | 7.44x
+parse5         10806.9 (10682.0-11038.2) |     72 (71-73) |  96.2 (96.1-96.2) | 26.07x (25.45-26.20) | 21.00x
+lexbor-lto pages under 2x 1157 pages aloha slower 1 min 0.65
+scraper pages under 2x 11 pages aloha slower 0 min 1.37
+html5ever pages under 2x 7 pages aloha slower 0 min 1.69
+parse5 pages under 2x 0 pages aloha slower 0 min 5.09

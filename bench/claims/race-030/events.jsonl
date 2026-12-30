@@ -1,0 +1,22 @@
+{"at": "2026-12-29 05:29:07", "event": "discard", "load": 2.92, "unit": "parse-r0-06-aloha", "why": "live AI request"}
+{"at": "2026-12-29 05:29:07", "event": "pause", "load": 2.92, "why": "live AI request"}
+{"at": "2026-12-29 05:29:37", "event": "resume", "load": 2.65, "after": "live AI request"}
+{"at": "2026-12-29 05:30:11", "event": "discard", "load": 2.3, "unit": "parse-r0-10-parse5", "why": "CI job"}
+{"at": "2026-12-29 05:30:11", "event": "pause", "load": 2.3, "why": "CI job"}
+{"at": "2026-12-29 05:31:11", "event": "pause", "load": 10.87, "why": "load over 8"}
+{"at": "2026-12-29 05:32:11", "event": "pause", "load": 5.75, "why": "CI job"}
+{"at": "2026-12-29 05:32:41", "event": "resume", "load": 4.15, "after": "CI job"}
+{"at": "2026-12-29 05:32:51", "event": "discard", "load": 3.97, "unit": "parse-r0-11-parse5", "why": "CI job"}
+{"at": "2026-12-29 05:32:51", "event": "pause", "load": 3.97, "why": "CI job"}
+{"at": "2026-12-29 05:33:51", "event": "pause", "load": 10.48, "why": "load over 8"}
+{"at": "2026-12-29 05:34:21", "event": "pause", "load": 7.27, "why": "CI job"}
+{"at": "2026-12-29 05:35:22", "event": "resume", "load": 4.21, "after": "CI job"}
+{"at": "2026-12-29 05:35:34", "event": "discard", "load": 3.94, "unit": "parse-r0-12-lexbor-lto", "why": "CI job"}
+{"at": "2026-12-29 05:35:34", "event": "pause", "load": 3.94, "why": "CI job"}
+{"at": "2026-12-29 05:36:34", "event": "pause", "load": 12.9, "why": "load over 8"}
+{"at": "2026-12-29 05:37:34", "event": "pause", "load": 6.37, "why": "CI job"}
+{"at": "2026-12-29 05:38:05", "event": "resume", "load": 5.77, "after": "CI job"}
+{"at": "2026-12-29 05:42:09", "event": "discard", "load": 1.87, "unit": "parse-r2-08-lexbor-lto", "why": "live AI request"}
+{"at": "2026-12-29 05:42:09", "event": "pause", "load": 1.87, "why": "live AI request"}
+{"at": "2026-12-29 05:42:39", "event": "resume", "load": 1.99, "after": "live AI request"}
+{"at": "2026-12-29 05:43:55", "event": "complete", "load": 1.96}

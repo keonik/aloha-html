@@ -1,5 +1,10 @@
 # Evidence for `docs/claims-routes.md`
 
+`race-030/` is the 4,000-page parse run at v0.3.0 behind the published headline.
+
+`pr11-check/` is the later, independent check at v0.3.0, with its own raw data. Where its figures and
+`timed.md` differ, `docs/claims-routes.md` uses the check's.
+
 Builds on `bench/cc` (drivers, corpus, raw results). Machine: Apple M4 Max, 16 cores, 128 GiB,
 macOS 27.3. Versions: blood 0.0.23, html5ever 0.40.1, scraper 0.29.0, lexbor 3.0.1, parse5 8.1.1.
 `$D` is `~/.cache/aloha-cc`, built as `bench/cc/README.md` says.
