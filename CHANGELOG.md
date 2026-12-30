@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.1 (2026-12-29)
+
+**Upgrade if you parse bytes you did not write without naming their encoding.** A crash fix, and no
+other change to the parser: every input that parsed before parses the same. The npm package is 0.2.1.
+
+**Fixed**
+
+- Parsing bytes with no encoding given trapped when `<!--` started at byte 1023 and at least four
+  bytes of the input were from byte 1023 on. It is in every release from 0.1.0, and in the npm
+  package 0.1.0 and 0.2.0.
+  - A Blood program and the `aloha` command ended at once, with exit status 101. A trap cannot be
+    caught, `defer` does not run, and a trap in one task ends the whole process.
+  - In npm, `load` of a `Buffer`, `Uint8Array` or `ArrayBuffer` threw `ParserError`, in Node and in
+    browsers. The process went on, and other documents still worked. `load` of a string was not affected.
+  - `parse_str`, `parse_with` with an `encoding`, and input that starts with a byte order mark were
+    not affected.
+
 ## 0.3.0 (2026-12-28)
 
 Parsing is about as fast as 0.2.1. Selector queries on parsed documents took 7% less time (16

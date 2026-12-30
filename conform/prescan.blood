@@ -1,0 +1,223 @@
+namespace conform
+
+priv const WINDOW: u64 = 1024
+priv const OFFSETS: u64 = 1101
+
+priv struct Construct {
+    priv text: str
+    priv declares: bool = false
+    priv at_start_only: bool = false
+}
+
+priv fn constructs() -> Vec<Construct> {
+    let all: Vec<Construct> = [
+        Construct { text: "<!---->" },
+        Construct { text: "<!-->" },
+        Construct { text: "<!-- - -- ->-->" },
+        Construct { text: "<!--x--><meta charset=koi8-r>", declares: true },
+        Construct { text: "<!--><meta charset=koi8-r>", declares: true },
+        Construct { text: "<!--<meta charset=koi8-r>-->" },
+        Construct { text: "<meta charset=koi8-r>", declares: true },
+        Construct { text: "<MeTa\tcharset = koi8-r >", declares: true },
+        Construct { text: "<meta/charset=\"koi8-r\"/>", declares: true },
+        Construct { text: "<meta charset='koi8-r'>", declares: true },
+        Construct { text: "<meta http-equiv=content-type content=\"text/html; charset=koi8-r\">", declares: true },
+        Construct { text: "<meta content='charset=\"koi8-r\";' http-equiv=\"Content-Type\">", declares: true },
+        Construct { text: "<meta content=\"charset charset = koi8-r;x\" http-equiv=content-type>", declares: true },
+        Construct { text: "<a b=\"<meta charset=koi8-r>\" c='>' d=e f>" },
+        Construct { text: "</p x=\"<!--\"><meta charset=koi8-r>", declares: true },
+        Construct { text: "<!DOCTYPE html><meta charset=koi8-r>", declares: true },
+        Construct { text: "<?pi x?></ ><meta charset=koi8-r>", declares: true },
+        Construct { text: "<?xml version=\"1.0\" encoding=\"koi8-r\"?>", declares: true, at_start_only: true },
+    ]
+    all
+}
+
+priv fn marks() -> Vec<Vec<u8>> {
+    let all: Vec<Vec<u8>> = []
+    let texts: Vec<[u8]> = [
+        b"\xEF\xBB\xBF<!--", b"\xEF\xBB\xBF<meta charset=koi8-r>", b"\xFE\xFF\0<\0!\0-\0-",
+        b"\xFF\xFE<\0!\0-\0-\0", b"<\0?\0x\0m\0l\0", b"\0<\0?\0x\0m\0l", b"<!--\xC3\xA9-->",
+    ]
+    for text in texts {
+        let one: Vec<u8> = []
+        one.push_bytes(text)
+        all.push(one)
+    }
+    all
+}
+
+priv fn place(mut out: Vec<u8>, lead: u64, middle: [u8], total: u64) {
+    out.clear()
+    for _ in 0..lead {
+        out.push('a')
+    }
+    out.push_bytes(middle)
+    for _ in out.len()..total {
+        out.push('a')
+    }
+}
+
+priv fn totals(end: u64) -> Vec<u64> {
+    let all: Vec<u64> = [end, end + 1, end + 2, end + 3, end + 4]
+    for n in WINDOW - 2..WINDOW + 5 {
+        if n > end + 4 { all.push(n) }
+    }
+    all
+}
+
+priv fn head_at(input: [u8], split: u64) -> u64 {
+    if split >= WINDOW || has_mark(input[0..split]) { split } else { input.len }
+}
+
+priv fn has_mark(b: [u8]) -> bool {
+    let (_, skip) = aloha.sniff(b)
+    skip != 0
+}
+
+priv fn stream_agrees(input: [u8], split: u64) -> bool {
+    let p = aloha.Parser.new()
+    p.feed(input[0..split])
+    p.feed(input[split..input.len])
+    let streamed = p.finish()
+    let whole = aloha.parse(input)
+    let (head, _) = aloha.sniff(input[0..head_at(input, split)])
+    if streamed.encoding() != head { return false }
+    streamed.encoding() != whole.encoding() || streamed.to_html() == whole.to_html()
+}
+
+@derive(Copy)
+priv struct Sweep {
+    priv inputs: u64 = 0
+    priv wrong: u64 = 0
+}
+
+priv fn streams(input: [u8], near: u64, mut s: Sweep) {
+    for split in [near / 2, near, WINDOW - 1, WINDOW, WINDOW + 1] {
+        s.inputs += 1
+        if !stream_agrees(input, std.num.min(split, input.len)) { s.wrong += 1 }
+    }
+}
+
+priv fn sweep_declarations(mut s: Sweep) {
+    let input: Vec<u8> = []
+    for c in constructs() {
+        let text: [u8] = c.text
+        for off in 0..OFFSETS {
+            for cut in 0..text.len + 1 {
+                for total in totals(off + cut) {
+                    place(mut input, off, text[0..cut], total)
+                    let found = c.declares && cut == text.len && off + cut <= WINDOW && (!c.at_start_only || off == 0)
+                    let want: aloha.Encoding = if found { .Koi8R } else { .Utf8 }
+                    let (got, skip) = aloha.sniff(input.view_of())
+                    s.inputs += 1
+                    if got != want || skip != 0 { s.wrong += 1 }
+                }
+                place(mut input, off, text[0..cut], off + cut)
+                streams(input.view_of(), off + cut, mut s)
+                place(mut input, off, text[0..cut], WINDOW + 4)
+                streams(input.view_of(), off + cut, mut s)
+            }
+        }
+    }
+}
+
+priv fn sweep_marks(mut s: Sweep) {
+    let input: Vec<u8> = []
+    for mark in marks() {
+        let text: [u8] = mark
+        for off in 0..OFFSETS {
+            for cut in 0..text.len + 1 {
+                for total in totals(off + cut) {
+                    place(mut input, off, text[0..cut], total)
+                    let d = aloha.parse(input.view_of())
+                    s.inputs += 1
+                    if d.node_count() == 0 { s.wrong += 1 }
+                }
+                streams(input.view_of(), off + cut, mut s)
+            }
+        }
+    }
+}
+
+priv fn prescan() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let s = Sweep {}
+    sweep_declarations(mut s)
+    sweep_marks(mut s)
+    say("prescan: ${s.inputs} inputs, ${s.wrong} wrong\n")?
+    if s.wrong == 0 { 0 } else { 1 }
+}
+
+priv const DECLARING: [str; 24] = [
+    "<meta", " charset=", " http-equiv=", "content-type", " content=", "text/html; ", "charset", "koi8-r",
+    "utf-16", "shift_jis", "iso-2022-jp", "replacement", "x-user-defined", "<?xml", " encoding=", "<!--",
+    "-->", "<a b=", "</", "\"", "'", ">", "/", "=",
+]
+
+priv fn scrap(mut rng: std.rand.Rng, mut out: Vec<u8>) {
+    let kind = rng.below(8)
+    if kind < 5 {
+        out.push_str(DECLARING[rng.below(24)])
+    } else if kind == 5 {
+        out.push_str(PIECES[rng.below(80)])
+    } else if kind == 6 {
+        out.push(rng.below(256).to_u8())
+    } else {
+        out.push_str(" ")
+    }
+}
+
+priv fn unmarked_document(mut rng: std.rand.Rng, mut out: Vec<u8>) {
+    out.clear()
+    let shape = rng.below(8)
+    if shape == 0 {
+        for _ in 0..rng.below(1200) {
+            out.push(rng.below(256).to_u8())
+        }
+        return
+    }
+    let lead = if shape < 3 { rng.below(40) } else if shape == 3 { rng.below(1100) } else { WINDOW - rng.below(60) }
+    if shape == 7 { scrap(mut rng, mut out) }
+    for _ in out.len()..lead {
+        out.push('a')
+    }
+    for _ in 0..1 + rng.below(40) {
+        scrap(mut rng, mut out)
+    }
+    if rng.below(2) == 0 {
+        out.truncate(rng.below(out.len() + 1))
+    }
+}
+
+priv fn pieces_agree(input: [u8], mut rng: std.rand.Rng) -> bool {
+    let p = aloha.Parser.new()
+    let whole = aloha.parse(input)
+    let at: u64 = 0
+    let head: u64 = input.len
+    let widest: u64 = if rng.below(2) == 0 { 9 } else { 700 }
+    while at < input.len {
+        let end = std.num.min(at + 1 + rng.below(widest), input.len)
+        p.feed(input[at..end])
+        at = end
+        if head == input.len && (at >= WINDOW || has_mark(input[0..at])) { head = at }
+    }
+    let streamed = p.finish()
+    let (want, _) = aloha.sniff(input[0..head])
+    if streamed.encoding() != want { return false }
+    streamed.encoding() != whole.encoding() || streamed.to_html() == whole.to_html()
+}
+
+priv fn fuzz_unmarked(rounds: u64, seed: u64) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let rng = std.rand.seeded(seed)
+    let input: Vec<u8> = []
+    let bad: u64 = 0
+    for round in 0..rounds {
+        unmarked_document(mut rng, mut input)
+        if !pieces_agree(input.view_of(), mut rng) {
+            bad += 1
+            if bad < 4 { say("DIFF unmarked round $round seed $seed\n")? }
+        }
+    }
+    say("fuzz: $rounds documents with no byte order mark, $bad chunked mismatches\n")?
+    if bad == 0 { 0 } else { 1 }
+}

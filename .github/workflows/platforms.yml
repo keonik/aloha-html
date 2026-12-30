@@ -35,6 +35,15 @@ jobs:
           expect 'passed 7042/7042, skipped 4' tokenizer tests/tokenizer
           expect 'passed 82/82, skipped 0' encoding tests/encoding
       - run: blood run conform.main -- fuzz 20000
+      - name: Encoding prescan at every offset
+        run: blood run --release conform.main -- prescan
+      - name: The npm package, on bytes with no encoding given
+        run: |
+          node --version
+          sh packages/npm/scripts/build.sh
+          cd packages/npm
+          npm test
+          node test/fuzz-input.js 20000
       - name: Parse and query on several threads
         run: |
           blood build tcheck.main -o "$RUNNER_TEMP/tcheck"

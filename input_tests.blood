@@ -64,3 +64,10 @@ test "a long token fed in small chunks stays linear" {
         assert(d.to_html() == parse(bytes).to_html())
     }
 }
+
+test "a comment opening on the last byte of the sniffing window is not searched for past it" {
+    let input = repeated("", "a", PRESCAN - 1)
+    input.push_str("<!--")
+    let (e, _) = sniff(input.view_of())
+    assert(e == .Utf8)
+}
