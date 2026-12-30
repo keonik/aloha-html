@@ -9,10 +9,8 @@ home = pathlib.Path.home()
 B = here / "bin"
 SHIPPED = home / ".cache/fibrin-claims/bin"
 PAGES = home / ".cache/fibrin-claims/pages"
-QUEUE = home / ".cache/glazed-run.queue"
-PLACE = "i-bench-pr11-check task_dc4d21a1ae5f"
 ROUNDS = 5
-run["OWNER"] = PLACE
+run["OWNER"] = "independent-check"
 run["ENGINES"].clear()
 run["ENGINES"].update({
     "v030": [str(B / "aloha-030")],

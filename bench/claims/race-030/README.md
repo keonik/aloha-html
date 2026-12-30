@@ -53,3 +53,40 @@ Fixed in 0.3.1 ([#22](https://github.com/keonik/aloha-html/pull/22)).
 drivers in `../bin`, and `cc/` with `bin/aloha`, `bin/rust`, `build/node` and `data` for `diff.py`.
 `lexbor-reuse` is `../pr11-check/lexbor_reuse.c`. Raw: `race.json.gz` (with versions, binary hashes
 and load), `events.jsonl`, `trees.json.gz`.
+
+## cheerio 1.2.0, added 30 December
+
+Same 4,000 pages, parse only, same rounds, passes and warm-up, Node 26.15.1, through the same driver as
+parse5: `cheerio.load(bytes.toString('utf8'), { scriptingEnabled: false })` inside the timer. Scripting
+is off, as a `<noscript>` element keeping its child confirms. Timed 02:40 to 03:47 EST, load 3.0 to 8.1,
+median 4.7; units met by a CI job, a model request, memory pressure or load over 8 were run again.
+
+The three controls came within 2% of 29 December (aloha-html 420.3 ms, +1.4%; lexbor LTO reusing one
+document 1,013.2 ms, +1.7%; parse5 10,895.9 ms, +0.8%), so cheerio sits beside the 29 December figures.
+
+| parser | total ms | MB/s | done when lexbor (LTO, reused) finishes | measured |
+|---|--:|--:|--:|---|
+| aloha-html 0.3.0 | 414.5 | 1,887 | | 29 Dec |
+| lexbor 3.0.1, LTO, one document reused | 995.9 | 786 | | 29 Dec |
+| lexbor 3.0.1, LTO | 1,023.0 | 765 | 97% | 29 Dec |
+| lexbor 3.0.1, standard | 1,092.8 | 716 | 91% | 29 Dec |
+| scraper 0.29.0 | 3,178.5 | 246 | 31% | 29 Dec |
+| html5ever 0.40.1 | 3,494.7 | 224 | 29% | 29 Dec |
+| parse5 8.1.1 | 10,806.9 | 72 | 9.2% | 29 Dec |
+| cheerio 1.2.0 | 15,055.4 | 52 | 6.6% | 30 Dec |
+
+cheerio's rounds, each alone, came to 15,189 to 15,993 ms.
+
+### Threads
+
+Each parse runs on one thread. Measured over the timed passes of 1,000 of the pages, three times, from
+per-thread CPU time (`threads.py`):
+
+| process | threads | CPU time of other threads / wall time |
+|---|--:|--:|
+| aloha-html, lexbor, scraper, html5ever | 1 | 0 |
+| parse5 (Node) | 8 | 4% to 30% |
+| cheerio (Node) | 8 | 78% to 79% |
+
+In Node the other busy threads are V8 workers (garbage collection and compilation), running on other
+cores while the parse is timed. So the Node figures use more than one core and the others do not.
