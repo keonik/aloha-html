@@ -8,6 +8,33 @@ A WHATWG HTML5 parser, arena DOM, CSS selector engine and serializer, written fr
 [Blood](https://github.com/anomalyco/blood). Nothing but `std`. No C. It reads the standard so you
 don't have to, and recovers from your markup without comment.
 
+## Set up
+
+Needs macOS or Linux with `git`, `curl` and clang at `/usr/bin/clang` (on macOS, `xcode-select --install`).
+Paste this into a terminal:
+
+```sh
+git clone https://github.com/keonik/aloha-html.git
+cd aloha-html
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh -s -- --version 0.0.23
+export PATH="$HOME/.blood/bin:$PATH" BLOOD_CC=/usr/bin/clang
+blood build aloha.cli.main -o aloha
+```
+
+The result is the [`aloha` command](#the-cli). The installer puts [Blood](https://github.com/anomalyco/blood)
+in `~/.blood` and makes 0.0.23 your default.
+
+If you already use a newer Blood, skip that block: it would change your default. A newer Blood refuses
+this checkout's pin, so in your clone run:
+
+```sh
+BLOOD_TOOLCHAIN=0.0.23 BLOOD_TOOLCHAIN_AUTO=1 blood build aloha.cli.main -o aloha
+```
+
+## As a dependency
+
+From a directory outside the clone:
+
 ```sh
 blood new app && cd app
 blood pkg add github:keonik/aloha-html@v0.3.1 --name aloha
@@ -188,10 +215,9 @@ What the screen above leaves out:
 
 ## The CLI
 
-```sh
-git clone https://github.com/keonik/aloha-html && cd aloha-html
-blood build aloha.cli.main -o aloha
+[Set up](#set-up) builds it. From the clone:
 
+```sh
 ./aloha select 'a[href]' page.html      # outerHTML of every match
 ./aloha count 'img[alt]' page.html
 curl -s https://example.com | ./aloha text

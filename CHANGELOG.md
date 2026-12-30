@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The README has a setup that builds a new clone: it installs Blood 0.0.23 by number, and gives the
+  command for a newer Blood. CI runs both from an empty `HOME`.
+
 ## 0.3.1 (2026-12-29)
 
 **Upgrade if you parse bytes you did not write without naming their encoding.** A crash fix, and no
