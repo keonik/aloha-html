@@ -4,7 +4,7 @@
 Only `std`, no C. A parser and nothing else: no browser, no network. HTML goes in, the good stuff comes out.
 
 ```
-blood pkg add github:keonik/aloha-html@v0.3.0 --name aloha
+blood pkg add github:keonik/aloha-html@v0.3.1 --name aloha
 ```
 
 On 4,000 random Common Crawl pages (782.3 MB), aloha-html 0.3.0, Apple M4 Max, Blood 0.0.23, parsers told the input is UTF-8:

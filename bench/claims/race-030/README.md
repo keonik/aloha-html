@@ -45,6 +45,8 @@ Every parser reads the same UTF-8 copies as UTF-8, none detects an encoding insi
 Present in 0.2.1, 0.3.0 and `main` at the time of writing. Reproduce with 1,023 bytes of `a` followed
 by `<!--`. The measured path, told UTF-8, does not reach it.
 
+Fixed in 0.3.1 ([#22](https://github.com/keonik/aloha-html/pull/22)).
+
 ## Layout
 
 `run_race.py` and `trees.py` expect `h/bench/cc` from `git archive v0.3.0 bench/cc` beside them,

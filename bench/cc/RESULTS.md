@@ -7,6 +7,9 @@ one Apple M4 Max, macOS 27.3.1. Every parser is told the input is UTF-8. Parse a
 failed a page. 3 process rounds of 250-page shards, 1 warm-up and 3 timed passes; a page's time is the
 median of its 9 samples, and MB/s is the corpus over the sum.
 
+These figures are of 0.3.0. 0.3.1 parses at the same speed within noise: 446.8 ms before its change and 444.2 ms after, with no
+encoding given, over 3,999 pages, median of 10 rounds ([#22](https://github.com/keonik/aloha-html/pull/22)).
+
 | parser | total ms | MB/s | aloha-html's ratio | aloha-html takes less time by |
 |---|--:|--:|--:|--:|
 | **aloha-html 0.3.0** | **414.5** | **1,887** | | |

@@ -10,7 +10,7 @@ don't have to, and recovers from your markup without comment.
 
 ```sh
 blood new app && cd app
-blood pkg add github:keonik/aloha-html@v0.3.0 --name aloha
+blood pkg add github:keonik/aloha-html@v0.3.1 --name aloha
 ```
 
 Keep the `--name`: Blood would name the dependency after the repository, and it refuses the hyphen.
@@ -47,6 +47,8 @@ Built, tested and measured with Blood 0.0.23.
 4,000 random Common Crawl pages (782.3 MB), aloha-html 0.3.0 on Blood 0.0.23, one Apple M4 Max,
 29 December 2026, every parser told the input is UTF-8. Parse and free. Full tables, method and raw
 data: [bench/cc/RESULTS.md](bench/cc/RESULTS.md).
+0.3.1 parses at the same speed within noise: 446.8 ms before its change and 444.2 ms after, with no
+encoding given, over 3,999 pages, median of 10 rounds ([#22](https://github.com/keonik/aloha-html/pull/22)).
 
 | parser | parse MB/s | total ms | aloha-html's ratio |
 |---|--:|--:|--:|
