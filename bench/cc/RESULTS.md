@@ -19,13 +19,19 @@ encoding given, over 3,999 pages, median of 10 rounds ([#22](https://github.com/
 | scraper 0.29.0 (Rust, on html5ever) | 3,178.5 | 246 | 7.7x | 87% |
 | html5ever 0.40.1 + rcdom (Rust) | 3,494.7 | 224 | 8.4x | 88% |
 | parse5 8.1.1 (Node) | 10,806.9 | 72 | 26x | 96% |
+| cheerio 1.2.0 (Node), measured 30 Dec | 15,055.4 | 52 | 36x | 97% |
 
 - **The headline is against lexbor's fastest build here**, LTO with one reused document.
 - **A total, not every page.** Against the LTO build with a new document per page, the geometric mean
   of the per-page ratios is 2.2x and 1,157 pages are under 2x. Per-page times with a reused document are
   not usable, because cleaning it is charged to the next page.
 - **Encoding.** Letting aloha-html detect the encoding itself (`aloha.parse`) costs about 2%.
-- Only parsing was run. x/net/html and cheerio, memory and the query workloads were not.
+- **cheerio was timed a day later,** on 30 December 2026, with controls within 2% of 29 December
+  ([how it was run](../claims/race-030/README.md), [raw samples](../claims/race-030/cheerio.json.gz)).
+  aloha-html takes 97% less time than cheerio (414.5 ms against 15,055.4 ms).
+- **Threads.** Every parse runs on one thread, but Node (parse5 and cheerio) runs V8 helper threads on
+  other cores during timing, using 4% to 30% extra CPU for parse5 and about 79% for cheerio.
+- Only parsing was run. x/net/html, memory and the query workloads were not.
 
 ### Trees at 0.3.0
 
