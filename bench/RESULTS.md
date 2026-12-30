@@ -1,3 +1,226 @@
+<!-- wide:begin -->
+# aloha-html against the most used and the fastest HTML parsers, 2026-12-29 (0.2.1)
+
+aloha-html 0.2.1 parsed the 22-page, 39.9 MB corpus at **874 MB/s**, about **2.5x lexbor and selectolax**, the
+next fastest full HTML5 tree builders, and used 71 MiB at peak on the 16.1 MB HTML spec page against
+their 226 to 240 MiB. Part of that lead comes from being zero-copy. These are warm, single-process
+parses on one Apple M4 Max.
+
+**What was measured:** aloha-html v0.2.1, commit `867ede7`. This is earlier than v0.3.0 (`37440517`),
+which was not measured. Every aloha-html figure here comes from the same v0.2.1 build.
+
+All five warm rounds are in, with memory (3 runs on the spec page), cold starts (5) and the CLI
+tools (10). Only compare rows within one table.
+
+aloha-html v0.2.1, commit 867ede7 (<https://github.com/keonik/aloha-html>), formerly Fibrin.
+aloha-html is zero-copy: the document keeps the whole decoded input alive, and removed nodes and replaced strings are not reclaimed until it is dropped. tl borrows its input too.
+
+## Full DOM, HTML5 tree construction
+
+| parser | version | warm MB/s, 22 pages | range over rounds | time vs aloha-html (geo-mean of pages) | warm MB/s, spec | cold first parse, spec | cold process, one page (geo-mean) | peak RSS, spec | follows HTML5 (html5lib-tests) | full DOM | runs on |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|---|---|
+| **aloha-html** | 0.2.1 (867ede7), Blood 0.0.23 | 874 | 740–880 | 1.00x | 759 | 23 ms | 4.3 ms | 71 MiB | yes (1612/1616) | yes | its own parser, in Blood |
+| lexbor | 3.0.1 | 350 | 301–355 | 2.61x | 312 | 60 ms | 5.4 ms | 226 MiB | yes (1602/1616) | yes | C |
+| selectolax (Python) | 1.0.2, CPython 3.15.3 | 344 | 335–354 | 2.61x | 298 | 59 ms | 26.6 ms | 240 MiB | yes (1599/1616) | yes | lexbor f4cbbcd (C) |
+| jsoup (Java) | 1.24.1, OpenJDK 27.0.1 | 204 | 190–210 | 4.31x | 181 | 203 ms | 92.2 ms | 275 MiB | yes (1567/1616) | yes | its own parser, in Java |
+| scraper (Rust) | 0.29.0 | 130 | 124–131 | 7.45x | 122 | 136 ms | 8.6 ms | 165 MiB | yes (1598/1616) | yes | html5ever |
+| x/net/html (Go) | 0.65.0, Go 1.27.5 | 123 | 117–125 | 8.40x | 113 | 142 ms | 9.6 ms | 144 MiB | yes (1601/1616) | yes | Go |
+| html5ever + rcdom (Rust) | 0.40.1 | 116 | 111–118 | 7.99x | 104 | 161 ms | 9.0 ms | 200 MiB | yes (1598/1616) | yes | Rust |
+| Gumbo | 0.14.1 (Codeberg fork) | 72 | 69–73 | 15.44x | 65 | 252 ms | 12.0 ms | 173 MiB | yes (1607/1616) | yes | C |
+| parse5 (Node) | 8.1.1, Node 26.15.1 | 52 | 46–55 | 19.32x | 46 | 359 ms | 81.1 ms | 384 MiB | yes (1574/1616) | yes | JavaScript |
+| Nokogiri HTML5 (Ruby) | 1.20.0, Ruby 4.0.10 | 46 | 44–46 | 22.73x | 41 | 345 ms | 67.2 ms | 422 MiB | yes (1577/1616) | yes | its vendored Gumbo (C) |
+| cheerio (Node) | 1.2.0 | 40 | 38–41 | 26.04x | 35 | 476 ms | 135.8 ms | 697 MiB | yes (1574/1616) | yes | parse5 7.3.0 |
+| jsdom (Node) | 31.3.0 | 10 | 9.6–11 | 101.87x | 9.1 | 1693 ms | 306.0 ms | 780 MiB | yes (1572/1616) | yes | parse5 8.1.1 |
+
+## Builds a tree, but not by the HTML5 algorithm (not comparable with the table above)
+
+| parser | version | warm MB/s, 22 pages | range over rounds | time vs aloha-html (geo-mean of pages) | warm MB/s, spec | cold first parse, spec | cold process, one page (geo-mean) | peak RSS, spec | follows HTML5 (html5lib-tests) | full DOM | runs on |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|---|---|
+| tl (Rust) | 0.7.8 | 690 | 655–709 | 1.14x | 590 | 25 ms | 4.7 ms | 141 MiB | no (5/1616) | yes, borrowing the input | its own parser |
+| lxml (Python) | 6.2.1 | 120 | 113–122 | 7.11x | 102 | 160 ms | 38.0 ms | 225 MiB | no (44/1616) | yes | libxml2 2.14.6 HTML parser (C) |
+| htmlparser2 (Node) | 12.0.0 | 92 | 88–95 | 9.08x | 80 | 205 ms | 69.5 ms | 316 MiB | no (9/1616) | yes (domhandler) | its own parser |
+| node-html-parser (Node) | 9.0.23 | 76 | 71–78 | 9.18x | 64 | 254 ms | 64.7 ms | 514 MiB | no (1/1616) | yes, simplified | regular expressions |
+| Beautiful Soup + lxml (Python) | 4.15.0 | 9.4 | 8.9–9.6 | 72.06x | 7.5 | 1904 ms | 106.8 ms | 418 MiB | no (44/1616) | yes | lxml 6.2.1 / libxml2 |
+| happy-dom (Node) | 21.0.4 | 4.5 | 4.3–4.9 | 118.58x | 3.0 | 3050 ms | 216.1 ms | 3212 MiB | partial (641/1616) | yes | its own regex tokenizer |
+| Beautiful Soup + html.parser (Python) | 4.15.0 | 4.4 | 4.3–4.5 | 98.94x | 2.6 | 5987 ms | 132.7 ms | 432 MiB | no (6/1616) | yes | CPython html.parser |
+
+## No tree: a different job (not comparable with either table above)
+
+| parser | version | warm MB/s, 22 pages | range over rounds | time vs aloha-html (geo-mean of pages) | warm MB/s, spec | cold first parse, spec | cold process, one page (geo-mean) | peak RSS, spec | follows HTML5 (html5lib-tests) | full DOM | runs on |
+|---|---|--:|--:|--:|--:|--:|--:|--:|---|---|---|
+| lol_html, one `*` handler (Rust) | 3.0.3 | 375 | 329–378 | 1.99x | 323 | 51 ms | 5.0 ms | 18 MiB | no tree construction | no: streaming rewriter | Rust |
+| html5gum (Rust) | 0.9.2 | 193 | 175–197 | 5.31x | 182 | 86 ms | 7.1 ms | 19 MiB | no tree construction | no: tokens only | Rust |
+
+Baseline peak RSS on a 3-byte document (the runtime's own cost): aloha-html 2 MiB, lexbor 2 MiB, gumbo 2 MiB, html5ever 2 MiB, scraper 2 MiB, go 5 MiB, selectolax 17 MiB, nokogiri 19 MiB, jsoup 52 MiB, parse5 46 MiB, cheerio 70 MiB, jsdom 107 MiB, htmlparser2 49 MiB, node-html-parser 48 MiB, happy-dom 80 MiB, lxml 19 MiB, bs4-htmlparser 23 MiB, bs4-lxml 23 MiB, tl 2 MiB, lol_html 2 MiB, html5gum 2 MiB.
+
+| parser | timed iterations per process: spec | median page | spec: last warm-up iteration / timed mean |
+|---|--:|--:|--:|
+| aloha-html | 15 | 803 | 0.99 |
+| lexbor | 6 | 349 | 0.98 |
+| selectolax | 6 | 355 | 0.99 |
+| gumbo | 3 | 44 | 1.02 |
+| nokogiri | 3 | 28 | 1.02 |
+| scraper | 3 | 104 | 1.02 |
+| html5ever | 3 | 102 | 1.03 |
+| go | 3 | 84 | 1.01 |
+| jsoup | 4 | 182 | 0.97 |
+| parse5 | 3 | 35 | 0.96 |
+| cheerio | 3 | 23 | 0.94 |
+| jsdom | 3 | 8 | 1.02 |
+| tl | 12 | 823 | 0.97 |
+| htmlparser2 | 3 | 78 | 1.31 |
+| node-html-parser | 3 | 82 | 1.00 |
+| happy-dom | 3 | 9 | 1.05 |
+| lxml | 3 | 122 | 1.03 |
+| bs4-lxml | 3 | 12 | 0.97 |
+| bs4-htmlparser | 3 | 8 | 1.03 |
+| lol_html | 7 | 400 | 1.00 |
+| html5gum | 4 | 140 | 1.02 |
+
+## Command line tools: `select a[href]`, output written, process startup included
+
+aloha-html is measured at v0.2.1, commit 867ede7. Its command is the one built from that tag, which was named `fibrin`.
+
+| tool | version | MB/s, 22 pages | time per page (geo-mean) | spec | command |
+|---|---|--:|--:|--:|---|
+| **aloha-html CLI** | 0.2.1 (867ede7) | 241 | 5.6 ms | 44 ms | `fibrin select 'a[href]' FILE` |
+| htmlq (Rust) | 0.4.0 | 53 | 13.7 ms | 315 ms | `htmlq -f FILE 'a[href]'` |
+| pup (Go) | 0.4.0 | 42 | 17.4 ms | 383 ms | `pup -f FILE 'a[href]'` |
+
+## Per page
+
+Warm parse, ms.
+
+| page | KB | aloha-html | lexbor | selectolax | gumbo | nokogiri | scraper | html5ever | go | jsoup | parse5 | cheerio | jsdom | tl | htmlparser2 | node-html-parser | happy-dom | lxml | bs4-lxml | bs4-htmlparser | lol_html | html5gum |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| spec | 16101 | 21.2 | 51.6 | 54.1 | 246 | 394 | 132 | 155 | 143 | 88.9 | 353 | 454 | 1.77e+03 | 27.3 | 201 | 252 | 5.41e+03 | 157 | 2.16e+03 | 6.23e+03 | 49.9 | 88.3 |
+| ecma262 | 7830 | 12 | 30.2 | 30.6 | 125 | 205 | 76.9 | 87 | 74 | 52.8 | 165 | 205 | 993 | 15.3 | 111 | 143 | 2.02e+03 | 74.1 | 1.17e+03 | 1.55e+03 | 32.4 | 50.8 |
+| wiki-us | 3038 | 2.32 | 6.37 | 5.99 | 32 | 50.4 | 18.6 | 18.4 | 21 | 9.73 | 49.5 | 60 | 184 | 2.8 | 25 | 26.3 | 298 | 21.3 | 162 | 197 | 3.94 | 13 |
+| wiki-ja | 2278 | 1.82 | 4.82 | 4.84 | 23.3 | 41.8 | 15.3 | 15.9 | 17.1 | 8.38 | 30.3 | 44 | 128 | 2.81 | 18.2 | 18.3 | 288 | 16.9 | 126 | 173 | 3.32 | 10.5 |
+| wiki-ww2 | 2091 | 1.59 | 4.14 | 4.05 | 22.4 | 36.2 | 12.4 | 13.1 | 14.6 | 6.77 | 33.1 | 46.4 | 129 | 2.03 | 16.9 | 17.6 | 189 | 14.2 | 111 | 145 | 2.98 | 9.06 |
+| guardian | 1494 | 0.676 | 1.63 | 1.56 | 14.9 | 18.8 | 6.34 | 6.47 | 5.92 | 3.21 | 17.2 | 35.7 | 40.1 | 0.433 | 5.86 | 4.44 | 39.6 | 4.03 | 27 | 40.8 | 0.903 | 3.93 |
+| wiki-rust | 1086 | 0.896 | 2.39 | 2.33 | 11.9 | 19.5 | 7.25 | 7.74 | 8.26 | 3.84 | 16 | 22.8 | 73.8 | 1.13 | 9.38 | 9.05 | 77.1 | 8.31 | 66.1 | 86.2 | 1.79 | 5.06 |
+| rustdoc | 957 | 1.16 | 3 | 2.86 | 13.6 | 20.1 | 8.46 | 9.12 | 8.5 | 4.7 | 16.9 | 22.5 | 106 | 1.38 | 10.2 | 14.6 | 107 | 7.25 | 102 | 128 | 2.59 | 5.45 |
+| pydocs | 832 | 1.25 | 2.97 | 3 | 12.6 | 19.7 | 8.45 | 9.36 | 8.23 | 5.12 | 15.8 | 22.9 | 108 | 1.5 | 10.3 | 15 | 112 | 7.79 | 114 | 154 | 3.23 | 5.22 |
+| gutenberg | 806 | 0.329 | 0.681 | 0.687 | 11.5 | 13.8 | 1.61 | 2.01 | 3.22 | 1.48 | 16.7 | 20.7 | 68.2 | 0.314 | 3.63 | 3.15 | 33.7 | 1.86 | 27.3 | 40 | 0.693 | 1.97 |
+| wiki-countries | 777 | 0.584 | 1.7 | 1.66 | 8.41 | 13.5 | 5.21 | 5.34 | 5.76 | 2.82 | 10.6 | 16 | 45.7 | 0.839 | 6.24 | 6.17 | 58.9 | 5.98 | 44.3 | 58.5 | 1.33 | 3.71 |
+| wiki-blood | 506 | 0.432 | 1.13 | 1.1 | 5.86 | 9.27 | 3.41 | 3.59 | 4 | 1.86 | 7.39 | 11.1 | 37.9 | 0.508 | 4.07 | 4.18 | 44.2 | 3.69 | 31.3 | 40.3 | 0.822 | 2.37 |
+| github-pr | 443 | 0.274 | 0.696 | 0.674 | 5.05 | 6.78 | 2.53 | 2.52 | 2.62 | 1.23 | 6.14 | 8.44 | 23.8 | 0.281 | 2.21 | 2.03 | 18 | 1.82 | 14.1 | 19.3 | 0.461 | 1.55 |
+| bbc | 383 | 0.184 | 0.397 | 0.382 | 3.84 | 4.94 | 1.29 | 1.31 | 1.64 | 0.706 | 5.12 | 7.05 | 14.7 | 0.129 | 1.49 | 1.23 | 11 | 1.16 | 8.71 | 11.6 | 0.249 | 1.04 |
+| github-repo | 322 | 0.258 | 0.594 | 0.604 | 3.63 | 4.67 | 2.04 | 2.11 | 2.17 | 1.21 | 4.53 | 5.95 | 17.6 | 0.266 | 2.08 | 1.9 | 15.8 | 1.69 | 13.2 | 18.4 | 0.45 | 1.32 |
+| cnn-lite | 257 | 0.0331 | 0.133 | 0.131 | 2.69 | 3.23 | 0.298 | 0.318 | 0.687 | 0.183 | 2.49 | 3.46 | 5.55 | 0.215 | 0.379 | 0.23 | 3.45 | 0.267 | 1.88 | 2.25 | 0.0409 | 0.432 |
+| mdn-array | 247 | 0.178 | 0.442 | 0.433 | 3.01 | 4.25 | 1.4 | 1.54 | 1.47 | 0.812 | 3.62 | 4.3 | 17.3 | 0.167 | 1.73 | 1.55 | 16.9 | 1.14 | 14.2 | 19.5 | 0.383 | 0.936 |
+| mdn | 233 | 0.196 | 0.456 | 0.456 | 2.84 | 4.02 | 1.5 | 1.64 | 1.42 | 0.851 | 3.55 | 4.5 | 17.3 | 0.167 | 1.71 | 1.53 | 17.5 | 1.11 | 14.5 | 20.5 | 0.424 | 0.979 |
+| hn | 100 | 0.122 | 0.307 | 0.334 | 1.54 | 2.32 | 0.934 | 0.986 | 0.91 | 0.547 | 1.79 | 2.12 | 14.5 | 0.12 | 1.06 | 1.22 | 14.5 | 0.997 | 10.4 | 15.1 | 0.343 | 0.59 |
+| lobsters | 53 | 0.0621 | 0.164 | 0.173 | 0.753 | 1.17 | 0.528 | 0.572 | 0.509 | 0.262 | 0.811 | 0.955 | 5.66 | 0.0707 | 0.507 | 0.553 | 7.91 | 0.451 | 5.53 | 7.13 | 0.147 | 0.318 |
+| arxiv | 43 | 0.045 | 0.108 | 0.108 | 0.544 | 0.834 | 0.332 | 0.363 | 0.344 | 0.181 | 0.628 | 0.734 | 4.66 | 0.0447 | 0.396 | 0.374 | 4.91 | 0.309 | 3.65 | 4.58 | 0.0933 | 0.224 |
+| example | 1 | 0.000841 | 0.00378 | 0.00407 | 0.00828 | 0.0123 | 0.0036 | 0.00389 | 0.00383 | 0.00236 | 0.00892 | 0.0121 | 0.96 | 0.000527 | 0.00434 | 0.00571 | 2.2 | 0.00375 | 0.0671 | 0.0747 | 0.00201 | 0.00253 |
+
+## Popularity
+
+Checked on 2026-12-27. The registries count different periods and different things, so these are three
+separate tables and never one axis. A download is not a user. Sources are in `wide/popularity.md`.
+
+| npm package | downloads, 2026-12-19 to 2026-12-25 |
+|---|--:|
+| parse5 | 249,966,097 |
+| jsdom | 164,922,325 |
+| htmlparser2 | 136,388,252 |
+| happy-dom | 41,822,280 |
+| cheerio | 32,904,085 |
+| node-html-parser | 14,824,937 |
+
+| PyPI package | downloads, the week before 2026-12-27 |
+|---|--:|
+| lxml | 105,964,100 |
+| beautifulsoup4 | 81,322,847 |
+| selectolax | 1,502,423 |
+
+| crate | downloads, 90 days to 2026-12-27 |
+|---|--:|
+| html5ever | 87,739,946 |
+| scraper | 14,015,552 |
+| tl | 850,811 |
+
+| repository | GitHub stars, 2026-12-27 |
+|---|--:|
+| cheeriojs/cheerio | 30,570 |
+| jhy/jsoup | 11,436 |
+| ericchiang/pup | 8,423 |
+| mgdm/htmlq | 7,600 |
+| lexbor/lexbor | 2,165 |
+
+parse5 and htmlparser2 are also dependencies of other rows, so the npm counts overlap.
+
+## The three facts
+
+**Follows HTML5.** The count is html5lib-tests tree-construction cases passed out of 1616: fragment and
+scripting-on cases are skipped, adapter differences (doctype lines, namespace prefixes, adjacent text)
+are forgiven, and `processing-instructions.dat` is left out because it is a recent addition to the
+standard. `wide/conform/` has the scorer and `results/2026-12-27-wide-conformance.json` the strict and
+full-set scores. The low scores mostly come from not building `html`, `head` and `body` as the standard
+requires, and the libraries' own documentation agrees: tl's README says it does not strictly follow the
+specification, htmlparser2's points to parse5 for strict compliance, and node-html-parser's calls it
+simplified. scraper was not tested separately and takes html5ever's score.
+
+**Full DOM** and **runs on** were read from each project's source or documentation.
+
+**Why the extra contenders are here.** tl: a Rust parser built for speed. lol_html: Cloudflare's
+streaming rewriter, the choice when no tree is needed. html5gum: a standalone HTML5 tokenizer, which
+shows the cost of tokenizing alone. Gumbo: the C HTML5 parser that Nokogiri's is derived from.
+x/net/html: the standard Go choice. Left out: myhtml and Modest (superseded by lexbor, by the same
+author), goquery (parses with x/net/html), and aloha-html's PGO and scalar builds (see the 2026-12-26 run).
+
+## How it was run
+
+- Apple M4 Max, 16 cores, 128 GB, macOS 27.3. aloha-html at `867ede7`
+  (tag v0.2.1), Blood 0.0.23, rustc 1.100.1, Node 26.15.1, OpenJDK 27.0.1, CPython 3.15.3, Ruby 4.0.10,
+  Go 1.27.5.
+- Measured from 2026-12-28 09:13 to 2026-12-29 08:40 EST, in eleven phases under the machine's shared
+  benchmark lock. The harness changed between phases only in its locking and reporting; the binaries and
+  drivers that were timed did not change. Phases ended on a local AI request, a CI job, the hourly
+  blackout, the runner's own time limit, or 1-minute load over 8. 152 of 2,430 warm samples started at
+  a load above 6, none above 8; each sample's load is in the raw file, and the median over five rounds
+  is what absorbs them. An earlier attempt at 02:42 on 2026-12-28 stopped when happy-dom ran out of
+  memory under repeated parses; its data was discarded and the driver now makes a window per parse,
+  as for jsdom.
+- The low end of some ranges is one round on a busier machine. The medians hardly moved from the first
+  two rounds to all five (aloha-html 878 to 874 MB/s, lexbor 353 to 350, selectolax 352 to 344).
+- For publication the code comments moved to `wide/README.md`, the machine's own lock and busy checks
+  became settings of `run.py`, and the names of other jobs were removed from the waits in the raw file.
+  No number changed. The commit ids in the raw file are from the branch before it was squashed.
+- Warm: a process per parser per page. Warm-up is at least 200 ms and 2 iterations (1 s and 3 for Node
+  and Java), then at least 300 ms and 3 timed iterations. A process's figure is the mean of its timed
+  iterations, garbage collection included; the reported figure is the median over rounds.
+- Cold first parse is timed inside a new process after the library is loaded. Cold process is the whole
+  life of that process.
+- No core pinning (macOS does not allow it). Java, Go and Node collect garbage on other cores.
+- 22 pages fetched on 25 December, scripting off, the same bytes for every parser. Decoding to a string,
+  where a library wants one, is timed.
+- Not default: node-html-parser keeps comments and parses `<pre>`; lxml is told the input is UTF-8;
+  Gumbo records no errors.
+- Install and compile commands: `wide/build.sh`. Raw samples (each process's warm-up ends, up to 500
+  timed iterations and the mean of all): `results/2026-12-28-wide.json.gz`. Method: `wide/README.md`.
+
+## What not to claim
+
+- That these came from an idle, dedicated machine: it was shared, and load varied between rounds.
+- That aloha-html's lead is all parsing technique: part of it is zero-copy, which keeps the whole input
+  alive and does not reclaim removed nodes.
+- That aloha-html is faster than tl by a meaningful or comparable margin, or that tl, lxml, htmlparser2,
+  node-html-parser, happy-dom or Beautiful Soup are slower or faster "HTML5 parsers": they do not follow
+  the algorithm.
+- That lol_html or html5gum lose to aloha-html at the same job: they build no tree.
+- That any parser "fails HTML5" because of processing-instruction cases, or that aloha-html is the most
+  conformant parser: the measure here is tree construction only, and the top scores are close.
+- That downloads are users, or that npm, PyPI and crates.io figures can be compared.
+- Anything about x86 or other CPUs: one M4 Max, with a 16-byte SIMD scanner.
+- That jsdom or happy-dom only parse: they set up a DOM environment, which dominates small pages.
+- That the CLI figures are parse speed: they include process startup and writing output, and pup
+  pretty-prints, so its output differs in bytes and counts templates differently.
+- Any selector-speed result from this run: only the CLI `a[href]` query was timed.
+<!-- wide:end -->
+
 # aloha-html against other HTML parsers, 2026-12-26 (v0.1.1, Blood 0.0.23)
 
 The raw files in `results/` are as measured and use the project's earlier name.

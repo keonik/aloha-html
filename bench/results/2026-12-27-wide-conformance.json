@@ -1,0 +1,1112 @@
+{
+ "cases": 1740,
+ "engines": {
+  "fibrin": {
+   "strict": 1736,
+   "lenient": 1736,
+   "lenient_without_pi": 1612,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "plain-text-unsafe.dat": 2,
+    "search-element.dat": 1,
+    "tests19.dat": 1
+   },
+   "first_failures": [
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "search-element.dat",
+     "<!doctype html><a><search>x<p>y<a>z",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <a>\n|     <search>\n|       <a>\n|         \"x\"\n|       <p>\n|         <a>\n|           \"y\"\n|         <a>\n|           \"z\""
+    ],
+    [
+     "tests19.dat",
+     "<!doctype html><p>a<frameset>",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <p>\n|       \"a\""
+    ]
+   ]
+  },
+  "lexbor": {
+   "strict": 1642,
+   "lenient": 1642,
+   "lenient_without_pi": 1602,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption02.dat": 1,
+    "html5test-com.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 1,
+    "template.dat": 4,
+    "tests1.dat": 3,
+    "tests19.dat": 1,
+    "webkit02.dat": 1
+   },
+   "first_failures": [
+    [
+     "adoption02.dat",
+     "<nobr><table><marquee></table><nobr>",
+     "| <html>\n|   <head>\n|   <body>\n|     <nobr>\n|       <marquee>\n|       <table>\n|       <nobr>"
+    ],
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->"
+    ]
+   ]
+  },
+  "gumbo": {
+   "strict": 1653,
+   "lenient": 1653,
+   "lenient_without_pi": 1607,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 78,
+    "search-element.dat": 3,
+    "tests1.dat": 2,
+    "tests19.dat": 1
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something><span>",
+     "| <html>\n|   <head>\n|   <body>\n|     <span>"
+    ]
+   ]
+  },
+  "html5ever": {
+   "strict": 1638,
+   "lenient": 1638,
+   "lenient_without_pi": 1598,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 4,
+    "tests1.dat": 3,
+    "tests19.dat": 1,
+    "webkit02.dat": 4
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->"
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something><span>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->\n|     <span>"
+    ]
+   ]
+  },
+  "tl": {
+   "strict": 2,
+   "lenient": 5,
+   "lenient_without_pi": 5,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 30,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 110,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 191,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 63,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 26,
+    "tests26.dat": 20,
+    "tests3.dat": 21,
+    "tests5.dat": 16,
+    "tests6.dat": 39,
+    "tests7.dat": 33,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 52,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <a>\n|   <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <a>\n|   \"1\"\n|   <p>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <a>\n|   \"1\"\n|   <button>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <a>\n|   \"1\"\n|   <b>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <a>\n|   \"1\"\n|   <div>\n|     \"2\"\n|     <div>\n|       \"3\"\n|       \"4\"\n|     \"5\""
+    ]
+   ]
+  },
+  "go": {
+   "strict": 1641,
+   "lenient": 1641,
+   "lenient_without_pi": 1601,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 1,
+    "tests1.dat": 3,
+    "tests19.dat": 1,
+    "webkit02.dat": 4
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->"
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something><span>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->\n|     <span>"
+    ]
+   ]
+  },
+  "jsoup": {
+   "strict": 1585,
+   "lenient": 1613,
+   "lenient_without_pi": 1567,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "doctype01.dat": 1,
+    "entities01.dat": 4,
+    "html5test-com.dat": 1,
+    "noscript01.dat": 6,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 78,
+    "quirks01.dat": 2,
+    "search-element.dat": 1,
+    "tests1.dat": 2,
+    "tests10.dat": 4,
+    "tests15.dat": 1,
+    "tests16.dat": 2,
+    "tests18.dat": 1,
+    "tests19.dat": 2,
+    "tests2.dat": 3,
+    "tests7.dat": 2,
+    "tests9.dat": 4,
+    "tricky01.dat": 3,
+    "webkit01.dat": 2,
+    "webkit02.dat": 6
+   },
+   "first_failures": [
+    [
+     "doctype01.dat",
+     "<!DOCTYPE root-element [SYSTEM OR PUBLIC FPI] \"uri\" [ \n<!-- internal declarations -->\n]>",
+     "| <!DOCTYPE root-element>\n| \"\n\"\n| <html>\n|   <head>\n|   <body>\n|     \"]>\""
+    ],
+    [
+     "entities01.dat",
+     "FOO&#xD800;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO?ZOO\""
+    ],
+    [
+     "entities01.dat",
+     "FOO&#xD801;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO?ZOO\""
+    ],
+    [
+     "entities01.dat",
+     "FOO&#xDFFE;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO?ZOO\""
+    ],
+    [
+     "entities01.dat",
+     "FOO&#xDFFF;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO?ZOO\""
+    ]
+   ]
+  },
+  "nokogiri": {
+   "strict": 1617,
+   "lenient": 1617,
+   "lenient_without_pi": 1577,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 1,
+    "menuitem-element.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 4,
+    "tests1.dat": 5,
+    "tests10.dat": 4,
+    "tests18.dat": 2,
+    "tests19.dat": 1,
+    "tests7.dat": 1,
+    "tests9.dat": 4,
+    "webkit02.dat": 11
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "menuitem-element.dat",
+     "<!DOCTYPE html><select><menuitem></select>",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <select>"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "| <html>\n|   <head>\n|   <body>\n|     <!-- ?something -->"
+    ]
+   ]
+  },
+  "selectolax": {
+   "strict": 869,
+   "lenient": 1645,
+   "lenient_without_pi": 1599,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 78,
+    "search-element.dat": 1,
+    "tests1.dat": 2,
+    "tests10.dat": 4,
+    "tests19.dat": 1,
+    "tests9.dat": 4,
+    "webkit02.dat": 2
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "ERROR AttributeError"
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "FOO&#x000D;ZOO",
+     "| <html>\n|   <head>\n|   <body>\n|     \"FOO\rZOO\""
+    ],
+    [
+     "plain-text-unsafe.dat",
+     "<svg>\u0000a</svg><frameset>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg>\n|       \"\ufffda\""
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something>",
+     "ERROR AttributeError"
+    ],
+    [
+     "processing-instructions.dat",
+     "<body><?something><span>",
+     "ERROR AttributeError"
+    ]
+   ]
+  },
+  "lxml": {
+   "strict": 17,
+   "lenient": 44,
+   "lenient_without_pi": 44,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 28,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 102,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 175,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 62,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 24,
+    "tests26.dat": 20,
+    "tests3.dat": 20,
+    "tests5.dat": 9,
+    "tests6.dat": 39,
+    "tests7.dat": 32,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 51,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n| <html>\n|   <body>\n|     <a>\n|       <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <p>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <button>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <b>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <!DOCTYPE html PUBLIC \"-//W3C//DTD HTML 4.0 Transitional//EN\" \"http://www.w3.org/TR/REC-html40/loose.dtd\">\n| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <div>\n|         \"2\"\n|         <div>\n|           \"34\"\n|         \"5\""
+    ]
+   ]
+  },
+  "bs4-htmlparser": {
+   "strict": 6,
+   "lenient": 6,
+   "lenient_without_pi": 6,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 30,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 110,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 191,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 62,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 26,
+    "tests26.dat": 20,
+    "tests3.dat": 21,
+    "tests5.dat": 16,
+    "tests6.dat": 39,
+    "tests7.dat": 33,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 52,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <a>\n|   <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <a>\n|   \"1\"\n|   <p>\n|     \"2\"\n| \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <a>\n|   \"1\"\n|   <button>\n|     \"2\"\n| \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <a>\n|   \"1\"\n|   <b>\n|     \"2\"\n| \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <a>\n|   \"1\"\n|   <div>\n|     \"2\"\n|     <div>\n|       \"3\"\n| \"4\"\n| \"5\""
+    ]
+   ]
+  },
+  "bs4-lxml": {
+   "strict": 44,
+   "lenient": 44,
+   "lenient_without_pi": 44,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 28,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 102,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 175,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 62,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 24,
+    "tests26.dat": 20,
+    "tests3.dat": 20,
+    "tests5.dat": 9,
+    "tests6.dat": 39,
+    "tests7.dat": 32,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 51,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <html>\n|   <body>\n|     <a>\n|       <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <p>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <button>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <b>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <html>\n|   <body>\n|     <a>\n|       \"1\"\n|       <div>\n|         \"2\"\n|         <div>\n|           \"34\"\n|         \"5\""
+    ]
+   ]
+  },
+  "parse5": {
+   "strict": 1614,
+   "lenient": 1614,
+   "lenient_without_pi": 1574,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 4,
+    "menuitem-element.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 4,
+    "tests1.dat": 5,
+    "tests10.dat": 4,
+    "tests18.dat": 2,
+    "tests19.dat": 1,
+    "tests7.dat": 1,
+    "tests9.dat": 4,
+    "webkit02.dat": 11
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><title><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg title>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><foreignobject><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg foreignObject>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<math><mtext><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <math math>\n|       <math mtext>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "menuitem-element.dat",
+     "<!DOCTYPE html><select><menuitem></select>",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <select>"
+    ]
+   ]
+  },
+  "cheerio": {
+   "strict": 1614,
+   "lenient": 1614,
+   "lenient_without_pi": 1574,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 4,
+    "menuitem-element.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 4,
+    "tests1.dat": 5,
+    "tests10.dat": 4,
+    "tests18.dat": 2,
+    "tests19.dat": 1,
+    "tests7.dat": 1,
+    "tests9.dat": 4,
+    "webkit02.dat": 11
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><title><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg title>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><foreignobject><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg foreignObject>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<math><mtext><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <math math>\n|       <math mtext>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "menuitem-element.dat",
+     "<!DOCTYPE html><select><menuitem></select>",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <select>"
+    ]
+   ]
+  },
+  "jsdom": {
+   "strict": 1612,
+   "lenient": 1612,
+   "lenient_without_pi": 1572,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "html5test-com.dat": 4,
+    "menuitem-element.dat": 1,
+    "plain-text-unsafe.dat": 2,
+    "processing-instructions.dat": 84,
+    "search-element.dat": 3,
+    "template.dat": 4,
+    "tests1.dat": 5,
+    "tests10.dat": 4,
+    "tests14.dat": 1,
+    "tests18.dat": 2,
+    "tests19.dat": 1,
+    "tests7.dat": 1,
+    "tests9.dat": 4,
+    "webkit01.dat": 1,
+    "webkit02.dat": 11
+   },
+   "first_failures": [
+    [
+     "html5test-com.dat",
+     "<?import namespace=\"foo\" implementation=\"#bar\">",
+     "| <!-- ?import namespace=\"foo\" implementation=\"#bar\" -->\n| <html>\n|   <head>\n|   <body>"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><title><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg title>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<svg><foreignobject><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <svg svg>\n|       <svg foreignObject>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "html5test-com.dat",
+     "<math><mtext><![CDATA[x]]>",
+     "| <html>\n|   <head>\n|   <body>\n|     <math math>\n|       <math mtext>\n|         <!-- [CDATA[x]] -->"
+    ],
+    [
+     "menuitem-element.dat",
+     "<!DOCTYPE html><select><menuitem></select>",
+     "| <!DOCTYPE html>\n| <html>\n|   <head>\n|   <body>\n|     <select>"
+    ]
+   ]
+  },
+  "htmlparser2": {
+   "strict": 9,
+   "lenient": 9,
+   "lenient_without_pi": 9,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 30,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 107,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 191,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 62,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 26,
+    "tests26.dat": 20,
+    "tests3.dat": 21,
+    "tests5.dat": 16,
+    "tests6.dat": 39,
+    "tests7.dat": 33,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 52,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <a>\n|   <p>\n| <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <a>\n|   \"1\"\n|   <p>\n|     \"2\"\n| \"3\"\n| <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <a>\n|   \"1\"\n|   <button>\n|     \"2\"\n| \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <a>\n|   \"1\"\n|   <b>\n|     \"2\"\n| \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <a>\n|   \"1\"\n|   <div>\n|     \"2\"\n|     <div>\n|       \"3\"\n| \"45\""
+    ]
+   ]
+  },
+  "node-html-parser": {
+   "strict": 1,
+   "lenient": 1,
+   "lenient_without_pi": 1,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 17,
+    "adoption02.dat": 4,
+    "blocks.dat": 48,
+    "comments01.dat": 16,
+    "doctype01.dat": 37,
+    "domjs-unsafe.dat": 49,
+    "entities01.dat": 75,
+    "entities02.dat": 26,
+    "html5test-com.dat": 30,
+    "inbody01.dat": 4,
+    "isindex.dat": 4,
+    "main-element.dat": 3,
+    "menuitem-element.dat": 20,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 18,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 124,
+    "quirks01.dat": 4,
+    "ruby.dat": 21,
+    "scriptdata01.dat": 26,
+    "search-element.dat": 5,
+    "tables01.dat": 19,
+    "template.dat": 122,
+    "tests1.dat": 111,
+    "tests10.dat": 54,
+    "tests11.dat": 13,
+    "tests12.dat": 2,
+    "tests14.dat": 7,
+    "tests15.dat": 14,
+    "tests16.dat": 191,
+    "tests17.dat": 13,
+    "tests18.dat": 36,
+    "tests19.dat": 103,
+    "tests2.dat": 63,
+    "tests20.dat": 64,
+    "tests21.dat": 23,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests24.dat": 8,
+    "tests25.dat": 26,
+    "tests26.dat": 20,
+    "tests3.dat": 24,
+    "tests5.dat": 16,
+    "tests6.dat": 39,
+    "tests7.dat": 33,
+    "tests8.dat": 10,
+    "tests9.dat": 27,
+    "tricky01.dat": 9,
+    "void-in-phrasing.dat": 13,
+    "webkit01.dat": 52,
+    "webkit02.dat": 44
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <a>\n|   <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <a>\n|   \"1\"\n|   <p>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <a>\n|   \"1\"\n|   <button>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <a>\n|   \"1\"\n|   <b>\n|     \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <a>\n|   \"1\"\n|   <div>\n|     \"2\"\n|     <div>\n|       \"3\"\n|       \"4\"\n|     \"5\""
+    ]
+   ]
+  },
+  "happy-dom": {
+   "strict": 607,
+   "lenient": 677,
+   "lenient_without_pi": 641,
+   "cases_without_pi": 1616,
+   "failed_by_file": {
+    "adoption01.dat": 16,
+    "adoption02.dat": 4,
+    "blocks.dat": 4,
+    "comments01.dat": 14,
+    "doctype01.dat": 3,
+    "domjs-unsafe.dat": 33,
+    "html5test-com.dat": 13,
+    "main-element.dat": 1,
+    "menuitem-element.dat": 3,
+    "namespace-sensitivity.dat": 1,
+    "noscript01.dat": 9,
+    "pending-spec-changes-plain-text-unsafe.dat": 1,
+    "pending-spec-changes.dat": 3,
+    "plain-text-unsafe.dat": 37,
+    "processing-instructions.dat": 88,
+    "quirks01.dat": 3,
+    "ruby.dat": 11,
+    "scriptdata01.dat": 18,
+    "search-element.dat": 4,
+    "tables01.dat": 14,
+    "template.dat": 104,
+    "tests1.dat": 72,
+    "tests10.dat": 24,
+    "tests11.dat": 8,
+    "tests12.dat": 2,
+    "tests14.dat": 4,
+    "tests15.dat": 10,
+    "tests16.dat": 186,
+    "tests17.dat": 3,
+    "tests18.dat": 32,
+    "tests19.dat": 74,
+    "tests2.dat": 33,
+    "tests20.dat": 10,
+    "tests21.dat": 21,
+    "tests22.dat": 5,
+    "tests23.dat": 5,
+    "tests25.dat": 7,
+    "tests26.dat": 19,
+    "tests3.dat": 19,
+    "tests5.dat": 16,
+    "tests6.dat": 23,
+    "tests7.dat": 21,
+    "tests8.dat": 5,
+    "tests9.dat": 17,
+    "tricky01.dat": 9,
+    "webkit01.dat": 23,
+    "webkit02.dat": 31
+   },
+   "first_failures": [
+    [
+     "adoption01.dat",
+     "<a><p></a></p>",
+     "| <html>\n|   <head>\n|   <body>\n|     <a>\n|       <p>"
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<p>2</a>3</p>",
+     "| <html>\n|   <head>\n|   <body>\n|     <a>\n|       \"1\"\n|       <p>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<button>2</a>3</button>",
+     "| <html>\n|   <head>\n|   <body>\n|     <a>\n|       \"1\"\n|       <button>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<b>2</a>3</b>",
+     "| <html>\n|   <head>\n|   <body>\n|     <a>\n|       \"1\"\n|       <b>\n|         \"2\"\n|     \"3\""
+    ],
+    [
+     "adoption01.dat",
+     "<a>1<div>2<div>3</a>4</div>5</div>",
+     "| <html>\n|   <head>\n|   <body>\n|     <a>\n|       \"1\"\n|       <div>\n|         \"2\"\n|         <div>\n|           \"3\"\n|     \"45\""
+    ]
+   ]
+  }
+ }
+}
