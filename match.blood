@@ -472,7 +472,7 @@ priv fn Selector.last_starting(sel: Selector, d: Document, mut q: Query, i: u64,
     last
 }
 
-@inline(always)
+@inline(never)
 priv fn Selector.hit(sel: Selector, d: Document, mut q: Query, n: u32, x: Node, above: u64) -> bool {
     for c in sel.from..sel.to {
         let i = c.to_u64()

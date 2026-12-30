@@ -11,7 +11,7 @@ What someone changing aloha-html needs and can't read off the code or the README
 - [Old records keep the old names](decision-rename-keeps-history.md): Renames: dated records and raw results still say Marrow or Fibrin, on purpose.
 - [Unclosed selectors are accepted and flagged](decision-unclosed-selectors.md): Unclosed selectors such as `[title=b` are accepted, as in browsers, and `Selector.unclosed` flags them.
 - [Compat adapters stay test-only](decision-compat-adapters.md): Why `compat/` is shaped as it is, and the traps its adapters work around.
-- [The README installs the Blood that the checkout pins](decision-toolchain-pin.md): Why the README installs the pinned Blood by number, and how to build beside a newer one.
+- [The checkout pins the Blood that the README installs](decision-toolchain-pin.md): Why the checkout pins Blood 0.0.27 and is tuned for it, while published figures stay on 0.0.23.
 
 ## Recurring problems
 

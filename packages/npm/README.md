@@ -167,5 +167,5 @@ own.
 
 ## Building it
 
-`npm run build` needs Blood 0.0.23, a clang with the `wasm32` target (Apple's has none) and
+`npm run build` needs Blood 0.0.27, a clang with the `wasm32` target (Apple's has none) and
 `wasm-ld`. Installing needs none of them.

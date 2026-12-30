@@ -14,17 +14,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
-      BLOOD_TOOLCHAIN: 0.0.23
+      BLOOD_TOOLCHAIN: 0.0.27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Blood
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+          curl -fsSL -o "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.27/tools/install/install.sh
           BLOOD_TOOLCHAIN= sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.blood/bin" >>"$GITHUB_PATH"
-          "$HOME/.blood/bin/blood" toolchain install 0.0.23
+          "$HOME/.blood/bin/blood" toolchain install 0.0.27
       - run: uname -m && grep -m1 'model name\|CPU part' /proc/cpuinfo && blood --version
       - run: blood test
       - name: Conformance, at the counts the README states
