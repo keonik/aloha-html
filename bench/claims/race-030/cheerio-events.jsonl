@@ -1,0 +1,63 @@
+{"at": "2026-12-30 01:59:28", "event": "pause", "load": 26.54, "why": "hourly window"}
+{"at": "2026-12-30 02:23:47", "event": "pause", "load": 5.63, "why": "CI job"}
+{"at": "2026-12-30 02:24:17", "event": "pause", "load": 9.57, "why": "load over 8"}
+{"at": "2026-12-30 02:26:22", "event": "resume", "load": 7.06, "after": "load over 8"}
+{"at": "2026-12-30 02:26:24", "event": "discard", "load": 7.94, "unit": "parse-r0-00-aloha", "why": "memory pressure"}
+{"at": "2026-12-30 02:26:24", "event": "pause", "load": 7.94, "why": "memory pressure"}
+{"at": "2026-12-30 02:26:54", "event": "pause", "load": 8.15, "why": "load over 8"}
+{"at": "2026-12-30 02:40:54", "event": "resume", "load": 7.49, "after": "load over 8"}
+{"at": "2026-12-30 02:42:08", "event": "pause", "load": 8.12, "why": "load over 8"}
+{"at": "2026-12-30 02:42:38", "event": "resume", "load": 5.56, "after": "load over 8"}
+{"at": "2026-12-30 02:43:12", "event": "discard", "load": 6.13, "unit": "parse-r0-11-parse5", "why": "CI job"}
+{"at": "2026-12-30 02:43:12", "event": "pause", "load": 6.13, "why": "CI job"}
+{"at": "2026-12-30 02:44:12", "event": "pause", "load": 12.93, "why": "load over 8"}
+{"at": "2026-12-30 02:49:42", "event": "pause", "load": 7.75, "why": "CI job"}
+{"at": "2026-12-30 02:50:12", "event": "pause", "load": 14.63, "why": "load over 8"}
+{"at": "2026-12-30 02:52:12", "event": "pause", "load": 5.86, "why": "CI job"}
+{"at": "2026-12-30 02:53:12", "event": "pause", "load": 7.82, "why": "hourly window"}
+{"at": "2026-12-30 03:11:13", "event": "pause", "load": 7.85, "why": "CI job"}
+{"at": "2026-12-30 03:11:43", "event": "pause", "load": 10.91, "why": "load over 8"}
+{"at": "2026-12-30 03:12:13", "event": "pause", "load": 7.86, "why": "CI job"}
+{"at": "2026-12-30 03:13:13", "event": "resume", "load": 5.16, "after": "CI job"}
+{"at": "2026-12-30 03:13:24", "event": "discard", "load": 5.06, "unit": "parse-r0-12-cheerio", "why": "CI job"}
+{"at": "2026-12-30 03:13:24", "event": "pause", "load": 5.06, "why": "CI job"}
+{"at": "2026-12-30 03:13:55", "event": "resume", "load": 4.66, "after": "CI job"}
+{"at": "2026-12-30 03:14:06", "event": "discard", "load": 4.45, "unit": "parse-r0-13-cheerio", "why": "CI job"}
+{"at": "2026-12-30 03:14:06", "event": "pause", "load": 4.45, "why": "CI job"}
+{"at": "2026-12-30 03:15:37", "event": "pause", "load": 16.0, "why": "load over 8"}
+{"at": "2026-12-30 03:17:07", "event": "resume", "load": 7.56, "after": "load over 8"}
+{"at": "2026-12-30 03:17:15", "event": "discard", "load": 7.12, "unit": "parse-r0-14-parse5", "why": "CI job"}
+{"at": "2026-12-30 03:17:15", "event": "pause", "load": 7.12, "why": "CI job"}
+{"at": "2026-12-30 03:18:15", "event": "pause", "load": 8.05, "why": "load over 8"}
+{"at": "2026-12-30 03:19:46", "event": "pause", "load": 6.83, "why": "CI job"}
+{"at": "2026-12-30 03:20:16", "event": "resume", "load": 7.77, "after": "CI job"}
+{"at": "2026-12-30 03:20:25", "event": "discard", "load": 8.29, "unit": "parse-r0-14-cheerio", "why": "load over 8"}
+{"at": "2026-12-30 03:20:25", "event": "pause", "load": 8.29, "why": "load over 8"}
+{"at": "2026-12-30 03:22:55", "event": "resume", "load": 7.25, "after": "load over 8"}
+{"at": "2026-12-30 03:23:06", "event": "pause", "load": 6.85, "why": "CI job"}
+{"at": "2026-12-30 03:24:06", "event": "pause", "load": 14.01, "why": "load over 8"}
+{"at": "2026-12-30 03:25:37", "event": "pause", "load": 7.48, "why": "CI job"}
+{"at": "2026-12-30 03:26:37", "event": "pause", "load": 8.31, "why": "load over 8"}
+{"at": "2026-12-30 03:28:07", "event": "pause", "load": 7.49, "why": "CI job"}
+{"at": "2026-12-30 03:28:37", "event": "resume", "load": 5.46, "after": "CI job"}
+{"at": "2026-12-30 03:28:49", "event": "discard", "load": 7.32, "unit": "parse-r1-00-cheerio", "why": "CI job"}
+{"at": "2026-12-30 03:28:50", "event": "pause", "load": 7.32, "why": "CI job"}
+{"at": "2026-12-30 03:29:20", "event": "pause", "load": 9.27, "why": "load over 8"}
+{"at": "2026-12-30 03:31:50", "event": "resume", "load": 7.84, "after": "load over 8"}
+{"at": "2026-12-30 03:31:54", "event": "discard", "load": 7.62, "unit": "parse-r1-00-cheerio", "why": "CI job"}
+{"at": "2026-12-30 03:31:54", "event": "pause", "load": 7.62, "why": "CI job"}
+{"at": "2026-12-30 03:32:24", "event": "pause", "load": 8.71, "why": "load over 8"}
+{"at": "2026-12-30 03:33:54", "event": "pause", "load": 7.37, "why": "CI job"}
+{"at": "2026-12-30 03:34:54", "event": "pause", "load": 8.15, "why": "load over 8"}
+{"at": "2026-12-30 03:35:24", "event": "pause", "load": 6.18, "why": "CI job"}
+{"at": "2026-12-30 03:35:54", "event": "pause", "load": 10.45, "why": "load over 8"}
+{"at": "2026-12-30 03:36:54", "event": "pause", "load": 6.73, "why": "CI job"}
+{"at": "2026-12-30 03:38:25", "event": "pause", "load": 3.4, "why": "live AI request"}
+{"at": "2026-12-30 03:38:55", "event": "pause", "load": 4.74, "why": "CI job"}
+{"at": "2026-12-30 03:40:25", "event": "pause", "load": 8.35, "why": "load over 8"}
+{"at": "2026-12-30 03:41:25", "event": "pause", "load": 5.82, "why": "CI job"}
+{"at": "2026-12-30 03:41:55", "event": "resume", "load": 4.89, "after": "CI job"}
+{"at": "2026-12-30 03:42:19", "event": "discard", "load": 4.18, "unit": "parse-r1-03-lexbor-reuse", "why": "live AI request"}
+{"at": "2026-12-30 03:45:19", "event": "pause", "load": 4.21, "why": "live AI request"}
+{"at": "2026-12-30 03:45:50", "event": "resume", "load": 3.87, "after": "live AI request"}
+{"at": "2026-12-30 03:47:08", "event": "complete", "load": 4.56}

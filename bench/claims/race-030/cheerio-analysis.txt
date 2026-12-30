@@ -1,0 +1,27 @@
+192 units, 2026-12-30 02:40:54 EST to 2026-12-30 03:47:08 EST, load 3.0 to 8.1, median 4.7; units starting at 8 or more: 0
+controls (new / 29 Dec)
+  aloha: 420.3 ms (rounds 414.9-434.2) vs 414.5: +1.39%
+  lexbor-reuse: 1013.2 ms (rounds 1000.2-1045.8) vs 995.9: +1.74%
+  parse5: 10895.9 ms (rounds 10672.4-11208.8) vs 10806.9: +0.82%
+  cheerio: 15055.4 ms (rounds 15188.9-15993.3), 52.0 MB/s, 1.382x parse5
+new session
+  aloha             420.3 ms  1861.3 MB/s
+  lexbor-reuse     1013.2 ms   772.1 MB/s
+  parse5          10895.9 ms    71.8 MB/s    9.3% done when lexbor-reuse finishes
+  cheerio         15055.4 ms    52.0 MB/s    6.7% done when lexbor-reuse finishes
+29 Dec + new cheerio
+  aloha             414.5 ms  1887.1 MB/s
+  lexbor-reuse      995.9 ms   785.5 MB/s
+  lexbor-lto       1023.0 ms   764.7 MB/s   97.4% done when lexbor-reuse finishes
+  lexbor           1092.8 ms   715.9 MB/s   91.1% done when lexbor-reuse finishes
+  scraper          3178.5 ms   246.1 MB/s   31.3% done when lexbor-reuse finishes
+  html5ever        3494.7 ms   223.9 MB/s   28.5% done when lexbor-reuse finishes
+  parse5          10806.9 ms    72.4 MB/s    9.2% done when lexbor-reuse finishes
+  cheerio         15055.4 ms    52.0 MB/s    6.6% done when lexbor-reuse finishes
+threads, 3 runs of 1,000 pages: threads | helper CPU / wall | process CPU / wall
+  aloha         1 | 0.000-0.000 | 0.996-1.000; load 4.6-5.7
+  lexbor-reuse  1 | 0.000-0.000 | 1.000-1.000; load 4.6-5.7
+  scraper       1 | 0.000-0.000 | 1.000-1.000; load 4.6-5.5
+  html5ever     1 | 0.000-0.000 | 1.000-1.000; load 4.4-5.8
+  parse5        8 | 0.041-0.297 | 1.038-1.293; load 4.4-5.5
+  cheerio       8 | 0.779-0.790 | 1.688-1.699; load 4.4-6.1
