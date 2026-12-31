@@ -8,6 +8,7 @@ and what do real scraping jobs cost? Results: `RESULTS.md`; raw samples: `result
 people's pages and are not committed.
 
 Needs macOS with Blood 0.0.23, Rust 1.100.1, Go 1.27, Homebrew's Node 26, cmake and clang.
+The checkout pins a later Blood: `export BLOOD_TOOLCHAIN=0.0.23` to build as the published run did.
 
 ```sh
 python3 -I bench/cc/fetch.py ~/.cache/aloha-cc/data   # rebuilds the pages from the manifest, checks sha256

@@ -860,6 +860,7 @@ priv fn tb_close_caption(mut t: Tree) -> bool {
     true
 }
 
+@inline(never)
 priv fn tb_in_caption(mut t: Tree, k: Kind) -> bool {
     match k {
         .End => {

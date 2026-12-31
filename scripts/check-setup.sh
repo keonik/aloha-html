@@ -58,6 +58,7 @@ newer git clone -q https://github.com/keonik/aloha-html.git
 cd aloha-html
 newer $shell -e -x "$work/existing.sh"
 expect_one "$work/newer/start/aloha-html/aloha"
+cd ..
 [ "$(newer blood --version)" = "$before" ] || { echo "the command for an existing Blood changed the default from $before" >&2; exit 1; }
 
 echo "ok: the documented setup works from clean, and beside $before, at $commit"

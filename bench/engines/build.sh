@@ -40,5 +40,5 @@ rm -rf "$R/scalar" && mkdir -p "$R/scalar/bench/engines/aloha"
 cp "$repo"/*.blood "$R/scalar/"
 cp "$repo/bench/engines/aloha"/*.blood "$R/scalar/bench/engines/aloha/"
 cp "$repo/bench/scalar/scan.blood.in" "$R/scalar/scan.blood"
-printf 'Workspace { toolchain: "0.0.23", members: [".", "bench/engines/aloha"] }\n' >"$R/scalar/workspace.blood"
+printf 'Workspace { toolchain: "0.0.27", members: [".", "bench/engines/aloha"] }\n' >"$R/scalar/workspace.blood"
 (cd "$R/scalar" && blood build mbench.main -o "$R/bin/aloha-scalar")

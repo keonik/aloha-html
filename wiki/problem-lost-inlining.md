@@ -29,6 +29,18 @@ The part that was traced: `same_bytes`, marked `@inline`, had become a call insi
 
 So a rename needs the same before-and-after check as a code change. The ten names below do not include `same_bytes`, so also compare the calls the parse loop makes, from `llvm-objdump -d` on both builds.
 
+## Too much inlining does it too
+
+Added 2026-12-30, Apple M4 Max. Moving the pin from Blood 0.0.23 to 0.0.27 made table and selector queries on 4,000 pages about 10% slower, with 3% fewer instructions retired, so the instruction count alone did not show it. Parsing was unchanged. `@inline(never)` on `Selector.hit` in `match.blood` removed the gap; 0.0.28 behaves as 0.0.27 does.
+
+- **It is the other way round on 0.0.23,** where the same line makes queries take 28% to 42% longer (4,000 pages, alternating runs, 30 December 2026).
+- **Where it shows:** on performance cores, at normal priority, querying each freshly parsed page once (`ccbench work`). Under `taskpolicy -b` it did not show.
+- **What did not fix it:** `@inline` or no annotation on `hit`, or `@inline(never)` on `walk`, `prepare` or `match_from`.
+
+The WebAssembly build showed it as size. On 0.0.27 `tb_in_caption`, which falls through to the in-body rules, was inlined into four callers and `parser.wasm` grew by 18%. `@inline(never)` on it gave a file smaller than 0.0.23 built, and left the native code the same size.
+
+**Measure both annotations again each time the pin moves.** `@inline(never)` on `Selector.hit` and on `tb_in_caption` work around choices one compiler made, and the first is a large loss on 0.0.23. Run `ccbench work` with and without the line on `hit`, on performance cores, and compare the size of `parser.wasm` with and without the line on `tb_in_caption`.
+
 ## How to notice it
 
 Checked 2026-12-27 at `keonik/fibrin@801c613` with Blood 0.0.23 on Apple silicon, by building a copy with every `@inline(always)` weakened to `@inline`.

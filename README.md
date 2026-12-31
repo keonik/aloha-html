@@ -16,19 +16,20 @@ Paste this into a terminal:
 ```sh
 git clone https://github.com/keonik/aloha-html.git
 cd aloha-html
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh -s -- --version 0.0.23
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh -s -- --version 0.0.27
 export PATH="$HOME/.blood/bin:$PATH" BLOOD_CC=/usr/bin/clang
 blood build aloha.cli.main -o aloha
 ```
 
 The result is the [`aloha` command](#the-cli). The installer puts [Blood](https://github.com/anomalyco/blood)
-in `~/.blood` and makes 0.0.23 your default.
+in `~/.blood` and makes 0.0.27 your default; add the `export PATH` line to your shell's startup file to
+keep `blood` on your `PATH`.
 
-If you already use a newer Blood, skip that block: it would change your default. A newer Blood refuses
-this checkout's pin, so in your clone run:
+If you already use another Blood version, skip that block: it would change your default. In your clone,
+this installs the pinned version beside yours and builds with it:
 
 ```sh
-BLOOD_TOOLCHAIN=0.0.23 BLOOD_TOOLCHAIN_AUTO=1 blood build aloha.cli.main -o aloha
+BLOOD_TOOLCHAIN_AUTO=1 blood build aloha.cli.main -o aloha
 ```
 
 ## As a dependency
@@ -67,7 +68,7 @@ Two /two
 
 JavaScript developers: `npm install aloha-html` ([packages/npm](packages/npm)).
 
-Built, tested and measured with Blood 0.0.23.
+Builds and tests with Blood 0.0.27. The speed, memory and size figures here were measured with Blood 0.0.23.
 
 ## Results
 
@@ -231,7 +232,7 @@ is 877 KiB (Blood 0.0.23), a good part of it Chinese, Japanese and Korean lookup
 
 ## Conformance
 
-Run on Blood 0.0.23.
+Run on Blood 0.0.27.
 
 | suite | result |
 |---|---|
