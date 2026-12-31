@@ -4,10 +4,12 @@
 
 - The checkout now pins Blood 0.0.27. The README's setup installs it by number and gives the command for
   people on another version, and CI runs both from an empty `HOME`.
-- The speed of this release is tuned for Blood 0.0.27 and 0.0.28. Built with 0.0.27 or 0.0.28, table and
-  selector queries are about 10% faster than v0.3.1 built with the same compiler.
+- The speed of this release is tuned for Blood 0.0.27 and 0.0.28. Built with either, parsing and queries
+  are at least as fast as v0.3.1 built with 0.0.23. v0.3.1 itself has slower table and selector queries
+  on 0.0.27 and 0.0.28.
 - **On Blood 0.0.23, stay on v0.3.1 or move to 0.0.27.** A 0.0.23 project can still build this code as a
-  dependency, but its link, table and selector queries are much slower than with v0.3.1.
+  dependency, but compared with v0.3.1 its link queries take 28% longer, table queries 41% longer and
+  selector queries 42% longer. Parse speed is unchanged.
 - `parser.wasm` built with 0.0.27 is no larger than with 0.0.23.
 
 ## 0.3.1 (2026-12-29)

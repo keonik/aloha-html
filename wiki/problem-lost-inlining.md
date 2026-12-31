@@ -33,7 +33,7 @@ So a rename needs the same before-and-after check as a code change. The ten name
 
 Added 2026-12-30, Apple M4 Max. Moving the pin from Blood 0.0.23 to 0.0.27 made table and selector queries on 4,000 pages about 10% slower, with 3% fewer instructions retired, so the instruction count alone did not show it. Parsing was unchanged. `@inline(never)` on `Selector.hit` in `match.blood` removed the gap; 0.0.28 behaves as 0.0.27 does.
 
-- **It is the other way round on 0.0.23,** where the same line makes queries 28% to 39% slower.
+- **It is the other way round on 0.0.23,** where the same line makes queries take 28% to 42% longer (4,000 pages, alternating runs, 30 December 2026).
 - **Where it shows:** on performance cores, at normal priority, querying each freshly parsed page once (`ccbench work`). Under `taskpolicy -b` it did not show.
 - **What did not fix it:** `@inline` or no annotation on `hit`, or `@inline(never)` on `walk`, `prepare` or `match_from`.
 
